@@ -14,21 +14,21 @@
 
 | Feature | DoWhy (Python) | causal-js (TS) | Causality Analyzer |
 |---------|:---:|:---:|:---:|
-| Causal Discovery | ✗ | 10 algos | **10 algos** (PC/FCI/GES/LiNGAM/NOTEARS/Grow-Shrink/KCI/RCD/CD-NOD/MVPC/GRaSP/TS-ICD) |
+| Causal Discovery | ✗ | 10 algos | **28+ algos** (PC/FCI/GES/BOSS/GFCI/RFCI/LiNGAM/NOTEARS/DAGMA/GOLEM/Grow-Shrink/KCI/RCD/CD-NOD/MVPC/GRaSP/TS-ICD/PCMCI+ …) |
 | Causal Inference | ✓ | ✗ | **Backdoor (5 variants)/IV/PS/DR/Frontdoor** |
-| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA pipeline + OnlinePC streaming** |
+| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer (RCAEval 91.0% AC@1) + trace fusion + LLM adjudication** |
 | do-Calculus | ✓ | ✗ | **Full recursive ID algorithm + hedge criterion** |
 | SCM + Counterfactuals | ✓ | ✗ | **ANM/PN + auto-assign + abduction framework** |
 | Bayesian Networks | ✗ | ✗ | **5 inference engines + Dirichlet learning** |
 | Sensitivity + Refutation | ✓ | ✗ | **E-value + partial R² + 5 refuters (Bootstrap/Placebo/DataSubset/RandomCommonCause/DummyOutcome)** |
 | Enterprise Security | ✗ | ✗ | **mTLS + Bearer Token + AES-256-GCM + audit trail** |
 | Web Components | ✗ | ✗ | **Lit 3 + Canvas2D + ARIA** |
-| HTTP API + Docker | ✗ | ✗ | **11 endpoints (OpenAPI 3.1) + compose (PostgreSQL + Neo4j)** |
+| HTTP API | ✗ | ✗ | **8 endpoints (OpenAPI 3.1) + pluggable storage** |
 | Browser Storage | ✗ | ✗ | **WASM SQLite + OPFS (offline persistence)** |
 | Streaming | ✗ | ✗ | **Sliding window OnlinePC + drift detection** |
 | Model Serialization | ✗ | ✗ | **CausalGraph + SCM + FFNMechanism JSON** |
 | Graph Similarity | ✗ | ✗ | **Causal structural fingerprint + Cosine** |
-| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4304) + Playwright E2E + Neo4j** |
+| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4305) + Playwright E2E + Neo4j** |
 
 ## Quick Start
 
@@ -54,7 +54,7 @@ const result = rca.findRootCauses(['CPU', 'Latency']);
 console.log(result.rootCauses[0].name);  // "Memory"
 ```
 
-### 5-Minute RCA
+### 5-Minute Causal Discovery
 
 ```typescript
 import { pcAlgorithm, gesAlgorithm, notearsAlgorithm, directLiNGAM, fciAlgorithm, kciTest } from '@agentix-e/causality-analyzer-pipeline';
@@ -95,15 +95,9 @@ const r2 = computePartialR2(ate, se, n);       // "How much variance would it ex
 ### HTTP API Server
 
 ```bash
-npx causal-analyzer serve --port 3000
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 # GET  /health /ready /live /metrics
 # POST /discover /analyze /estimate
-```
-
-### Docker
-
-```bash
-docker compose up -d  # pipeline + PostgreSQL + Neo4j
 ```
 
 ## Feature Map
@@ -150,7 +144,7 @@ docker compose up -d  # pipeline + PostgreSQL + Neo4j
 ```bash
 pnpm install
 pnpm run --filter @agentix-e/causality-analyzer-core build
-pnpm -r test       # 4304 tests (426 core + 3587 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
+pnpm -r test       # 4305 tests (426 core + 3588 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
 pnpm -r lint       # ESLint, 6 packages, 0 errors
 ```
 

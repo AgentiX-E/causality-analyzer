@@ -73,7 +73,7 @@ importers:
   packages/pipeline:
     dependencies:
       '@agentix-e/causality-analyzer-core':
-        specifier: workspace:*
+        specifier: ^1.2.0
         version: link:../core
       '@kanaries/ml':
         specifier: ^1.0.1
@@ -101,7 +101,7 @@ importers:
   packages/storage-browser:
     dependencies:
       '@agentix-e/causality-analyzer-core':
-        specifier: workspace:*
+        specifier: ^1.2.0
         version: link:../core
       wa-sqlite:
         specifier: ^1.0.0
@@ -126,7 +126,7 @@ importers:
   packages/storage-embed:
     dependencies:
       '@agentix-e/causality-analyzer-core':
-        specifier: workspace:*
+        specifier: ^1.2.0
         version: link:../core
       overgraph:
         specifier: ^0.17.0
@@ -145,7 +145,7 @@ importers:
   packages/storage-remote:
     dependencies:
       '@agentix-e/causality-analyzer-core':
-        specifier: workspace:*
+        specifier: ^1.2.0
         version: link:../core
       '@electric-sql/pglite':
         specifier: ^0.5.4
@@ -174,7 +174,7 @@ importers:
   packages/visual:
     dependencies:
       '@agentix-e/causality-analyzer-core':
-        specifier: workspace:*
+        specifier: ^1.2.0
         version: link:../core
       lit:
         specifier: ^3.2.0

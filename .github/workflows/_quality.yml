@@ -83,7 +83,7 @@ jobs:
       - run: pnpm run --filter @agentix-e/causality-analyzer-core build
       - run: pnpm run --filter @agentix-e/causality-analyzer-storage-browser browser-test
 
-  # neo4j-test moved to ci.yml — requires external Neo4j Docker,
+  # Neo4j integration tests require an external Neo4j instance and are
   # not appropriate as a quality gate for core/pipeline packages.
 
   # audit moved to CI-level job — informational, not a quality gate

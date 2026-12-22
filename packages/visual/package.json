@@ -1,7 +1,7 @@
 {
   "name": "@agentix-e/causality-analyzer-visual",
-  "version": "1.1.0",
-  "description": "Causality Analyzer Visual — Framework-Agnostic Web Components for graph, time series, and ranking visualization",
+  "version": "1.2.0",
+  "description": "Causality Analyzer Visual \u2014 Framework-Agnostic Web Components for graph, time series, and ranking visualization",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -18,7 +18,7 @@
     "browser-test": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
-    "@agentix-e/causality-analyzer-core": "workspace:*",
+    "@agentix-e/causality-analyzer-core": "^1.2.0",
     "lit": "^3.2.0",
     "uplot": "^1.6.0"
   },

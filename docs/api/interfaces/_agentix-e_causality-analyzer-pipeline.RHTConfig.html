@@ -11,9 +11,9 @@
 <li><a href="../modules/_agentix-e_causality-analyzer-pipeline.html">@agentix-e/causality-analyzer-pipeline</a></li>
 <li><a href="" aria-current="page">RHTConfig</a></li></ul>
 <h1>Interface RHTConfig</h1></div>
-<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RHTConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#aggregator">aggregator</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;max&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mean&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;sum&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#taumax">tauMax</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
+<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RHTConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#aggregator">aggregator</a><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RHTAggregator.html" class="tsd-signature-type tsd-kind-type-alias">RHTAggregator</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#minresidualscale">minResidualScale</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#residualscale">residualScale</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;std&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mad&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#taumax">tauMax</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L22">pipeline/src/analyze/circa.ts:22</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L46">packages/pipeline/src/analyze/circa.ts:46</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -22,6 +22,8 @@
 <section class="tsd-index-section">
 <h3 class="tsd-index-heading tsd-anchor-link" id="properties">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-index-list"><a href="#aggregator" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>aggregator</span></a>
+<a href="#minresidualscale" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>min<wbr/>Residual<wbr/>Scale</span></a>
+<a href="#residualscale" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>residual<wbr/>Scale</span></a>
 <a href="#taumax" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>tau<wbr/>Max</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -29,18 +31,32 @@
 <section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="aggregator"><span>aggregator</span><a href="#aggregator" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-property">aggregator</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;max&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mean&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;sum&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>Aggregation method for residual z-scores</p>
+<div class="tsd-signature"><span class="tsd-kind-property">aggregator</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RHTAggregator.html" class="tsd-signature-type tsd-kind-type-alias">RHTAggregator</a></div>
+<div class="tsd-comment tsd-typography"><p>Aggregation method for residual z-scores.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L26">pipeline/src/analyze/circa.ts:26</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L50">packages/pipeline/src/analyze/circa.ts:50</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="minresidualscale"><span>min<wbr/>Residual<wbr/>Scale</span><a href="#minresidualscale" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">minResidualScale</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
+<div class="tsd-comment tsd-typography"><p>Lower bound applied to residual scale to keep scores finite (default: 1e-6).</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L54">packages/pipeline/src/analyze/circa.ts:54</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="residualscale"><span>residual<wbr/>Scale</span><a href="#residualscale" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">residualScale</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;std&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mad&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>Residual dispersion estimator from the normal window (default: <code>std</code>).</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L52">packages/pipeline/src/analyze/circa.ts:52</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="taumax"><span>tau<wbr/>Max</span><a href="#taumax" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">tauMax</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
-<div class="tsd-comment tsd-typography"><p>Maximum time lag for parent inclusion (τ_max)</p>
+<div class="tsd-comment tsd-typography"><p>Maximum time lag for parent inclusion (τ_max). Retained for API compatibility.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L24">pipeline/src/analyze/circa.ts:24</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L48">packages/pipeline/src/analyze/circa.ts:48</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -57,7 +73,7 @@
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details">
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Properties</summary>
-<div><a href="#aggregator"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>aggregator</span></a><a href="#taumax"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>tau<wbr/>Max</span></a></div></details></div></details></div>
+<div><a href="#aggregator"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>aggregator</span></a><a href="#minresidualscale"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>min<wbr/>Residual<wbr/>Scale</span></a><a href="#residualscale"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>residual<wbr/>Scale</span></a><a href="#taumax"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>tau<wbr/>Max</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../modules.html">Causality Analyzer</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

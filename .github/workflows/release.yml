@@ -48,11 +48,11 @@ jobs:
 
       - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run --filter @agentix-e/causality-analyzer-core build
+      - run: pnpm -r build
 
       - name: Publish to npm (OIDC)
         run: |
-          for pkg in core pipeline storage-embed storage-remote visual; do
+          for pkg in core pipeline storage-embed storage-browser storage-remote visual; do
             cd "packages/${pkg}"
             PKG_NAME=$(node -p "require('./package.json').name")
             PKG_VER=$(node -p "require('./package.json').version")
@@ -70,7 +70,7 @@ jobs:
           echo "### 📦 npm Packages Published" >> $GITHUB_STEP_SUMMARY
           echo "| Package | Version |" >> $GITHUB_STEP_SUMMARY
           echo "|---------|---------|" >> $GITHUB_STEP_SUMMARY
-          for pkg in packages/core packages/pipeline packages/storage-embed packages/storage-remote packages/visual; do
+          for pkg in packages/core packages/pipeline packages/storage-embed packages/storage-browser packages/storage-remote packages/visual; do
             name=$(node -p "require('./${pkg}/package.json').name")
             version=$(node -p "require('./${pkg}/package.json').version")
             echo "| \`${name}\` | ${version} |" >> $GITHUB_STEP_SUMMARY

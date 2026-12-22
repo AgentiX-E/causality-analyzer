@@ -1,7 +1,7 @@
 # Causality Analyzer — High-Level Architecture Design
 
 > **Author:** Lambertyan
-> **Version:** 1.1.0
+> **Version:** 1.2.0
 > **Date:** 2026-07-29
 > **License:** MIT
 
@@ -86,7 +86,7 @@ In embedded mode, the entire analysis pipeline runs **in-process** with no exter
 
 - **Relational Storage**: `node:sqlite` DatabaseSync (Node.js 22+ built-in, zero npm deps)
 - **Graph Storage**: OverGraph (native addon via napi-rs, in-process)
-- **No PostgreSQL, no Neo4j, no Docker** required for basic operation
+- **No PostgreSQL or Neo4j** required for basic operation
 
 Remote storage tiers (PostgreSQL + Neo4j) are available for enterprise deployments but are never the default path.
 
@@ -623,7 +623,7 @@ const store = new RemoteRelationalStore({
 });
 ```
 
-This eliminates the need for Docker containers in CI for most tests.
+This eliminates the need for external services in CI for most tests.
 
 ---
 
@@ -737,11 +737,21 @@ Two independent authentication layers, both optional:
 The CLI is a minimal entry point using Node.js stdlib:
 
 ```bash
-npx causal-analyzer serve --port 3000 --tls-cert cert.pem --tls-key key.pem
-npx causal-analyzer benchmark --config bench-config.json
+# Causal discovery from a JSON matrix
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer discover data.json --nodes CPU,Memory,Latency
+
+# CIRCA root cause analysis
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer analyze incident.json --slis CPU,Latency
+
+# HTTP API server (TLS/auth configured through environment variables)
+CAUSALITY_API_TOKEN=... CAUSALITY_TLS_CERT=... CAUSALITY_TLS_KEY=... \
+  npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 ```
 
-Architecture: CLI parses arguments → instantiates CausalityServer → delegates all logic.
+Architecture: CLI parses arguments → instantiates CausalityServer (or runs the
+requested algorithm in-process) → delegates all logic. TLS/mTLS, bearer token
+authentication and storage connection are configured through environment
+variables (`CAUSALITY_TLS_*`, `CAUSALITY_MTLS_*`, `CAUSALITY_API_TOKEN`).
 
 ---
 

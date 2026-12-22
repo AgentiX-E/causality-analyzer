@@ -22,6 +22,7 @@
  *
  * @packageDocumentation
  */
+import { PACKAGE_VERSION } from './version.js';
 import { createServer, type Server } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -161,7 +162,7 @@ export class CausalityServer {
         this.healthChecker.markReady();
         const proto = this.tlsConfig ? 'https' : 'http';
         const mtls = this.tlsConfig?.requestCert ? ' (mTLS)' : '';
-        if (this.logger.info) this.logger.info(`Causality Analyzer API v1.0.0 started on ${proto}://${host}:${port}${mtls}`);
+        if (this.logger.info) this.logger.info(`Causality Analyzer API v${PACKAGE_VERSION} started on ${proto}://${host}:${port}${mtls}`);
         resolve();
       });
       this.server.on('error', reject);
@@ -250,7 +251,7 @@ export class CausalityServer {
     const status: HealthStatus = {
       status: 'healthy',
       uptime: Date.now() - this.startTime,
-      version: '1.0.0',
+      version: PACKAGE_VERSION,
       checks: {
         memory: { status: 'ok', detail: `${heapMB}MB` },
         ready: { status: this.healthChecker.isReady() ? 'ok' : 'error', detail: '' },
@@ -287,7 +288,7 @@ export class CausalityServer {
       openapi: '3.1.0',
       info: {
         title: 'Causality Analyzer API',
-        version: '1.0.0',
+        version: PACKAGE_VERSION,
         description: 'Enterprise-grade causal AI REST API — discovery, root cause analysis, and effect estimation.',
         license: { name: 'MIT' },
       },

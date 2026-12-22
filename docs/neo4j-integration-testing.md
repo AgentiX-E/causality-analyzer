@@ -3,81 +3,43 @@
 ## Overview
 
 The `@agentix-e/causality-analyzer-storage-remote` package includes integration
-tests against a real Neo4j instance. Two transport modes are supported:
+tests against a real Neo4j 5.x instance. Two transport modes are supported:
 
 | Mode | URI Scheme | Authentication | When to use |
 |------|-----------|---------------|-------------|
-| **Plain** | `bolt://` | Username/password | Local dev, CI without TLS |
+| **Plain** | `bolt://` | Username/password | Local development, internal CI |
 | **mTLS** | `bolt+ssc://` | Client certificate | Production-like environments |
 
-## Quick Start — Fully Automated
+The integration tests are skipped automatically when `NEO4J_BOLT_URI` is not
+set, so the default test suite runs without an external database.
 
-```bash
-# Run all Neo4j tests (plain + mTLS) with Docker auto-management:
-pnpm neo4j:test
+## Prerequisites
 
-# Plain TLS only:
-pnpm neo4j:test:plain
-
-# mTLS only (generates certs automatically):
-pnpm neo4j:test:mtls
-```
-
-The script `scripts/run-neo4j-tests.sh` handles the complete lifecycle:
-1. Generates self-signed TLS certificates (for mTLS mode)
-2. Starts a Neo4j 5 Docker container
-3. Waits for Neo4j to become ready
-4. Runs the integration test suite
-5. Tears down the container and cleans up
-
-## Manual Setup
-
-### Prerequisites
-
-- Docker
-- OpenSSL (for mTLS cert generation)
+- A reachable Neo4j 5.x instance (self-hosted or managed) with Bolt enabled
+- OpenSSL (for mTLS certificate generation)
 - pnpm
 
-### Plain Mode (No TLS)
+## Plain Mode (No TLS)
+
+Set the connection environment variables and run the storage-remote tests:
 
 ```bash
-# Start Neo4j
-docker run -d --rm --name neo4j-test \
-  -p 7687:7687 \
-  -e NEO4J_AUTH=neo4j/password \
-  neo4j:5-community
-
-# Run tests
 NEO4J_BOLT_URI=bolt://localhost:7687 \
 NEO4J_USER=neo4j \
 NEO4J_PASSWORD=password \
 pnpm --filter @agentix-e/causality-analyzer-storage-remote test
-
-# Clean up
-docker rm -f neo4j-test
 ```
 
-### mTLS Mode
+## mTLS Mode
 
 ```bash
-# 1. Generate certificates
+# 1. Generate certificates (client cert, CA and server material)
 bash packages/storage-remote/scripts/generate-neo4j-certs.sh
 # Certificates are created in /tmp/neo4j-certs/
 
-# 2. Start Neo4j with TLS
-docker run -d --rm --name neo4j-test \
-  -p 7687:7687 \
-  -v /tmp/neo4j-certs/neo4j/https:/var/lib/neo4j/certificates/https \
-  -v /tmp/neo4j-certs/neo4j/https:/var/lib/neo4j/certificates/bolt \
-  -e NEO4J_AUTH=neo4j/password \
-  -e NEO4J_dbms_connector_bolt_tls__level=OPTIONAL \
-  -e NEO4J_dbms_ssl_policy_bolt_client__auth=NONE \
-  -e NEO4J_dbms_ssl_policy_bolt_enabled=true \
-  -e NEO4J_dbms_ssl_policy_bolt_base__directory=/var/lib/neo4j/certificates/bolt \
-  -e NEO4J_dbms_ssl_policy_bolt_trusted__dir=/var/lib/neo4j/certificates/bolt/trusted \
-  -e NEO4J_dbms_ssl_policy_bolt_private__key=/var/lib/neo4j/certificates/bolt/private.key \
-  -e NEO4J_dbms_ssl_policy_bolt_public__certificate=/var/lib/neo4j/certificates/bolt/public.crt \
-  neo4j:5-community
+# 2. Configure your Neo4j 5.x server to present the generated server
+#    certificate for Bolt TLS and to trust /tmp/neo4j-certs/ca.pem for
+#    client authentication (see your Neo4j TLS configuration guide).
 
 # 3. Run tests with mTLS
 NEO4J_BOLT_URI=bolt+ssc://localhost:7687 \
@@ -87,14 +49,16 @@ NEO4J_MTLS_CA_FILE=/tmp/neo4j-certs/ca.pem \
 NEO4J_MTLS_CERT_FILE=/tmp/neo4j-certs/client.pem \
 NEO4J_MTLS_KEY_FILE=/tmp/neo4j-certs/client.key \
 pnpm --filter @agentix-e/causality-analyzer-storage-remote test
-
-# 4. Clean up
-docker rm -f neo4j-test
 ```
+
+For a managed Neo4j service, install the managed CA certificate as
+`NEO4J_MTLS_CA_FILE` and provide the client certificate/key issued by that
+service.
 
 ## Certificate Generation
 
-The `scripts/generate-neo4j-certs.sh` script creates a complete PKI:
+`packages/storage-remote/scripts/generate-neo4j-certs.sh` creates a complete
+PKI:
 
 ```
 /tmp/neo4j-certs/
@@ -114,10 +78,10 @@ The `scripts/generate-neo4j-certs.sh` script creates a complete PKI:
             └── root.crt # CA cert (trusted for client auth)
 ```
 
-- All certificates valid for 365 days
-- Server cert has SAN: DNS:localhost, DNS:neo4j-test, IP:127.0.0.1
-- Client cert has SAN: DNS:causality-analyzer
-- CA has basicConstraints CA:TRUE for proper chain validation
+- All certificates are valid for 365 days
+- Server cert SAN: `DNS:localhost`, `DNS:neo4j-test`, `IP:127.0.0.1`
+- Client cert SAN: `DNS:causality-analyzer`
+- CA has `basicConstraints CA:TRUE` for proper chain validation
 
 ## Environment Variables
 
@@ -151,33 +115,34 @@ All tests run in both plain and mTLS mode.
 
 ## CI Integration
 
-For GitHub Actions, use the service container pattern:
+Provision a Neo4j 5.x instance for the job (for example as a managed service
+or a dedicated runner host), then expose its Bolt endpoint through job-level
+environment variables or repository secrets:
 
 ```yaml
 jobs:
   neo4j-test:
     runs-on: ubuntu-latest
-    services:
-      neo4j:
-        image: neo4j:5-community
-        env:
-          NEO4J_AUTH: neo4j/testpassword
-        ports:
-          - 7687:7687
     steps:
-      - run: pnpm neo4j:test
+      - uses: actions/checkout@v7
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @agentix-e/causality-analyzer-storage-remote test
         env:
-          NEO4J_BOLT_URI: bolt://localhost:7687
+          NEO4J_BOLT_URI: ${{ secrets.NEO4J_BOLT_URI }}
+          NEO4J_USER: ${{ secrets.NEO4J_USER }}
+          NEO4J_PASSWORD: ${{ secrets.NEO4J_PASSWORD }}
 ```
 
-For mTLS in CI, add cert generation before starting the service container.
+The default repository CI keeps these tests skipped because no Neo4j instance
+is provisioned there; the suite exits cleanly with 11 skipped integration
+cases.
 
 ## Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| `ECONNREFUSED` | Ensure Neo4j Docker container is running and port 7687 is mapped |
+| `ECONNREFUSED` | Verify the Neo4j instance is running and Bolt port 7687 is reachable |
 | `UNABLE_TO_VERIFY_LEAF_SIGNATURE` | Check that `NEO4J_MTLS_CA_FILE` points to the correct CA cert |
-| `certificate has expired` | Re-run `bash scripts/generate-neo4j-certs.sh` |
-| `Neo4j is running` timeout | Check Docker logs: `docker logs neo4j-test` |
+| `certificate has expired` | Re-run `bash packages/storage-remote/scripts/generate-neo4j-certs.sh` |
+| Connection timeout | Check server firewall rules and Bolt TLS listener settings |
 | mTLS tests skipped | Verify all mTLS env vars are set and certificate files exist |

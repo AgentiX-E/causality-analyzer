@@ -13,13 +13,8 @@
 # Usage:
 #   bash packages/storage-remote/scripts/generate-neo4j-certs.sh
 #
-# After generation, start Neo4j with:
-#   docker run -d --rm --name neo4j-test \
-#     -p 7687:7687 \
-#     -v /tmp/neo4j-certs/neo4j:/var/lib/neo4j/certificates \
-#     -e NEO4J_AUTH=neo4j/password \
-#     -e NEO4J_dbms_connector_bolt_tls__level=OPTIONAL \
-#     neo4j:5-community
+# After generation, configure your Neo4j 5.x server to serve
+# /tmp/neo4j-certs/neo4j as its Bolt TLS certificate directory.
 #
 # Run mTLS tests with:
 #   NEO4J_BOLT_URI=bolt+ssc://localhost:7687 \

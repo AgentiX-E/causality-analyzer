@@ -25,7 +25,7 @@
 <ul class="tsd-hierarchy">
 <li><a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html" class="tsd-signature-type tsd-kind-interface">IGraphStore</a></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L129">remote-graph-store.ts:129</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L155">remote-graph-store.ts:155</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -61,7 +61,7 @@
 <li><span><span class="tsd-kind-parameter">config</span>: <a href="../interfaces/_agentix-e_causality-analyzer-storage-remote.RemoteGraphConfig.html" class="tsd-signature-type tsd-kind-interface">RemoteGraphConfig</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">RemoteGraphStore</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L136">remote-graph-store.ts:136</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L162">remote-graph-store.ts:162</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -71,21 +71,16 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="close-1"><span class="tsd-kind-call-signature">close</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><a href="#close-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Close the store and release all resources</p>
-</div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html">IGraphStore</a>.<a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html#close">close</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L410">remote-graph-store.ts:410</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L439">remote-graph-store.ts:439</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="findsimilargraphs"><span>find<wbr/>Similar<wbr/>Graphs</span><a href="#findsimilargraphs" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="findsimilargraphs-1"><span class="tsd-kind-call-signature">findSimilarGraphs</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">target</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">limit</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span><a href="#findsimilargraphs-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Find causal graphs structurally similar to the given graph.
-Used for detecting structural drift over time.</p>
-</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
@@ -94,7 +89,7 @@ Used for detecting structural drift over time.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html">IGraphStore</a>.<a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html#findsimilargraphs">findSimilarGraphs</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L387">remote-graph-store.ts:387</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L418">remote-graph-store.ts:418</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="gracefulshutdown"><span>graceful<wbr/>Shutdown</span><a href="#gracefulshutdown" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -109,7 +104,7 @@ Used for detecting structural drift over time.</p>
 <li><span><span class="tsd-kind-parameter">ms</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol"> = 5000</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L439">remote-graph-store.ts:439</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L469">remote-graph-store.ts:469</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="healthcheck"><span>health<wbr/>Check</span><a href="#healthcheck" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -120,47 +115,43 @@ Used for detecting structural drift over time.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L424">remote-graph-store.ts:424</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L453">remote-graph-store.ts:453</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="listgraphversions"><span>list<wbr/>Graph<wbr/>Versions</span><a href="#listgraphversions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
-<div class="tsd-signature tsd-anchor-link" id="listgraphversions-1"><span class="tsd-kind-call-signature">listGraphVersions</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graphId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphVersion.html" class="tsd-signature-type tsd-kind-interface">GraphVersion</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span><a href="#listgraphversions-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="listgraphversions-1"><span class="tsd-kind-call-signature">listGraphVersions</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">graphId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">signal</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">AbortSignal</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphVersion.html" class="tsd-signature-type tsd-kind-interface">GraphVersion</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span><a href="#listgraphversions-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>List all versions of a causal graph</p>
-</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">graphId</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">graphId</span>: <span class="tsd-signature-type">string</span></span></li>
+<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">signal</span>: <span class="tsd-signature-type">AbortSignal</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphVersion.html" class="tsd-signature-type tsd-kind-interface">GraphVersion</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html">IGraphStore</a>.<a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html#listgraphversions">listGraphVersions</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L366">remote-graph-store.ts:366</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L397">remote-graph-store.ts:397</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="loadgraph"><span>load<wbr/>Graph</span><a href="#loadgraph" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
-<div class="tsd-signature tsd-anchor-link" id="loadgraph-1"><span class="tsd-kind-call-signature">loadGraph</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graphId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span><a href="#loadgraph-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="loadgraph-1"><span class="tsd-kind-call-signature">loadGraph</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graphId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">signal</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">AbortSignal</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span><a href="#loadgraph-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Load the latest version of a causal graph by ID</p>
-</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">graphId</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">graphId</span>: <span class="tsd-signature-type">string</span></span></li>
+<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">signal</span>: <span class="tsd-signature-type">AbortSignal</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html">IGraphStore</a>.<a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html#loadgraph">loadGraph</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L300">remote-graph-store.ts:300</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L331">remote-graph-store.ts:331</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="loadgraphversion"><span>load<wbr/>Graph<wbr/>Version</span><a href="#loadgraphversion" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="loadgraphversion-1"><span class="tsd-kind-call-signature">loadGraphVersion</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graphId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">ver</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span><a href="#loadgraphversion-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Load a specific version of a causal graph</p>
-</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
@@ -169,24 +160,23 @@ Used for detecting structural drift over time.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html">IGraphStore</a>.<a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html#loadgraphversion">loadGraphVersion</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L337">remote-graph-store.ts:337</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L368">remote-graph-store.ts:368</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="savegraph"><span>save<wbr/>Graph</span><a href="#savegraph" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
-<div class="tsd-signature tsd-anchor-link" id="savegraph-1"><span class="tsd-kind-call-signature">saveGraph</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graph</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">metadata</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphMetadata.html" class="tsd-signature-type tsd-kind-interface">GraphMetadata</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span><a href="#savegraph-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="savegraph-1"><span class="tsd-kind-call-signature">saveGraph</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">graph</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">metadata</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphMetadata.html" class="tsd-signature-type tsd-kind-interface">GraphMetadata</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">signal</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">AbortSignal</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span><a href="#savegraph-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Persist a causal graph with metadata. Returns the assigned graph ID.</p>
-</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
 <li><span><span class="tsd-kind-parameter">graph</span>: <a href="../interfaces/_agentix-e_causality-analyzer-core.types.CausalGraph.html" class="tsd-signature-type tsd-kind-interface">CausalGraph</a></span></li>
-<li><span><span class="tsd-kind-parameter">metadata</span>: <a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphMetadata.html" class="tsd-signature-type tsd-kind-interface">GraphMetadata</a></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">metadata</span>: <a href="../interfaces/_agentix-e_causality-analyzer-core.types.GraphMetadata.html" class="tsd-signature-type tsd-kind-interface">GraphMetadata</a></span></li>
+<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">signal</span>: <span class="tsd-signature-type">AbortSignal</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html">IGraphStore</a>.<a href="../interfaces/_agentix-e_causality-analyzer-core.interfaces.IGraphStore.html#savegraph">saveGraph</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/storage-remote/src/remote-graph-store.ts#L252">remote-graph-store.ts:252</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/storage-remote/src/remote-graph-store.ts#L283">remote-graph-store.ts:283</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -12,7 +12,7 @@
 <li><a href="" aria-current="page">CIRCAPipeline</a></li></ul>
 <h1>Class CIRCAPipeline</h1></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L275">pipeline/src/analyze/circa.ts:275</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L609">packages/pipeline/src/analyze/circa.ts:609</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -23,9 +23,19 @@
 <div class="tsd-index-list"><a href="#constructor" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Constructor"><use href="../assets/icons.svg#icon-512"></use></svg><span>constructor</span></a>
 </div></section>
 <section class="tsd-index-section">
+<h3 class="tsd-index-heading tsd-anchor-link" id="accessors">Accessors<a href="#accessors" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-index-list"><a href="#istrained" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Accessor"><use href="../assets/icons.svg#icon-262144"></use></svg><span>is<wbr/>Trained</span></a>
+<a href="#lastdiagnostics" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Accessor"><use href="../assets/icons.svg#icon-262144"></use></svg><span>last<wbr/>Diagnostics</span></a>
+</div></section>
+<section class="tsd-index-section">
 <h3 class="tsd-index-heading tsd-anchor-link" id="methods">Methods<a href="#methods" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-index-list"><a href="#analyze" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze</span></a>
+<a href="#analyzemulti" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze<wbr/>Multi</span></a>
+<a href="#analyzemultiverbose" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze<wbr/>Multi<wbr/>Verbose</span></a>
+<a href="#analyzeverbose" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze<wbr/>Verbose</span></a>
+<a href="#describe" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>describe</span></a>
 <a href="#train" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>train</span></a>
+<a href="#trainmulti" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>train<wbr/>Multi</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Constructors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="constructors-1">Constructors<a href="#constructors-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
@@ -43,7 +53,32 @@
 <li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">daConfig</span>: <span class="tsd-signature-type">Partial</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_agentix-e_causality-analyzer-pipeline.DAConfig.html" class="tsd-signature-type tsd-kind-interface">DAConfig</a><span class="tsd-signature-symbol">&gt;</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">CIRCAPipeline</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L280">pipeline/src/analyze/circa.ts:280</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L616">packages/pipeline/src/analyze/circa.ts:616</a></li></ul></aside></div></li></ul></section></section></details>
+<details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Accessors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h2 class="tsd-anchor-link" id="accessors-1">Accessors<a href="#accessors-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
+<section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="istrained"><span>is<wbr/>Trained</span><a href="#istrained" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li>
+<div class="tsd-signature" id="istrainedistrained"><span class="tsd-signature-keyword">get</span> <span class="tsd-kind-get-signature">isTrained</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Whether the pipeline has been trained.</p>
+</div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">boolean</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L627">packages/pipeline/src/analyze/circa.ts:627</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="lastdiagnostics"><span>last<wbr/>Diagnostics</span><a href="#lastdiagnostics" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li>
+<div class="tsd-signature" id="lastdiagnosticslastdiagnostics"><span class="tsd-signature-keyword">get</span> <span class="tsd-kind-get-signature">lastDiagnostics</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCADiagnostics.html" class="tsd-signature-type tsd-kind-interface">CIRCADiagnostics</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Diagnostics of the most recent <code>analyze</code>/<code>analyzeMulti</code> call, if verbose.</p>
+</div>
+<h4 class="tsd-returns-title">Returns <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCADiagnostics.html" class="tsd-signature-type tsd-kind-interface">CIRCADiagnostics</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L622">packages/pipeline/src/analyze/circa.ts:622</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -53,6 +88,8 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="analyze-1"><span class="tsd-kind-call-signature">analyze</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">anomalyData</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">anomalousNodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.RCAResult.html" class="tsd-signature-type tsd-kind-interface">RCAResult</a><a href="#analyze-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Single-family CIRCA analysis (top five root causes, deterministic).</p>
+</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
@@ -60,21 +97,119 @@
 <li><span><span class="tsd-kind-parameter">anomalousNodes</span>: <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../interfaces/_agentix-e_causality-analyzer-core.types.RCAResult.html" class="tsd-signature-type tsd-kind-interface">RCAResult</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L290">pipeline/src/analyze/circa.ts:290</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L679">packages/pipeline/src/analyze/circa.ts:679</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="analyzemulti"><span>analyze<wbr/>Multi</span><a href="#analyzemulti" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="analyzemulti-1"><span class="tsd-kind-call-signature">analyzeMulti</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">anomalyFamilies</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.MetricFamily.html" class="tsd-signature-type tsd-kind-type-alias">MetricFamily</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">anomalousNodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.MultiMetricOptions.html" class="tsd-signature-type tsd-kind-interface">MultiMetricOptions</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-core.types.RCAResult.html" class="tsd-signature-type tsd-kind-interface">RCAResult</a><a href="#analyzemulti-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Multi-metric CIRCA: run one model per metric family and fuse rankings.</p>
+<p>Fusion rule (documented, deterministic):</p>
+<ol>
+<li>Per family f and node n, compute the DA-adjusted evidence z_f(n).</li>
+<li>Compress within the family: ẑ_f(n) = log1p(max(0, z_f(n))).
+(Monotone compression prevents a single high-variance family from
+dominating the fused score.)</li>
+<li>Fuse: S(n) = Σ_f w_f · ẑ_f(n), with uniform normalized weights
+by default.</li>
+<li>Convert to bounded score 1 − exp(−S/scale), then calibrated share.</li>
+</ol>
+<p>This mirrors the multi-metric aggregation validated on RCAEval RE1.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">anomalyFamilies</span>: <a href="../types/_agentix-e_causality-analyzer-pipeline.MetricFamily.html" class="tsd-signature-type tsd-kind-type-alias">MetricFamily</a><span class="tsd-signature-symbol">[]</span></span></li>
+<li><span><span class="tsd-kind-parameter">anomalousNodes</span>: <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></span></li>
+<li><span><span class="tsd-kind-parameter">options</span>: <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.MultiMetricOptions.html" class="tsd-signature-type tsd-kind-interface">MultiMetricOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <a href="../interfaces/_agentix-e_causality-analyzer-core.types.RCAResult.html" class="tsd-signature-type tsd-kind-interface">RCAResult</a></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L745">packages/pipeline/src/analyze/circa.ts:745</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="analyzemultiverbose"><span>analyze<wbr/>Multi<wbr/>Verbose</span><a href="#analyzemultiverbose" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="analyzemultiverbose-1"><span class="tsd-kind-call-signature">analyzeMultiVerbose</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">anomalyFamilies</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.MetricFamily.html" class="tsd-signature-type tsd-kind-type-alias">MetricFamily</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">anomalousNodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.MultiMetricOptions.html" class="tsd-signature-type tsd-kind-interface">MultiMetricOptions</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCAVerboseResult.html" class="tsd-signature-type tsd-kind-interface">CIRCAVerboseResult</a><a href="#analyzemultiverbose-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Multi-metric analysis returning fused result plus per-node diagnostics.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">anomalyFamilies</span>: <a href="../types/_agentix-e_causality-analyzer-pipeline.MetricFamily.html" class="tsd-signature-type tsd-kind-type-alias">MetricFamily</a><span class="tsd-signature-symbol">[]</span></span></li>
+<li><span><span class="tsd-kind-parameter">anomalousNodes</span>: <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></span></li>
+<li><span><span class="tsd-kind-parameter">options</span>: <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.MultiMetricOptions.html" class="tsd-signature-type tsd-kind-interface">MultiMetricOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCAVerboseResult.html" class="tsd-signature-type tsd-kind-interface">CIRCAVerboseResult</a></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L754">packages/pipeline/src/analyze/circa.ts:754</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="analyzeverbose"><span>analyze<wbr/>Verbose</span><a href="#analyzeverbose" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="analyzeverbose-1"><span class="tsd-kind-call-signature">analyzeVerbose</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">anomalyData</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">anomalousNodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCAVerboseResult.html" class="tsd-signature-type tsd-kind-interface">CIRCAVerboseResult</a><a href="#analyzeverbose-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Single-family analysis returning both <code>RCAResult</code> and diagnostics.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">anomalyData</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">[]</span></span></li>
+<li><span><span class="tsd-kind-parameter">anomalousNodes</span>: <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCAVerboseResult.html" class="tsd-signature-type tsd-kind-interface">CIRCAVerboseResult</a></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L702">packages/pipeline/src/analyze/circa.ts:702</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="describe"><span>describe</span><a href="#describe" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="describe-1"><span class="tsd-kind-call-signature">describe</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCADescribe.html" class="tsd-signature-type tsd-kind-interface">CIRCADescribe</a><a href="#describe-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Handshake / capability description for host integrations.</p>
+</div>
+<h4 class="tsd-returns-title">Returns <a href="../interfaces/_agentix-e_causality-analyzer-pipeline.CIRCADescribe.html" class="tsd-signature-type tsd-kind-interface">CIRCADescribe</a></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L632">packages/pipeline/src/analyze/circa.ts:632</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="train"><span>train</span><a href="#train" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="train-1"><span class="tsd-kind-call-signature">train</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graph</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-pipeline.CausalGraph.html" class="tsd-signature-type tsd-kind-class">CausalGraph</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">normalData</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#train-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Train single-family models.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">graph</span>: <a href="_agentix-e_causality-analyzer-pipeline.CausalGraph.html" class="tsd-signature-type tsd-kind-class">CausalGraph</a></span>
+<div class="tsd-comment tsd-typography"><p>— causal DAG; <code>graph.nodes[i]</code> labels column <code>i</code>.</p>
+</div></li>
+<li><span><span class="tsd-kind-parameter">normalData</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">[]</span></span>
+<div class="tsd-comment tsd-typography"><p>— rows are timesteps, columns follow <code>graph.nodes</code> order.</p>
+</div></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L650">packages/pipeline/src/analyze/circa.ts:650</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="trainmulti"><span>train<wbr/>Multi</span><a href="#trainmulti" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="trainmulti-1"><span class="tsd-kind-call-signature">trainMulti</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">graph</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-pipeline.CausalGraph.html" class="tsd-signature-type tsd-kind-class">CausalGraph</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">normalFamilies</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.MetricFamily.html" class="tsd-signature-type tsd-kind-type-alias">MetricFamily</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#trainmulti-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Train a multi-metric model from one normal matrix per metric family.</p>
+<p>Each family matrix uses the same layout as <code>train()</code>:
+rows = timesteps, columns = <code>graph.nodes</code>. A common host layout is
+<code>families[k] = graph.nodes.map(svc =&gt; series[svc][k])</code> transposed so
+rows are timesteps.</p>
+</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
 <li><span><span class="tsd-kind-parameter">graph</span>: <a href="_agentix-e_causality-analyzer-pipeline.CausalGraph.html" class="tsd-signature-type tsd-kind-class">CausalGraph</a></span></li>
-<li><span><span class="tsd-kind-parameter">normalData</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">normalFamilies</span>: <a href="../types/_agentix-e_causality-analyzer-pipeline.MetricFamily.html" class="tsd-signature-type tsd-kind-type-alias">MetricFamily</a><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ed6484bf71e9edac1a05f1d3cd3936f4f199d1f8/packages/pipeline/src/analyze/circa.ts#L285">pipeline/src/analyze/circa.ts:285</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/analyze/circa.ts#L664">packages/pipeline/src/analyze/circa.ts:664</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -92,8 +227,10 @@
 <div class="tsd-accordion-details">
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Constructors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Constructors</summary>
 <div><a href="#constructor"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Constructor"><use href="../assets/icons.svg#icon-512"></use></svg><span>constructor</span></a></div></details>
+<details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Accessors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Accessors</summary>
+<div><a href="#istrained"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Accessor"><use href="../assets/icons.svg#icon-262144"></use></svg><span>is<wbr/>Trained</span></a><a href="#lastdiagnostics"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Accessor"><use href="../assets/icons.svg#icon-262144"></use></svg><span>last<wbr/>Diagnostics</span></a></div></details>
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Methods</summary>
-<div><a href="#analyze"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze</span></a><a href="#train"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>train</span></a></div></details></div></details></div>
+<div><a href="#analyze"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze</span></a><a href="#analyzemulti"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze<wbr/>Multi</span></a><a href="#analyzemultiverbose"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze<wbr/>Multi<wbr/>Verbose</span></a><a href="#analyzeverbose"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>analyze<wbr/>Verbose</span></a><a href="#describe"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>describe</span></a><a href="#train"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>train</span></a><a href="#trainmulti"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>train<wbr/>Multi</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../modules.html">Causality Analyzer</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

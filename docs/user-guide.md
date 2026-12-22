@@ -1,7 +1,7 @@
 # Causality Analyzer — Detailed User Guide
 
 > **Author:** Lambertyan
-> **Version:** 1.1.0
+> **Version:** 1.2.0
 > **Date:** 2026-07-29
 > **License:** MIT
 
@@ -1540,7 +1540,7 @@ const analysis = new CausalAnalysis({
   graphStore,
 });
 
-// Everything runs in-process — no PostgreSQL, no Neo4j, no Docker
+// Everything runs in-process — no PostgreSQL, no Neo4j, no external services
 ```
 
 ### 9.2 Browser Mode (WASM SQLite + OPFS)
@@ -1604,22 +1604,21 @@ const graphStore = new RemoteGraphStore({
 
 ```bash
 # Basic HTTP
-npx causal-analyzer serve --port 3000
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 
-# HTTPS with authentication
-npx causal-analyzer serve \
-  --port 443 \
-  --tls-cert /etc/ssl/certs/server.pem \
-  --tls-key /etc/ssl/private/server-key.pem \
-  --api-token "${API_TOKEN}"
+# HTTPS with bearer-token authentication (configured via environment)
+CAUSALITY_API_TOKEN="${API_TOKEN}" \
+CAUSALITY_TLS_CERT=/etc/ssl/certs/server.pem \
+CAUSALITY_TLS_KEY=/etc/ssl/private/server-key.pem \
+  npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 443
 
-# With mTLS (mutual TLS)
-npx causal-analyzer serve \
-  --tls-cert server.pem \
-  --tls-key server-key.pem \
-  --tls-ca client-ca.pem \
-  --tls-request-cert \
-  --tls-reject-unauthorized
+# With mTLS (mutual TLS) — additional environment variables
+CAUSALITY_TLS_CERT=server.pem \
+CAUSALITY_TLS_KEY=server-key.pem \
+CAUSALITY_TLS_CA=client-ca.pem \
+CAUSALITY_MTLS_REQUEST_CERT=true \
+CAUSALITY_MTLS_REJECT_UNAUTHORIZED=true \
+  npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 ```
 
 ### 10.2 API Endpoint Reference
@@ -1685,27 +1684,21 @@ curl -X POST http://localhost:3000/v1/estimate \
   }'
 ```
 
-### 10.4 Docker Deployment
+### 10.4 Production Server Environment
+
+Run the HTTP server directly with Node.js and configure storage through
+environment variables (embedded SQLite by default, or your own PostgreSQL
+and Neo4j instances):
 
 ```bash
-# Full stack: pipeline + PostgreSQL + Neo4j
-docker compose up -d
+CAUSALITY_API_TOKEN=your-secure-token \
+CAUSALITY_PG_HOST=db.internal \
+CAUSALITY_NEO4J_URI=bolt://graph.internal:7687 \
+CAUSALITY_ENCRYPTION_KEY=$(openssl rand -hex 32) \
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 
 # Health check
 curl http://localhost:3000/health
-
-# Check logs
-docker compose logs -f pipeline
-```
-
-Environment variables for Docker:
-```
-CAUSALITY_API_TOKEN=your-secure-token
-CAUSALITY_PG_HOST=postgres
-CAUSALITY_NEO4J_URI=bolt://neo4j:7687
-CAUSALITY_ENCRYPTION_KEY=$(openssl rand -hex 32)
-CAUSALITY_TLS_CERT=/run/secrets/server-cert
-CAUSALITY_TLS_KEY=/run/secrets/server-key
 ```
 
 ---
@@ -2047,4 +2040,4 @@ pnpm --filter @agentix-e/causality-analyzer-pipeline test
 
 ---
 
-This user guide covers the complete API surface of Causality Analyzer v1.1.0. For API reference documentation, see the [TypeDoc generated docs](https://agentix-e.github.io/causality-analyzer/api/). For architecture details, see the [Architecture Document](./architecture.md). For installation support, open an issue on [GitHub](https://github.com/AgentiX-E/causality-analyzer/issues).
+This user guide covers the complete API surface of Causality Analyzer v1.2.0. For API reference documentation, see the [TypeDoc generated docs](https://agentix-e.github.io/causality-analyzer/api/). For architecture details, see the [Architecture Document](./architecture.md). For installation support, open an issue on [GitHub](https://github.com/AgentiX-E/causality-analyzer/issues).

@@ -29,7 +29,7 @@ packages/
 | Typecheck | `pnpm -r typecheck` | `tsc --noEmit` on all 6 packages |
 | Test | `pnpm -r test` | Vitest with v8 coverage |
 | Browser | Playwright | Visual + storage-browser E2E (Chromium) |
-| Neo4j | `test:neo4j` | Docker Neo4j integration tests |
+| Neo4j | `pnpm --filter @agentix-e/causality-analyzer-storage-remote test:neo4j` | Integration tests against an external Neo4j 5.x instance |
 
 ## Development Workflow
 
@@ -46,17 +46,20 @@ packages/
 
 ## Coverage Requirements (actual, CI enforced)
 
+All six packages enforce a minimum threshold of 95% on statements, branches,
+functions and lines. Current results are:
+
 | Package | Stmts | Branches | Funcs | Lines |
 |---------|-------|----------|-------|-------|
-| core | 95% | 83% | 95% | 95% |
-| pipeline | 92% | 77% | 92% | 94% |
-| storage-embed | 95% | 95% | 95% | 95% |
-| storage-browser | 90% | 80% | 90% | 90% |
-| storage-remote | 77% | 58% | 55% | 77% |
-| visual | 55% | 52% | 42% | 50% |
+| core | 99.65% | 99.05% | 100% | 100% |
+| pipeline | 98.64% | 95.58% | 99.19% | 99.18% |
+| storage-embed | 100% | 100% | 100% | 100% |
+| storage-browser | 100% | 95.23% | 100% | 100% |
+| storage-remote | 100% | 96.37% | 100% | 100% |
+| visual | 100% | 100% | 100% | 100% |
 
-Storage-remote thresholds reflect pg-mem test coverage (Neo4j tests run in CI via Docker).
-Visual thresholds reflect Lit decorator infrastructure (Canvas2DRenderer at 98% individually).
+Storage-remote integration tests against Neo4j are skipped when
+`NEO4J_BOLT_URI` is not configured.
 
 ## Architecture Principles
 
@@ -74,7 +77,7 @@ NOTEARS converged to zero edges on ASIA benchmarks with certain seeds. The gradi
 ## Commit Convention
 
 ```
-I{N}: <short description>
+feat: <short description>
 
 - bullet points of changes
 - tests: N added, M modified

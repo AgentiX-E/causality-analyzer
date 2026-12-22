@@ -30,7 +30,7 @@
 
 <header>
   <h1>🔬 Causality Analyzer</h1>
-  <span>v1.0.0 — Enterprise Causal AI</span>
+  <span>v1.2.0 — Enterprise Causal AI</span>
 </header>
 
 <main>
@@ -168,7 +168,7 @@ document.getElementById('demo-select').addEventListener('change', e => {
 });
 
 document.getElementById('btn-discover').addEventListener('click', () => {
-  output.textContent = 'Running PC algorithm... (browser demo — full computation requires Node.js runtime)\n\nThe Causality Analyzer pipeline runs server-side.\nStart the HTTP server:\n\n  npx causal-analyzer serve --port 3000\n\nThen POST /discover with your data.';
+  output.textContent = 'Running PC algorithm... (browser demo — full computation requires Node.js runtime)\n\nThe Causality Analyzer pipeline runs server-side.\nStart the HTTP server:\n\n  npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000\n\nThen POST /discover with your data.';
 });
 
 document.getElementById('btn-rca').addEventListener('click', () => {
@@ -177,7 +177,7 @@ document.getElementById('btn-rca').addEventListener('click', () => {
 
 // Benchmark data from BENCHMARKS.md (6 standard DAGs × 7 algorithms)
 benchmarkOut.textContent = `╔══════════════════════════════════════════════════════════════╗
-║  Causality Analyzer v1.0.0 — DoWhy Cross-validated ✓         ║
+║  Causality Analyzer v1.2.0 — DoWhy Cross-validated ✓         ║
 ╠══════════════════════════════════════════════════════════════╣
 ║  Algorithm  │ ASIA SHD │ F1 Score │ Time (ms)                ║
 ╠══════════════════════════════════════════════════════════════╣
@@ -192,8 +192,8 @@ benchmarkOut.textContent = `╔════════════════�
 ║  Total: 32 algorithms × 6 DAGs benchmarked                  ║
 ║  SCM + Counterfactuals: Pearl 3-step framework ✓             ║
 ║  Enterprise: mTLS + AES-256-GCM + HMAC Audit Trail           ║
-║  API Server: 7 REST endpoints + Docker Compose               ║
-║  Test Suite: 1182 tests, 99.8% core / 95.3% pipeline ✓      ║
+║  API Server: 8 REST endpoints + pluggable storage           ║
+║  Test Suite: 4305 tests, 100% core / 99.2% pipeline ✓        ║
 ╚══════════════════════════════════════════════════════════════╝`;
 
 // Initial render

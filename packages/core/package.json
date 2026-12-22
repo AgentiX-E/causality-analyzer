@@ -1,7 +1,7 @@
 {
   "name": "@agentix-e/causality-analyzer-core",
-  "version": "1.1.0",
-  "description": "Causality Analyzer Core — type definitions, interfaces, plugin registry, and universal data primitives",
+  "version": "1.2.0",
+  "description": "Causality Analyzer Core \u2014 type definitions, interfaces, plugin registry, and universal data primitives",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

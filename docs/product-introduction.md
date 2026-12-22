@@ -1,7 +1,7 @@
 # Causality Analyzer — Product Introduction
 
 > **Author:** Lambertyan
-> **Version:** 1.1.0
+> **Version:** 1.2.0
 > **Date:** 2026-07-29
 > **License:** MIT
 
@@ -30,7 +30,7 @@ Causality Analyzer is the **first and only full-stack embeddable causal AI libra
 
 Unlike Python-centric tools that require heavy machine learning stacks or JVM-based tools that can't run in a browser, Causality Analyzer is **pure TypeScript** with optional native compiled dependencies. It runs identically in:
 
-- **Node.js** (server-side, CLI, Docker)
+- **Node.js** (server-side, CLI, HTTP server)
 - **Browser** (via WASM SQLite + OPFS, Web Workers)
 - **Edge** (Cloudflare Workers, Deno with compatibility layer)
 
@@ -44,7 +44,7 @@ The library follows five non-negotiable design principles:
 
 1. **Contract-First** — All cross-package communication happens through interfaces defined in `@agentix-e/causality-analyzer-core`. No implementation class crosses package boundaries.
 2. **Progressive Complexity** — The minimal runtime only needs `core + pipeline`. Storage, visualization, HTTP API are all optional layers.
-3. **Zero External Services** — In embedded mode, everything runs in-process with `node:sqlite` + OverGraph. No PostgreSQL, Neo4j, or Docker required.
+3. **Zero External Services** — In embedded mode, everything runs in-process with `node:sqlite` + OverGraph. No PostgreSQL or Neo4j required.
 4. **Platform Agnostic** — The same API works across Node.js, browser, and edge runtimes.
 5. **TypeScript First** — Full type safety, strict ESLint rules, and comprehensive JSDoc/TypeDoc API documentation.
 
@@ -227,7 +227,7 @@ Causality Analyzer implements causal discovery methods across five algorithmic p
 
 | Feature | Implementation |
 |---------|---------------|
-| **HTTP API** | 11 endpoints, Node.js stdlib, zero framework |
+| **HTTP API** | 8 endpoints, Node.js stdlib, zero framework |
 | **OpenAPI 3.1** | Complete request/response schema |
 | **API Versioning** | `/v1/discover`, `/v1/analyze`, `/v1/estimate` |
 | **mTLS** | Client certificate authentication at TLS handshake |
@@ -278,9 +278,9 @@ DoWhy (Microsoft, MIT) is the most popular Python causal inference library. It e
 | Bayesian Networks | None | **5 inference engines** |
 | RCA | Experimental GCM-based | **4 RCA + CIRCA pipeline** |
 | Browser Support | No | **Yes (WASM + OPFS)** |
-| HTTP API | No (Flask optional) | **Built-in: 11 endpoints, OpenAPI 3.1** |
+| HTTP API | No (Flask optional) | **Built-in: 8 endpoints, OpenAPI 3.1** |
 | Security | None | **mTLS + Bearer + AES-256-GCM + audit** |
-| Tests | Proprietary CI | **4304 public tests, CI badge** |
+| Tests | Proprietary CI | **4305 public tests, CI badge** |
 | Visualization | matplotlib/graphviz | **Web Components (Lit 3 + Canvas2D)** |
 
 **Key Advantages over DoWhy:**
@@ -290,7 +290,7 @@ DoWhy (Microsoft, MIT) is the most popular Python causal inference library. It e
 - Counterfactual maturity (production SCM vs. experimental GCM)
 
 **Where DoWhy Excels:**
-- Refutation variety (7 vs. 5 methods) — we plan to match this in v1.2.0
+- Refutation variety (7 vs. 5 methods) — planned for a future release
 - Community size and academic citations
 - Ecosystem integration (EconML, CausalML for CATE)
 
@@ -323,8 +323,8 @@ causal-js (Kanaries, Apache 2.0, v1) is the **only other TypeScript causal disco
 | Bayesian Networks | No | **5 inference engines** |
 | Storage | Runtime facades (not full backends) | **3 production storage tiers** |
 | Visualization | No | **Lit 3 Web Components** |
-| HTTP API | No | **11 endpoints + Docker** |
-| Tests | Undocumented | **4304 tests, CI badge** |
+| HTTP API | No | **8 endpoints + pluggable storage** |
+| Tests | Undocumented | **4305 tests, CI badge** |
 | Graph Types | DAG only | **DAG + CPDAG + PAG + MAG** |
 | Latent Confounders | No (no FCI) | **FCI + GFCI + RFCI** |
 | Time Series | No | **PCMCI + tsFCI + VAR-LiNGAM** |
@@ -340,12 +340,12 @@ Causality Analyzer is a **pnpm workspace monorepo** of 6 purpose-built packages:
 
 ```
 @agentix-e/causality-analyzer        (workspace root)
-├── @agentix-e/causality-analyzer-core          v1.1.0
-├── @agentix-e/causality-analyzer-pipeline      v1.1.0
-├── @agentix-e/causality-analyzer-storage-embed  v1.1.0
-├── @agentix-e/causality-analyzer-storage-browser v1.1.0
-├── @agentix-e/causality-analyzer-storage-remote v1.1.0
-└── @agentix-e/causality-analyzer-visual         v1.1.0
+├── @agentix-e/causality-analyzer-core          v1.2.0
+├── @agentix-e/causality-analyzer-pipeline      v1.2.0
+├── @agentix-e/causality-analyzer-storage-embed  v1.2.0
+├── @agentix-e/causality-analyzer-storage-browser v1.2.0
+├── @agentix-e/causality-analyzer-storage-remote v1.2.0
+└── @agentix-e/causality-analyzer-visual         v1.2.0
 ```
 
 ### Package Selection Guide
@@ -492,7 +492,7 @@ console.log(`E-value = ${eValue.toFixed(2)}`);
 
 ```bash
 # Start the server
-npx causal-analyzer serve --port 3000
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 
 # Health check
 curl http://localhost:3000/health
@@ -509,11 +509,11 @@ curl -X POST http://localhost:3000/v1/estimate \
   -d '{"data": [[...]], "graph": {...}, "treatment": "T", "outcome": "Y"}'
 ```
 
-### Docker Deployment
+### Running the HTTP Server
 
 ```bash
-# Full stack: pipeline + PostgreSQL + Neo4j
-docker compose up -d
+# Start the server (embedded or configured remote storage)
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 
 # Check health
 curl http://localhost:3000/health
@@ -796,12 +796,12 @@ the independent RCAEval harness can re-score them.
 | Package | Tests | Stmts | Branch | Funcs | Lines |
 |---------|:-----:|:-----:|:------:|:-----:|:-----:|
 | `core` | 426 | 99.65% | 99.05% | 100% | 100% |
-| `pipeline` | 3587 | 98.64% | 95.58% | 99.19% | 99.18% |
+| `pipeline` | 3588 | 98.64% | 95.58% | 99.19% | 99.18% |
 | `storage-embed` | 44 | 100% | 100% | 100% | 100% |
 | `storage-browser` | 25 | 100% | 95.23% | 100% | 100% |
 | `storage-remote` | 78 (+11 integration) | 100% | 96.37% | 100% | 100% |
 | `visual` | 144 | 100% | 100% | 100% | 100% |
-| **Total** | **4304** | — | — | — | — |
+| **Total** | **4305** | — | — | — | — |
 
 Every package enforces the 95% threshold on statements, branches, functions
 and lines. The 11 skipped `storage-remote` tests are Neo4j integration cases
@@ -812,7 +812,7 @@ All tests run on every commit via GitHub Actions CI. Playwright E2E tests cover 
 ### CI/CD Pipeline
 
 ```
-GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4304)
+GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4305)
                  → Playwright E2E → Neo4j Integration → Coverage Report
                  → Cross-Platform (ubuntu + windows + macos)
                  → CodeQL Security Scan
@@ -838,20 +838,24 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4304)
 
 ## 11. Roadmap
 
-### v1.2.0 (Q3 2026)
-- **PCMCI+ Time Series Causal Discovery** — Full Tigramite-style implementation
-- **Causal Forest Enhancement** — Honest estimation with valid CIs
-- **Entity Resolution Integration** — Causal entity matching pipeline
-- **Refutation Parity with DoWhy** — 7 refutation methods
-- **Uplift Modeling Enhancements** — Additional meta-learners
+### v1.2.0 — Current
+- **RCAEval quality** — RobustScorer v1.3.0 (linear default), MultiSourceScorer
+  metric + trace fusion (RE3 45.6% → 66.7% AC@1), provider-agnostic
+  LLMServiceAdjudicator (strong tier 93.1% → 93.6% on RE1)
+- **Public fusion API** — `RCAgent.diagnoseV3` / `diagnoseMetrics` accept trace
+  buckets and return a `multiScore` summary
+- **Quality gates** — 4305 tests, ≥95% statements/branches/functions/lines in
+  every package; CLI `causal-analyzer` shippable via npm bin
+- **Runtime scope** — Node.js server and browser/edge deployment; Docker/Helm
+  packaging removed
 
-### v1.3.0 (Q4 2026)
-- **LLM-Assisted Causal Discovery** — pluggable LLM provider abstraction (DeepSeek, Zhipu GLM, any OpenAI-compatible endpoint) for domain knowledge extraction
-- **Causal Representation Learning** — Disentangled causal representations
-- **Differentiable Causal Discovery** — DCCD-CONF (cyclic + confounders support)
+### v1.3.0 — Next
+- **RE3 code-fault localization** — log-template and topology-aware fusion to
+  close the remaining gap to TORAI and EventADL
+- **HTTP API fusion** — expose trace-augmented diagnosis over HTTP
 - **Visual Enhancements** — WebGL renderer for 500+ node graphs
 
-### v2.0.0 (H1 2027)
+### v2.0.0 — Longer term
 - **Distributed Causal Discovery** — Multi-node parallel algorithm execution
 - **Federated Causal Learning** — Privacy-preserving cross-organization analysis
 - **Causal Foundation Model Integration** — Transfer learning for causal discovery

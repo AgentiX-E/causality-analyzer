@@ -7,6 +7,8 @@
  * @packageDocumentation
  */
 
+import { PACKAGE_VERSION } from './version.js';
+
 export interface HealthStatus {
   status: 'healthy' | 'degraded' | 'unhealthy';
   uptime: number;
@@ -65,7 +67,7 @@ export class HealthChecker {
     return {
       status: hasError ? 'unhealthy' : hasWarning ? 'degraded' : 'healthy',
       uptime: process.uptime() * 1000,
-      version: '1.0.0',
+      version: PACKAGE_VERSION,
       checks: { ...this.checks },
     };
   }

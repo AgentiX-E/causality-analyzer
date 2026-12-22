@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
-### Root Cause Analysis Accuracy (RCAEval RE1)
-- **RobustScorer v1.2.1**: relative dispersion floor (`minScaleFraction`, default 0.08) stops near-zero IQR/MAD baselines from inflating z-scores
-- **RE1 benchmark (375 cases)**: AC@1 92.5% / Avg@5 0.969 (oracle), AC@1 93.1% / Avg@5 0.971 (CUSUM detect); cpu/disk/mem 100%, delay 92.0%, loss 70.7%
+### Root Cause Analysis Accuracy (RCAEval, all 735 cases)
+- **RobustScorer v1.3.0**: default transform switched from `log1p` to `linear`; relative dispersion floor (`minScaleFraction = 0.08`) prevents near-zero IQR/MAD baselines from inflating z-scores
+- **RCAEval results**: RE1 AC@1 94.4% / Avg@5 0.973, RE2 94.4% / 0.974, RE3 66.7% / 0.798, all 735 cases 91.0% / 0.952 (CUSUM detect)
+- **BARO comparison (official code, identical protocol)**: RE1 Avg@5 0.972 vs 0.878 (+0.094) and AC@1 94.1% vs 71.5%
+- **MultiSourceScorer**: per-minute trace worst-case latency gate (`ambiguousMargin 0.5`, `minTraceRatio 2`, `minTraceMargin 0.4`) lifts RE3 from 45.6% to 66.7% AC@1 without regressing RE1
+- **LLMServiceAdjudicator**: provider-agnostic metadata-only reranking for low-margin cases; strong tier improves RE1 AC@1 93.1% → 93.6%, weak tier 92.0% (validates tier contract)
+- **RCAgent fusion API**: `diagnoseV3` / `diagnoseMetrics` accept `traceBuckets` + `splitTimeMs` and return a `multiSource` summary
 - **CIRCA 1.2.0**: zero-variance handling, multi-metric API, verbose auditing, stable confidence, immutable node API
 
 ### Causal Discovery & Inference Fixes
@@ -28,14 +32,16 @@
 - **GitHub Actions**: upgraded checkout@v7, setup-node@v7, upload-artifact@v7, download-artifact@8, cache@v6, setup-pnpm@v6
 - **RCA100 workflow**: fails fast when benchmark data is unavailable instead of running on synthetic data
 - **Packaging**: `files` whitelist (dist + README) for all publishable packages
+- **Removed Docker/Helm support**: deleted `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.js`, `.dockerignore`, CI Docker job, and Neo4j Docker auto-runner; docs describe Node.js server deployment and external Neo4j instances instead
+- **Docs consistency**: refreshed test counts (4305 tests, 6 packages), per-dimension coverage tables, and removed stale claims
 
 ## [1.1.0] — 2026-07-26
 
 ### Type Safety (I1)
-- **no-unsafe-* rules → error**: 6条ESLint规则从warn升级为error，零妥协类型安全
-- **Array.from 替代**: 所有`Array.from<T>()`模式替换为`new Array<T>().fill() as T[]`
-- **类型化边界**: neo4j-driver-lite `_require` → `loadNeo4j()` 类型接口
-- **SQLite 类型**: `EmbedRelationalStore` 完整 `PreparedStatements` 类型定义
+- **no-unsafe-* rules → error**: six ESLint rules promoted from warn to error for zero-compromise type safety
+- **Array.from replacement**: all `Array.from<T>()` patterns replaced with `new Array<T>().fill() as T[]`
+- **Typed boundaries**: neo4j-driver-lite `_require` → typed `loadNeo4j()` interface
+- **SQLite types**: complete `PreparedStatements` type definitions for `EmbedRelationalStore`
 
 ### API Productionization (I1)
 - **OpenAPI 3.1**: `GET /v1/openapi.json` — 完整请求/响应schema + security schemes
@@ -43,26 +49,26 @@
 - **API 版本化**: 业务端点 `/v1/discover` `/v1/analyze` `/v1/estimate`
 
 ### Algorithm Precision (I2)
-- **GES backward phase**: 修复无向边删除时parent集合计算bug
-- **LiNGAM dependence**: 自适应策略(N≤800全量Kendall's tau, >800采样) + 两阶段稳定OLS
-- **精度阈值测试**: `i91-precision-thresholds.test.ts` — 6 DAGs × 6 algorithms = 16个显式阈值
+- **GES backward phase**: fixed parent-set computation when deleting undirected edges
+- **LiNGAM dependence**: adaptive strategy (full Kendall's tau for N≤800, sampling above 800) + two-stage stable OLS
+- **Precision threshold tests**: `i91-precision-thresholds.test.ts` — 6 DAGs × 6 algorithms = 16 explicit thresholds
 
 ### Test Coverage (I3)
-- **Visual 覆盖率**: 35.26% → 60.73% (Canvas2DRenderer: 17.89% → 97.93%)
-- **OpenTelemetry**: `Telemetry` facade — 零开销no-op默认, 注入真实OTel无缝切换
-- **Telemetry 测试**: 15个测试覆盖所有接口 + DI注入
+- **Visual coverage**: 35.26% → 60.73% (Canvas2DRenderer: 17.89% → 97.93%); now 100% across all dimensions
+- **OpenTelemetry**: `Telemetry` facade — zero-overhead no-op default, seamless injection of a real OTel tracer
+- **Telemetry tests**: 15 tests covering all interfaces + DI injection
 
 ### Modern ML Mechanisms (I4)
-- **FFNMechanism**: 2-hidden-layer FFN因果机制, Adam训练, 序列化支持
-- **Neural 测试**: 6个测试覆盖训练/预测/反演/序列化
+- **FFNMechanism**: 2-hidden-layer FFN causal mechanism with Adam training and serialization
+- **Neural tests**: 6 tests covering training, prediction, inversion, and serialization
 
 ### Extended Benchmarks (I5)
-- **12 DAG 配置**: Small(≤11) + Medium(12-20) + Large(≥27节点) 全面基准
+- **12 DAG configurations**: Small (≤11) + Medium (12–20) + Large (≥27 nodes) full benchmark
 - **9 algorithms**: PC, GES, LiNGAM, NOTEARS, BOSS, DAGMA, GOLEM, FCI, GFCI
 
 ### Documentation (I6)
-- **部署指南**: `docs/production-deployment.md` — 安全加固, 容量规划, 监控, 灾备
-- **OpenTelemetry 集成**: 生产环境分布式追踪配置示例
+- **Deployment guide**: `docs/production-deployment.md` — security hardening, capacity planning, monitoring, disaster recovery
+- **OpenTelemetry integration**: production distributed tracing configuration example
 
 ## [1.0.0] — 2026-07-25
 

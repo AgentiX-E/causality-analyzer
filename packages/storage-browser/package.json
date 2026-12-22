@@ -1,6 +1,6 @@
 {
   "name": "@agentix-e/causality-analyzer-storage-browser",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Browser storage: WASM SQLite + OPFS relational + SQLite-based graph",
   "type": "module",
   "main": "./dist/src/index.js",
@@ -23,7 +23,7 @@
     "browser-test": "playwright test"
   },
   "dependencies": {
-    "@agentix-e/causality-analyzer-core": "workspace:*",
+    "@agentix-e/causality-analyzer-core": "^1.2.0",
     "wa-sqlite": "^1.0.0"
   },
   "devDependencies": {

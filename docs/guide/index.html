@@ -31,7 +31,7 @@
 <h2>Quick Start</h2>
 <pre><code>npm install @agentix-e/causality-analyzer-core @agentix-e/causality-analyzer-pipeline</code></pre>
 
-<h2>Causal Discovery (17 algorithms)</h2>
+<h2>Causal Discovery (28+ algorithms)</h2>
 
 <h3>Constraint-Based</h3>
 <div class="card">
@@ -126,12 +126,9 @@ const refute = refuteRandomCommonCause(data, treatIdx, outcomeIdx, estimator);
 </code></pre>
 
 <h2>HTTP API Server</h2>
-<pre><code>npx causal-analyzer serve --port 3000
+<pre><code>npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 # GET  /health /ready /live /metrics
 # POST /discover /analyze /estimate</code></pre>
-
-<h2>Docker Deployment</h2>
-<pre><code>docker compose up -d  # pipeline + PostgreSQL + Neo4j</code></pre>
 
 <h2>Algorithm Selection Guide</h2>
 <table>
@@ -147,7 +144,7 @@ const refute = refuteRandomCommonCause(data, treatIdx, outcomeIdx, estimator);
   <tr><td>Large graphs (&gt;50 nodes)</td><td>RFCI or BOSS (permutation)</td></tr>
 </table>
 
-<p style="margin-top:3em;color:#94a3b8;font-size:0.85em">Causality Analyzer v1.0.0 · 32 discovery algorithms · 7 CI tests · 1182 tests · MIT License</p>
+<p style="margin-top:3em;color:#94a3b8;font-size:0.85em">Causality Analyzer v1.2.0 · 28+ discovery algorithms · 4304 tests · MIT License</p>
 
 </body>
 </html>

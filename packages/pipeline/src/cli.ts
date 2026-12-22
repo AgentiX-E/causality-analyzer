@@ -19,6 +19,9 @@ import { CausalGraph } from './graph/causal-graph.js';
 import { pcAlgorithm } from './graph/pc.js';
 import { CIRCAPipeline } from './analyze/circa.js';
 import { CausalityServer } from './server.js';
+import { PACKAGE_VERSION } from './version.js';
+
+const CLI_VERSION = PACKAGE_VERSION;
 
 interface CliArgs {
   file?: string;
@@ -45,7 +48,7 @@ function parseArgs(argv: string[]): { cmd: string; args: CliArgs } {
 function main(): void {
   const argv = process.argv.slice(2);
   if (argv.length === 0) {
-    console.log(`Causality Analyzer CLI v1.0.0
+    console.log(`Causality Analyzer CLI v${CLI_VERSION}
 
 Commands:
   discover <file.json> --nodes A,B,C    PC causal discovery
@@ -64,7 +67,7 @@ Environment:
     case 'discover': execDiscover(args); break;
     case 'analyze': execAnalyze(args); break;
     case 'serve': execServe(args); break;
-    case 'version': console.log('v1.0.0'); break;
+    case 'version': console.log(`v${CLI_VERSION}`); break;
     default: console.error(`Unknown command: ${cmd}`); process.exit(1);
   }
 }
@@ -148,7 +151,7 @@ function execServe(args: CliArgs): void {
   const server = new CausalityServer(serverOpts);
 // eslint-disable-next-line @typescript-eslint/no-floating-promises
   server.start(port).then(() => {
-    console.log(`Causality Analyzer API v1.0.0 listening on ${proto}://localhost:${port}${authNote}`);
+    console.log(`Causality Analyzer API v${CLI_VERSION} listening on ${proto}://localhost:${port}${authNote}`);
     console.log(`Endpoints:`);
     console.log(`  GET  /health       — combined health check`);
     console.log(`  GET  /ready        — readiness probe`);

@@ -2,12 +2,15 @@
 
 > How to run Causality Analyzer in production: security hardening, capacity planning, monitoring, and disaster recovery.
 
-## Quick Start (Docker Compose)
+## Quick Start (Node.js Server)
 
 ```bash
-docker compose up -d
-# Starts: pipeline (HTTP API) + PostgreSQL + Neo4j
-# Health check: curl http://localhost:3000/health
+# Node.js 22+. Embedded SQLite storage by default; configure PostgreSQL
+# and Neo4j through environment variables when needed.
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
+
+# Health check
+curl http://localhost:3000/health
 ```
 
 ## Security Hardening
@@ -18,7 +21,7 @@ Set the `CAUSALITY_API_TOKEN` environment variable to enable Bearer token authen
 
 ```bash
 export CAUSALITY_API_TOKEN=$(openssl rand -hex 32)
-npx causal-analyzer serve --port 3000
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
 ```
 
 All `/v1/*` endpoints will require `Authorization: Bearer <token>`. Health/live/ready/metrics remain public.
