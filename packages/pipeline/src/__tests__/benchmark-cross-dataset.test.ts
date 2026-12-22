@@ -60,9 +60,11 @@ describe('I28 Cross-Dataset Precision', () => {
       const results: Record<string, AlgoResult> = {};
 
       for (const [name, algo] of algorithms) {
+        // GOLEM/BOSS/LiNGAM on the 20-node Child graph are O(d^3) per
+        // iteration and take ~90s on shared CI runners; keep a 2x margin.
         const slow = (ds.nodes >= 20 && ['BOSS', 'LiNGAM', 'GOLEM', 'DAGMA', 'NOTEARS'].includes(name))
           || (name === 'GOLEM') || (name === 'LiNGAM');
-        it(`${name} runs and finds edges`, { timeout: slow ? 90000 : 10000 }, () => {
+        it(`${name} runs and finds edges`, { timeout: slow ? 180000 : 10000 }, () => {
           const r = runAlgo(algo, data, truth, names);
           results[name] = r;
           expect(r.edges).toBeGreaterThanOrEqual(0);
