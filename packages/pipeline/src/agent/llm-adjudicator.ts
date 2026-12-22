@@ -1,0 +1,269 @@
+/**
+ * Optional LLM adjudication stage for root cause ranking.
+ *
+ * {@link RobustScorer} produces a deterministic statistical ranking whose
+ * top candidates occasionally sit within a narrow score margin (e.g. network
+ * loss faults where the victim's propagated latency dominates the root
+ * service's own resource shift). This module asks a pluggable LLM to break
+ * such ties using compact, metadata-only evidence (no raw time series) and
+ * returns a validated service decision.
+ *
+ * Design constraints:
+ *   - Provider-agnostic: any {@link LLMProvider} (DeepSeek, Zhipu GLM,
+ *     OpenAI-compatible or a user-supplied implementation) can be injected.
+ *   - Token-bounded: the prompt only carries the top `maxCandidates`
+ *     services and their top three metric contributions with rounded values.
+ *   - Fail-safe: malformed output, out-of-list services or provider errors
+ *     fall back to the statistically ranked top candidate and report
+ *     `usedFallback: true`, so callers never lose a ranking.
+ *
+ * @packageDocumentation
+ */
+
+import type { LLMProvider, TokenUsage } from '../llm/provider.js';
+
+/** Compact per-candidate evidence handed to the LLM. */
+export interface AdjudicationCandidate {
+  /** Service name (must be unique within the candidate list). */
+  service: string;
+  /** Aggregated robust score. */
+  score: number;
+  /** Normalized share of the total score (0..1). */
+  confidence: number;
+  /** Strongest metric contributions for this service (already sorted). */
+  topMetrics: ReadonlyArray<{
+    column: string;
+    score: number;
+    rawScore: number;
+    scaleSource: string;
+  }>;
+}
+
+/** Input for one adjudication decision. */
+export interface AdjudicationInput {
+  /** Statistically ranked candidates (descending score). */
+  candidates: ReadonlyArray<AdjudicationCandidate>;
+  /** Optional system name (e.g. `Online Boutique`) for domain context. */
+  system?: string;
+  /** Optional fault hint (e.g. `loss`, `code`); never the ground-truth label. */
+  faultHint?: string;
+}
+
+/** Result of an adjudication call. */
+export interface AdjudicationDecision {
+  /** Chosen service; always one of the input candidates. */
+  service: string;
+  /** Model-reported confidence clamped to [0, 1]. */
+  confidence: number;
+  /** Short rationale (sanitized and length-bounded). */
+  rationale: string;
+  /** True when the statistical top candidate was kept (parse/API failure). */
+  usedFallback: boolean;
+  /** Error description when the provider failed or output was rejected. */
+  error?: string;
+  /** Token usage reported by the provider (zeros on failure). */
+  usage: TokenUsage;
+  /** Wall-clock latency of the provider call in milliseconds. */
+  latencyMs: number;
+}
+
+/** Configuration for {@link LLMServiceAdjudicator}. */
+export interface LLMAdjudicatorConfig {
+  /** Injected LLM provider (tier/model chosen by the caller). */
+  provider: LLMProvider;
+  /** Maximum candidates shown to the model (default: 5). */
+  maxCandidates?: number;
+  /** Maximum metric contributions shown per candidate (default: 3). */
+  maxMetricsPerCandidate?: number;
+  /** Completion token cap (default: 220). */
+  maxTokens?: number;
+  /** Request reasoning mode from the provider (default: false). */
+  reasoning?: boolean;
+  /** Sampling temperature (default: 0). */
+  temperature?: number;
+  /** Maximum rationale length kept in the result (default: 240). */
+  maxRationaleChars?: number;
+}
+
+const DEFAULT_MAX_CANDIDATES = 5;
+const DEFAULT_MAX_METRICS = 3;
+const DEFAULT_MAX_TOKENS = 220;
+const DEFAULT_MAX_RATIONALE_CHARS = 240;
+
+const ZERO_USAGE: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+/** Trim, collapse whitespace and cap the rationale length. */
+function sanitizeRationale(value: unknown, maxChars: number): string {
+  if (typeof value !== 'string') return '';
+  const clean = value.replace(/\s+/g, ' ').trim();
+  return clean.length > maxChars ? clean.slice(0, maxChars) : clean;
+}
+
+/** Clamp a numeric confidence into [0, 1], defaulting to `fallback` on NaN. */
+function clampConfidence(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(1, Math.max(0, value));
+}
+
+/** Format a number with two decimals for compact prompts. */
+function num(v: number): string {
+  return Number.isFinite(v) ? v.toFixed(2) : '0.00';
+}
+
+/**
+ * Build the (system, user) prompt pair for an adjudication input.
+ *
+ * Exported so benchmarks and tests can inspect prompt size and content
+ * without calling a network provider.
+ */
+export function buildAdjudicationMessages(
+  input: AdjudicationInput,
+  maxCandidates: number,
+  maxMetricsPerCandidate: number,
+): { system: string; user: string; shown: AdjudicationCandidate[] } {
+  const shown = input.candidates.slice(0, Math.max(1, maxCandidates));
+  const system =
+    'You are a root cause analysis expert for microservice systems. ' +
+    'You receive statistical anomaly evidence and must pick exactly one candidate service. ' +
+    'Reply with only a JSON object.';
+
+  const lines: string[] = [];
+  if (input.system) lines.push(`System: ${input.system}`);
+  if (input.faultHint) lines.push(`Fault hint: ${input.faultHint}`);
+  lines.push('Candidates (ranked by robust anomaly score):');
+  shown.forEach((c, i) => {
+    const metrics = c.topMetrics
+      .slice(0, Math.max(1, maxMetricsPerCandidate))
+      .map(m => `${m.column} (raw=${num(m.rawScore)}, score=${num(m.score)}, scale=${m.scaleSource})`)
+      .join('; ');
+    lines.push(
+      `${i + 1}. ${c.service} score=${num(c.score)} share=${num(c.confidence)}` +
+      (metrics ? ` | metrics: ${metrics}` : ''),
+    );
+  });
+  lines.push(
+    '',
+    'Rules:',
+    '- Pick exactly one service from the candidate list above; never invent a name.',
+    '- A service whose own resource metrics (cpu, mem, diskio) shift strongly is a stronger root cause than a service that only shows propagated latency or errors.',
+    '- Prefer the service that best explains the other anomalous candidates rather than a downstream victim.',
+    '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
+  );
+
+  return { system, user: lines.join('\n'), shown };
+}
+
+/** Extract the first JSON object from a model reply, tolerating code fences. */
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    // The slice always starts with `{` and ends with `}`, so a successful
+    // parse yields a JSON object.
+    return JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * LLM service adjudicator.
+ *
+ * Stateless apart from configuration; safe to reuse across cases. The caller
+ * controls cost through the injected provider (e.g. `MeteredLLMProvider` with
+ * a token budget, optionally wrapped in `CachingLLMProvider`).
+ */
+export class LLMServiceAdjudicator {
+  private readonly provider: LLMProvider;
+  private readonly maxCandidates: number;
+  private readonly maxMetricsPerCandidate: number;
+  private readonly maxTokens: number;
+  private readonly reasoning: boolean;
+  private readonly temperature: number;
+  private readonly maxRationaleChars: number;
+
+  constructor(config: LLMAdjudicatorConfig) {
+    this.provider = config.provider;
+    this.maxCandidates = config.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
+    this.maxMetricsPerCandidate = config.maxMetricsPerCandidate ?? DEFAULT_MAX_METRICS;
+    this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
+    this.reasoning = config.reasoning ?? false;
+    this.temperature = config.temperature ?? 0;
+    this.maxRationaleChars = config.maxRationaleChars ?? DEFAULT_MAX_RATIONALE_CHARS;
+  }
+
+  /** True when the injected provider has credentials and can serve requests. */
+  get isConfigured(): boolean {
+    return this.provider.isConfigured;
+  }
+
+  /**
+   * Ask the LLM to adjudicate among the supplied candidates.
+   *
+   * Always resolves with a candidate service. Throws only when `candidates`
+   * is empty (nothing can be chosen).
+   */
+  async adjudicate(input: AdjudicationInput): Promise<AdjudicationDecision> {
+    const top = input.candidates[0];
+    if (!top) throw new Error('LLMServiceAdjudicator.adjudicate requires at least one candidate');
+
+    const fallback = (error: string, usage: TokenUsage, latencyMs: number): AdjudicationDecision => ({
+      service: top.service,
+      confidence: clampConfidence(top.confidence, 0),
+      rationale: sanitizeRationale(error, this.maxRationaleChars),
+      usedFallback: true,
+      error,
+      usage,
+      latencyMs,
+    });
+
+    if (!this.provider.isConfigured) {
+      return fallback('provider not configured', ZERO_USAGE, 0);
+    }
+
+    const { system, user, shown } = buildAdjudicationMessages(
+      input,
+      this.maxCandidates,
+      this.maxMetricsPerCandidate,
+    );
+    const started = performance.now();
+    let response: { content: string; usage: TokenUsage };
+    try {
+      response = await this.provider.chat({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        temperature: this.temperature,
+        maxTokens: this.maxTokens,
+        reasoning: this.reasoning,
+        json: true,
+      });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return fallback(`provider error: ${msg}`, ZERO_USAGE, performance.now() - started);
+    }
+    const latencyMs = performance.now() - started;
+    const usage = response.usage;
+
+    const parsed = extractJsonObject(response.content);
+    if (!parsed) {
+      return fallback('invalid JSON response', usage, latencyMs);
+    }
+    const proposed = typeof parsed.service === 'string' ? parsed.service.trim() : '';
+    const match = shown.find(c => c.service.toLowerCase() === proposed.toLowerCase());
+    if (!match) {
+      return fallback(`service not in candidate list: ${proposed || '(empty)'}`, usage, latencyMs);
+    }
+
+    return {
+      service: match.service,
+      confidence: clampConfidence(parsed.confidence, match.confidence),
+      rationale: sanitizeRationale(parsed.reason, this.maxRationaleChars),
+      usedFallback: false,
+      usage,
+      latencyMs,
+    };
+  }
+}

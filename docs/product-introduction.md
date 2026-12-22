@@ -689,26 +689,54 @@ The key architectural insight is the **strict separation of contracts (core) fro
 
 Lower SHD = better. Benchmarked on Erdős-Rényi random DAGs with linear SEM and Gaussian noise, n=1000 samples. See [benchmark report](https://agentix-e.github.io/causality-analyzer/benchmark/) for full results across 12 DAG configurations and 9 algorithms.
 
-### Root Cause Analysis Quality (RCAEval RE1)
+### Root Cause Analysis Quality (RCAEval, all suites)
 
-Evaluated on the public [RCAEval](https://github.com/phamquiluan/RCAEval) RE1
-benchmark (Online Boutique, Sock Shop, Train Ticket; 375 cases, metric-only)
-using the official service-level metrics (`AC@k`, `Avg@5`, `service_ranks`
-normalization). `RobustScorer` v1.2.1 uses median shift / IQR with log1p
-compression, a relative dispersion floor (8% of the baseline median), and
-per-service summation.
+Evaluated on the public [RCAEval](https://github.com/phamquiluan/RCAEval)
+benchmark (all 735 cases across RE1, RE2, RE3) using the official service-level
+metrics (`AC@k`, `Avg@5`, `service_ranks` normalization) and the official
+`Evaluator` for independent re-scoring. `RobustScorer` v1.2.1 uses median shift
+/ IQR with log1p compression, a relative dispersion floor (8% of the baseline
+median), and per-service summation. All runs below are the unsupervised CUSUM
+onset split unless noted.
 
-| Split | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |
+| Suite | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |
 |-------|:---:|:---:|:---:|:---:|:---:|
-| Oracle onset (`inject_time`) | 375 | 92.5% | 97.9% | 99.7% | 0.969 |
-| Unsupervised CUSUM onset | 375 | 93.1% | 97.9% | 99.7% | 0.971 |
+| RE1 | 375 | 93.1% | 97.9% | 99.7% | 0.971 |
+| RE2 | 270 | 91.9% | 97.4% | 100.0% | 0.966 |
+| RE3 | 90 | 47.8% | 57.8% | 64.4% | 0.571 |
+| **All** | **735** | **87.1%** | **92.8%** | **95.5%** | **0.920** |
 
-By fault type (oracle split, 75 cases each): CPU 100.0% AC@1, disk 100.0%,
-memory 100.0%, delay 92.0%, loss 70.7% (90.7% AC@3, 100% AC@5). For reference,
-published RCAEval baselines report Avg@5 ≈ 0.80 for BARO (best published
-agentic baseline) and ≈ 0.46 for CIRCA. Predictions are exported in the
-official `{"case_id", "ranks"}` JSONL format so the independent RCAEval harness
-can re-score them.
+Per-system AC@1 (detect split): RE1 — Online Boutique 92.8%, Sock Shop 93.6%, Train Ticket 92.8%; RE2 — 88.9% / 95.6% / 91.1%; RE3 — 60.0% / 83.3% / 0.0%.
+
+Per-fault breakdown on RE1 (75 cases each): CPU 100.0% AC@1, disk 100.0%,
+memory 100.0%, delay 93.3%, loss 72.0% (90.7% AC@3, 100% AC@5).
+
+#### Head-to-head against BARO (official code, identical harness and data)
+
+We run the official `RCAEval.e2e.baro` implementation (FSE 2024) on the same
+RE1 data, same time windows (`--length 20`), same preprocessing and the same
+official evaluator (oracle onset split):
+
+| Method | AC@1 | AC@3 | AC@5 | Avg@5 | CPU AC@1 | MEM AC@1 | DISK AC@1 | DELAY AC@1 | LOSS AC@1 |
+|--------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| BARO (official code) | 71.5% | 90.9% | 96.3% | 0.878 | 82.7% | 90.7% | 74.7% | 61.3% | 48.0% |
+| **causality-analyzer (RobustScorer)** | **92.5%** | **97.9%** | **99.7%** | **0.969** | **100.0%** | **100.0%** | **100.0%** | **92.0%** | **70.7%** |
+
+Published RCAEval numbers report Avg@5 ≈ 0.80 for BARO and ≈ 0.46 for CIRCA on
+their benchmark; our full-suite result is 0.920 Avg@5 (0.971 on RE1, 0.966 on
+RE2).
+
+#### Known gap: RE3 code-level faults
+
+RE3 evaluates code-level faults (`f1`–`f5`) that often leave no strong
+resource-metric signature; our metric-only scorer reaches 0.927 Avg@5 on
+RE3-SS but only 0.020 on RE3-TT (0% AC@1), where logs and traces carry the
+fault signal. Closing RE3-TT requires the multi-source (log + trace + topology)
+path; the leading published multi-source baselines on RE3 are TORAI and
+EventADL (RCAEval FSE 2026).
+
+Predictions are exported in the official `{"case_id", "ranks"}` JSONL format so
+the independent RCAEval harness can re-score them.
 
 ### Runtime Performance
 

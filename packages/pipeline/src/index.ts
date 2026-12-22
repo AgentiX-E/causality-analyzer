@@ -69,6 +69,10 @@ export type {
   RCAgentConfig, DiagnoseV3Options, AnomalyDetector, RCAMethod,
   CausalGraphResult, RCARankEntry, RCADiagnosis, RCAPrediction,
 } from './agent/rca-agent.js';
+export { LLMServiceAdjudicator, buildAdjudicationMessages } from './agent/llm-adjudicator.js';
+export type {
+  AdjudicationCandidate, AdjudicationInput, AdjudicationDecision, LLMAdjudicatorConfig,
+} from './agent/llm-adjudicator.js';
 
 // Causal Inference
 export {

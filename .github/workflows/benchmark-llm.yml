@@ -1,0 +1,108 @@
+name: LLM Adjudication Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'RCAEval suite'
+        type: choice
+        default: 'RE1'
+        options: [RE1, RE2, RE3]
+      provider:
+        description: 'LLM provider (weak and strong tiers are compared automatically)'
+        type: choice
+        default: 'deepseek'
+        options: [deepseek, zhipu]
+      threshold:
+        description: 'Relative top-1/top-2 margin below which the LLM adjudicates'
+        type: string
+        default: '0.15'
+      max_cases:
+        description: 'Optional stratified case limit (blank = all)'
+        type: string
+        default: ''
+  schedule:
+    - cron: '0 14 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  llm-adjudication:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [weak, strong]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: 'pnpm' }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+
+      - name: Install dependencies
+        run: |
+          pnpm config set approve-builds true
+          pnpm install --frozen-lockfile
+          pip install pandas pyarrow huggingface_hub
+
+      - name: Build packages
+        run: |
+          pnpm run --filter @agentix-e/causality-analyzer-core build
+          pnpm run --filter @agentix-e/causality-analyzer-pipeline build
+
+      - name: Cache RCAEval dataset
+        uses: actions/cache@v6
+        with:
+          path: benchmark-data/rcaeval
+          key: rcaeval-llm-${{ matrix.suite }}-v1
+
+      - name: Download RCAEval suite dataset (Hugging Face)
+        env:
+          SUITE: ${{ github.event.inputs.suite || 'RE1' }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          suite = os.environ.get('SUITE', 'RE1').lower()
+          snapshot_download(
+              repo_id='phamquiluan/RCAEval',
+              repo_type='dataset',
+              allow_patterns=['cases.parquet', f'{suite}*'],
+              local_dir='benchmark-data/rcaeval',
+          )
+          PY
+
+      - name: Run LLM adjudication benchmark (oracle + detect)
+        env:
+          SUITE: ${{ github.event.inputs.suite || 'RE1' }}
+          PROVIDER: ${{ github.event.inputs.provider || 'deepseek' }}
+          TIER: ${{ matrix.tier }}
+          THRESHOLD: ${{ github.event.inputs.threshold || '0.15' }}
+          MAX_CASES: ${{ github.event.inputs.max_cases || '' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        run: |
+          cd packages/pipeline
+          for SPLIT in oracle detect; do
+            ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache --out benchmark-results --provider ${PROVIDER} --tier ${TIER} --threshold ${THRESHOLD} --max-tokens 500000"
+            if [ -n "${MAX_CASES}" ]; then ARGS="${ARGS} --max-cases ${MAX_CASES}"; fi
+            npx tsx benchmark/run-rcaeval-llm.ts ${ARGS}
+          done
+
+      - name: Upload LLM benchmark results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rcaeval-llm-${{ github.event.inputs.suite || 'RE1' }}-${{ matrix.tier }}-${{ github.event.inputs.provider || 'deepseek' }}
+          path: |
+            packages/pipeline/benchmark-results/benchmark-rcaeval-llm-*.json
+            packages/pipeline/benchmark-results/benchmark-rcaeval-llm-*.md
+          retention-days: 90

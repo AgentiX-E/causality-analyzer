@@ -1,0 +1,446 @@
+#!/usr/bin/env node
+/**
+ * RCAEval LLM Adjudication Benchmark Runner.
+ *
+ * Measures the optional {@link LLMServiceAdjudicator} stage on top of
+ * RobustScorer using the official RCAEval service-level metrics (AC@k,
+ * Avg@5). Only low-margin cases are adjudicated by default so the LLM is
+ * invoked exactly where the statistical ranking is ambiguous; this keeps
+ * token cost bounded and makes weak-vs-strong model comparisons meaningful.
+ *
+ * Usage:
+ *   tsx benchmark/run-rcaeval-llm.ts <datasetDir> [options]
+ *     --cases <file>        cases parquet relative to datasetDir (default: cases_all.parquet)
+ *     --suite <name>        suite filter: RE1 | RE2 | RE3 (default: RE1)
+ *     --split <mode>        oracle (inject_time) | detect (CUSUM) (default: detect)
+ *     --provider <name>     deepseek | zhipu | openai-compatible (default: deepseek)
+ *     --tier <tier>         weak | strong (default: weak)
+ *     --model <name>        explicit model override
+ *     --threshold <n>       relative top-1/top-2 margin below which to adjudicate (default: 0.15)
+ *     --all                 adjudicate every case regardless of margin
+ *     --max-cases <n>       deterministic prefix of sorted case ids (blank = all)
+ *     --cache <dir>         binary cache directory (default: <datasetDir>/../rcaeval-cache)
+ *     --out <dir>           report output directory (default: benchmark-results)
+ *     --max-tokens <n>      total token budget (default: 200000)
+ *
+ * @packageDocumentation
+ */
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { RobustScorer } from '../src/analyze/robust-scorer.js';
+import { LLMServiceAdjudicator } from '../src/agent/llm-adjudicator.js';
+import type { AdjudicationCandidate } from '../src/agent/llm-adjudicator.js';
+import {
+  CachingLLMProvider,
+  MeteredLLMProvider,
+  createLLMProvider,
+} from '../src/llm/index.js';
+import type { BuiltInProvider, ModelTier } from '../src/llm/index.js';
+
+// ── CLI ────────────────────────────────────────────────────────────────
+
+interface LlmRunnerOptions {
+  datasetDir: string;
+  casesFile: string;
+  suite: string;
+  split: 'oracle' | 'detect';
+  provider: BuiltInProvider;
+  tier: ModelTier;
+  model: string | null;
+  threshold: number;
+  adjudicateAll: boolean;
+  maxCases: number | null;
+  cacheDir: string;
+  outDir: string;
+  maxTotalTokens: number;
+}
+
+function parseArgs(argv: string[]): LlmRunnerOptions {
+  const datasetDir = argv[0] ?? 'benchmark-data/rcaeval';
+  const flag = (name: string, fallback: string): string => {
+    const i = argv.indexOf(`--${name}`);
+    return i >= 0 && argv[i + 1] ? argv[i + 1]! : fallback;
+  };
+  const has = (name: string): boolean => argv.includes(`--${name}`);
+  const casesFile = flag('cases', 'cases_all.parquet');
+  const suite = flag('suite', 'RE1');
+  const split = flag('split', 'detect') === 'oracle' ? 'oracle' : 'detect';
+  const provider = flag('provider', 'deepseek') as BuiltInProvider;
+  const tier = flag('tier', 'weak') === 'strong' ? 'strong' : 'weak';
+  const rawModel = flag('model', '');
+  const threshold = Number(flag('threshold', '0.15'));
+  const maxCasesRaw = flag('max-cases', '');
+  const maxCases = maxCasesRaw ? Number(maxCasesRaw) : null;
+  const maxTotalTokens = Number(flag('max-tokens', '200000'));
+  return {
+    datasetDir,
+    casesFile,
+    suite,
+    split,
+    provider,
+    tier,
+    model: rawModel || null,
+    threshold: Number.isFinite(threshold) && threshold >= 0 ? threshold : 0.15,
+    adjudicateAll: has('all'),
+    maxCases: maxCases !== null && Number.isFinite(maxCases) && maxCases > 0 ? Math.floor(maxCases) : null,
+    cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
+    outDir: flag('out', 'benchmark-results'),
+    maxTotalTokens: Number.isFinite(maxTotalTokens) && maxTotalTokens > 0 ? maxTotalTokens : 200000,
+  };
+}
+
+// ── Data loading (mirrors run-rcaeval-real.ts) ─────────────────────────
+
+interface CaseEntry {
+  caseId: string;
+  dataset: string;
+  suite: string;
+  system: string;
+  rootCauseService: string;
+  fault: string;
+  injectTime: number;
+  nTimesteps: number;
+  faultIndex: number;
+  metricNames: string[];
+  file: string | null;
+}
+
+function ensureCache(opts: LlmRunnerOptions): CaseEntry[] {
+  const indexPath = join(opts.cacheDir, 'index.json');
+  const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
+  const keyPath = join(opts.cacheDir, '.cache-key');
+  const key = `${opts.casesFile}:${opts.suite}:all`;
+  const needsExport = !existsSync(indexPath) || !existsSync(keyPath) ||
+    readFileSync(keyPath, 'utf-8').trim() !== key;
+  if (needsExport) {
+    mkdirSync(opts.cacheDir, { recursive: true });
+    const args = [scriptPath, 'export_cache', opts.datasetDir, opts.casesFile, opts.cacheDir, opts.suite];
+    execFileSync('python3', args, { stdio: ['ignore', 'inherit', 'inherit'], maxBuffer: 64 * 1024 * 1024 });
+    writeFileSync(keyPath, key);
+  }
+  return JSON.parse(readFileSync(indexPath, 'utf-8')) as CaseEntry[];
+}
+
+function toService(name: string): string {
+  return name.split('_')[0]!.replace(/-db$/, '');
+}
+
+/** Deterministic, fault-balanced prefix used by `--max-cases`. */
+function selectBalanced(entries: CaseEntry[], maxCases: number | null): CaseEntry[] {
+  const sorted = [...entries].sort((a, b) => a.caseId.localeCompare(b.caseId));
+  if (maxCases === null || maxCases >= sorted.length) return sorted;
+  const groups = new Map<string, CaseEntry[]>();
+  for (const e of sorted) {
+    const list = groups.get(e.fault);
+    if (list) list.push(e);
+    else groups.set(e.fault, [e]);
+  }
+  const keys = [...groups.keys()].sort();
+  const picked: CaseEntry[] = [];
+  let round = 0;
+  while (picked.length < maxCases) {
+    let added = false;
+    for (const key of keys) {
+      const item = groups.get(key)![round];
+      if (item) {
+        picked.push(item);
+        added = true;
+        if (picked.length >= maxCases) break;
+      }
+    }
+    if (!added) break;
+    round++;
+  }
+  return picked.sort((a, b) => a.caseId.localeCompare(b.caseId));
+}
+
+interface RankedCase {
+  caseId: string;
+  dataset: string;
+  fault: string;
+  groundTruth: string;
+  baseRanks: string[];
+  finalRanks: string[];
+  adjudicated: boolean;
+  margin: number;
+  llmService: string | null;
+  usedFallback: boolean;
+  error?: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  latencyMs: number;
+}
+
+// ── Metrics ────────────────────────────────────────────────────────────
+
+interface Summary {
+  n: number;
+  ac1: number;
+  ac3: number;
+  ac5: number;
+  avg5: number;
+}
+
+function summarize(cases: RankedCase[], ranks: (c: RankedCase) => string[]): Summary {
+  const n = cases.length;
+  if (n === 0) return { n: 0, ac1: 0, ac3: 0, ac5: 0, avg5: 0 };
+  const ac: number[] = [];
+  for (let k = 1; k <= 5; k++) {
+    ac.push(cases.filter(c => {
+      const pos = ranks(c).indexOf(c.groundTruth);
+      return pos >= 0 && pos < k;
+    }).length / n);
+  }
+  return {
+    n,
+    ac1: ac[0]!,
+    ac3: ac[2]!,
+    ac5: ac[4]!,
+    avg5: ac.reduce((s, v) => s + v, 0) / 5,
+  };
+}
+
+function pct(v: number): string {
+  return `${(v * 100).toFixed(1)}%`;
+}
+
+function groupByFault(cases: RankedCase[]): Map<string, RankedCase[]> {
+  const map = new Map<string, RankedCase[]>();
+  for (const c of cases) {
+    const list = map.get(c.fault);
+    if (list) list.push(c);
+    else map.set(c.fault, [c]);
+  }
+  return map;
+}
+
+function renderReport(opts: LlmRunnerOptions, cases: RankedCase[], model: string, elapsedMs: number): string {
+  const base = summarize(cases, c => c.baseRanks);
+  const final = summarize(cases, c => c.finalRanks);
+  const adj = cases.filter(c => c.adjudicated);
+  const adjBase = summarize(adj, c => c.baseRanks);
+  const adjFinal = summarize(adj, c => c.finalRanks);
+  const overridden = adj.filter(c => c.llmService !== null && c.llmService !== c.baseRanks[0]);
+  const corrected = overridden.filter(c => c.llmService === c.groundTruth);
+  const broken = overridden.filter(c => c.baseRanks[0] === c.groundTruth);
+  const promptTokens = cases.reduce((s, c) => s + c.promptTokens, 0);
+  const completionTokens = cases.reduce((s, c) => s + c.completionTokens, 0);
+  const totalTokens = cases.reduce((s, c) => s + c.totalTokens, 0);
+  const failures = adj.filter(c => c.usedFallback).length;
+  const avgLatency = adj.length > 0 ? adj.reduce((s, c) => s + c.latencyMs, 0) / adj.length : 0;
+
+  const lines: string[] = [
+    '# RCAEval LLM Adjudication Benchmark',
+    '',
+    `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
+    `> Provider: ${opts.provider} | tier: ${opts.tier} | model: ${model}`,
+    `> Adjudication gate: ${opts.adjudicateAll ? 'all cases' : `relative margin < ${opts.threshold}`}`,
+    '',
+    '## Overall (service-level)',
+    '',
+    '| Pipeline | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |',
+    '|----------|:---:|:---:|:---:|:---:|:---:|',
+    `| RobustScorer (base) | ${base.n} | ${pct(base.ac1)} | ${pct(base.ac3)} | ${pct(base.ac5)} | ${base.avg5.toFixed(3)} |`,
+    `| RobustScorer + LLM (${opts.tier}) | ${final.n} | ${pct(final.ac1)} | ${pct(final.ac3)} | ${pct(final.ac5)} | ${final.avg5.toFixed(3)} |`,
+    '',
+    '## Adjudicated subset',
+    '',
+    `- Cases sent to LLM: ${adj.length}/${cases.length}`,
+    `- Base on subset: AC@1 ${pct(adjBase.ac1)}, Avg@5 ${adjBase.avg5.toFixed(3)}`,
+    `- After LLM on subset: AC@1 ${pct(adjFinal.ac1)}, Avg@5 ${adjFinal.avg5.toFixed(3)}`,
+    `- Overrides: ${overridden.length} (corrected ${corrected.length}, broken ${broken.length})`,
+    `- Fallbacks (API/parse failures): ${failures}`,
+    '',
+    '## Token usage and cost',
+    '',
+    '| Metric | Value |',
+    '|--------|:---:|',
+    `| Prompt tokens | ${promptTokens} |`,
+    `| Completion tokens | ${completionTokens} |`,
+    `| Total tokens | ${totalTokens} |`,
+    `| Avg tokens / adjudicated case | ${adj.length > 0 ? Math.round(totalTokens / adj.length) : 0} |`,
+    `| Avg latency / adjudicated case | ${avgLatency.toFixed(0)} ms |`,
+    `| Total wall time | ${(elapsedMs / 1000).toFixed(1)} s |`,
+    '',
+    '## By fault type',
+    '',
+    '| Fault | Cases | Base AC@1 | LLM AC@1 | Base Avg@5 | LLM Avg@5 |',
+    '|-------|:---:|:---:|:---:|:---:|:---:|',
+  ];
+  for (const [fault, list] of [...groupByFault(cases).entries()].sort()) {
+    const b = summarize(list, c => c.baseRanks);
+    const f = summarize(list, c => c.finalRanks);
+    lines.push(`| ${fault} | ${list.length} | ${pct(b.ac1)} | ${pct(f.ac1)} | ${b.avg5.toFixed(3)} | ${f.avg5.toFixed(3)} |`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+// ── Main ───────────────────────────────────────────────────────────────
+
+async function main(): Promise<void> {
+  const opts = parseArgs(process.argv.slice(2));
+  if (!existsSync(opts.datasetDir)) {
+    console.error(`Dataset directory not found: ${opts.datasetDir}`);
+    process.exit(1);
+  }
+  const providerConfig: Parameters<typeof createLLMProvider>[0] = {
+    provider: opts.provider,
+    tier: opts.tier,
+  };
+  if (opts.model) providerConfig.model = opts.model;
+  const metered = new MeteredLLMProvider(createLLMProvider(providerConfig), {
+    maxTotalTokens: opts.maxTotalTokens,
+  });
+  if (!metered.isConfigured) {
+    console.error(`LLM provider '${opts.provider}' is not configured (missing API key).`);
+    process.exit(1);
+  }
+  const cached = new CachingLLMProvider(metered, 2048);
+  const adjudicator = new LLMServiceAdjudicator({
+    provider: cached,
+    reasoning: opts.tier === 'strong',
+  });
+
+  const entries = ensureCache(opts).filter(e => e.file);
+  const selected = selectBalanced(entries, opts.maxCases);
+  console.log(`RCAEval LLM benchmark: ${selected.length} cases (suite=${opts.suite}, split=${opts.split})`);
+  mkdirSync(opts.outDir, { recursive: true });
+
+  const started = performance.now();
+  const scorer = new RobustScorer();
+  const results: RankedCase[] = [];
+
+  for (const entry of selected) {
+    const raw = readFileSync(join(opts.cacheDir, entry.file!));
+    const f64 = new Float64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    const nRows = entry.nTimesteps;
+    const nCols = entry.metricNames.length;
+    const rows: number[][] = new Array(nRows);
+    for (let i = 0; i < nRows; i++) {
+      const row = new Array<number>(nCols);
+      const base = i * nCols;
+      for (let j = 0; j < nCols; j++) row[j] = f64[base + j]!;
+      rows[i] = row;
+    }
+
+    let splitIndex: number;
+    if (opts.split === 'oracle' && entry.faultIndex > 0 && entry.faultIndex < nRows) {
+      splitIndex = entry.faultIndex;
+    } else {
+      const series: Record<string, number[]> = {};
+      for (let j = 0; j < nCols; j++) {
+        const name = entry.metricNames[j]!;
+        const col = new Array<number>(nRows);
+        for (let i = 0; i < nRows; i++) col[i] = rows[i]![j]!;
+        series[name] = col;
+      }
+      splitIndex = scorer.detectSplitColumns(series);
+    }
+    const split = Math.max(1, Math.min(nRows - 1, splitIndex));
+    const result = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames);
+    const baseRanks = result.ranking.map(r => r.service);
+    const margin = result.ranking.length > 1
+      ? Math.max(0, (result.ranking[0]!.score - result.ranking[1]!.score) / (result.ranking[0]!.score || 1))
+      : 1;
+    const gt = toService(entry.rootCauseService);
+    const shouldAdjudicate = opts.adjudicateAll || margin < opts.threshold;
+
+    let finalRanks = baseRanks;
+    let llmService: string | null = null;
+    let usedFallback = false;
+    let error: string | undefined;
+    let promptTokens = 0;
+    let completionTokens = 0;
+    let totalTokens = 0;
+    let latencyMs = 0;
+
+    if (shouldAdjudicate) {
+      const candidates: AdjudicationCandidate[] = result.ranking.slice(0, 5).map(r => ({
+        service: r.service,
+        score: r.score,
+        confidence: r.confidence,
+        topMetrics: r.contributions.slice(0, 3).map(c => ({
+          column: c.column,
+          score: c.score,
+          rawScore: c.rawScore,
+          scaleSource: c.scaleSource,
+        })),
+      }));
+      const decision = await adjudicator.adjudicate({
+        candidates,
+        system: entry.system,
+        faultHint: entry.fault,
+      });
+      llmService = decision.service;
+      usedFallback = decision.usedFallback;
+      error = decision.error;
+      promptTokens = decision.usage.promptTokens;
+      completionTokens = decision.usage.completionTokens;
+      totalTokens = decision.usage.totalTokens;
+      latencyMs = decision.latencyMs;
+      if (!decision.usedFallback && decision.service !== baseRanks[0]) {
+        finalRanks = [decision.service, ...baseRanks.filter(s => s !== decision.service)];
+      }
+    }
+
+    results.push({
+      caseId: entry.caseId,
+      dataset: entry.dataset,
+      fault: entry.fault,
+      groundTruth: gt,
+      baseRanks,
+      finalRanks,
+      adjudicated: shouldAdjudicate,
+      margin,
+      llmService,
+      usedFallback,
+      error,
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      latencyMs,
+    });
+  }
+
+  const elapsed = performance.now() - started;
+  const modelName = metered.model;
+  const tag = `${opts.suite.toLowerCase()}-${opts.split}-${opts.provider}-${opts.tier}`;
+  const base = summarize(results, c => c.baseRanks);
+  const final = summarize(results, c => c.finalRanks);
+  console.log(
+    `  base AC@1=${pct(base.ac1)} Avg@5=${base.avg5.toFixed(3)} | ` +
+    `LLM AC@1=${pct(final.ac1)} Avg@5=${final.avg5.toFixed(3)} | ` +
+    `tokens=${metered.usage.totalTokens} cache=${cached.hits}h/${cached.misses}m`,
+  );
+
+  const report = {
+    suite: opts.suite,
+    split: opts.split,
+    provider: opts.provider,
+    tier: opts.tier,
+    model: modelName,
+    threshold: opts.threshold,
+    adjudicateAll: opts.adjudicateAll,
+    base,
+    final,
+    usage: metered.usage,
+    cache: { hits: cached.hits, misses: cached.misses },
+    elapsedMs: Math.round(elapsed),
+    cases: results,
+  };
+  writeFileSync(join(opts.outDir, `benchmark-rcaeval-llm-${tag}.json`), JSON.stringify(report, null, 2));
+  writeFileSync(
+    join(opts.outDir, `benchmark-rcaeval-llm-${tag}.md`),
+    renderReport(opts, results, modelName, elapsed),
+  );
+  console.log(`Reports: benchmark-rcaeval-llm-${tag}.{json,md}`);
+}
+
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});

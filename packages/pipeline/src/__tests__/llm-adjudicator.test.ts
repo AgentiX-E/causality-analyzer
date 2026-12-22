@@ -1,0 +1,272 @@
+import { describe, it, expect } from 'vitest';
+import {
+  LLMServiceAdjudicator,
+  buildAdjudicationMessages,
+  type AdjudicationCandidate,
+} from '../agent/llm-adjudicator.js';
+import type { LLMProvider, LLMRequest, LLMResponse } from '../llm/provider.js';
+
+function candidate(service: string, score: number, extra?: Partial<AdjudicationCandidate>): AdjudicationCandidate {
+  return {
+    service,
+    score,
+    confidence: 0.5,
+    topMetrics: [
+      { column: `${service}_cpu`, score: score / 2, rawScore: score * 2, scaleSource: 'iqr' },
+    ],
+    ...extra,
+  };
+}
+
+class StubProvider implements LLMProvider {
+  readonly id = 'stub:model';
+  readonly provider = 'stub';
+  readonly model = 'model';
+  readonly isConfigured: boolean;
+  requests: LLMRequest[] = [];
+  private readonly impl: (req: LLMRequest) => Promise<LLMResponse>;
+
+  constructor(impl: (req: LLMRequest) => Promise<LLMResponse>, configured = true) {
+    this.impl = impl;
+    this.isConfigured = configured;
+  }
+
+  chat(request: LLMRequest): Promise<LLMResponse> {
+    this.requests.push(request);
+    return this.impl(request);
+  }
+}
+
+function reply(content: string, total = 100): LLMResponse {
+  return {
+    content,
+    model: 'model',
+    provider: 'stub',
+    usage: { promptTokens: total - 10, completionTokens: 10, totalTokens: total },
+  };
+}
+
+describe('buildAdjudicationMessages', () => {
+  it('renders candidates, metrics and optional context', () => {
+    const input = {
+      system: 'Online Boutique',
+      faultHint: 'loss',
+      candidates: [
+        candidate('a', 4.2, {
+          confidence: 0.4,
+          topMetrics: [
+            { column: 'a_cpu', score: 2.1, rawScore: 4.2, scaleSource: 'iqr' },
+            { column: 'a_mem', score: 1.1, rawScore: 2.2, scaleSource: 'floor' },
+          ],
+        }),
+        candidate('b', 3.1),
+      ],
+    };
+    const out = buildAdjudicationMessages(input, 5, 3);
+    expect(out.system).toContain('root cause analysis expert');
+    expect(out.user).toContain('System: Online Boutique');
+    expect(out.user).toContain('Fault hint: loss');
+    expect(out.user).toContain('1. a score=4.20 share=0.40');
+    expect(out.user).toContain('a_cpu (raw=4.20, score=2.10, scale=iqr)');
+    expect(out.user).toContain('a_mem (raw=2.20, score=1.10, scale=floor)');
+    expect(out.user).toContain('2. b score=3.10 share=0.50');
+    expect(out.shown.map(c => c.service)).toEqual(['a', 'b']);
+  });
+
+  it('omits optional context and caps candidates and metrics', () => {
+    const many = ['a', 'b', 'c', 'd'].map((s, i) =>
+      candidate(s, 10 - i, {
+        topMetrics: [
+          { column: `${s}_1`, score: 1, rawScore: 1, scaleSource: 'iqr' },
+          { column: `${s}_2`, score: 1, rawScore: 1, scaleSource: 'iqr' },
+          { column: `${s}_3`, score: 1, rawScore: 1, scaleSource: 'iqr' },
+          { column: `${s}_4`, score: 1, rawScore: 1, scaleSource: 'iqr' },
+        ],
+      }),
+    );
+    const out = buildAdjudicationMessages({ candidates: many }, 2, 2);
+    expect(out.user).not.toContain('System:');
+    expect(out.user).not.toContain('Fault hint:');
+    expect(out.shown).toHaveLength(2);
+    expect(out.user).not.toContain('d_');
+    expect(out.user).toContain('a_2');
+    expect(out.user).not.toContain('a_3');
+    // Non-finite numbers render as 0.00 rather than NaN.
+    const nan = buildAdjudicationMessages(
+      { candidates: [candidate('x', Number.NaN, { topMetrics: [] })] },
+      5,
+      3,
+    );
+    expect(nan.user).toContain('score=0.00');
+  });
+
+  it('treats zero caps as at least one candidate and one metric', () => {
+    const out = buildAdjudicationMessages(
+      { candidates: [candidate('a', 1), candidate('b', 2)] },
+      0,
+      0,
+    );
+    expect(out.shown).toHaveLength(1);
+    expect(out.user).toContain('a_cpu');
+    expect(out.user).not.toContain('2. b');
+  });
+});
+
+describe('LLMServiceAdjudicator', () => {
+  it('rejects empty candidate lists and exposes provider configuration', async () => {
+    const provider = new StubProvider(async () => reply('{}'));
+    const adj = new LLMServiceAdjudicator({ provider });
+    expect(adj.isConfigured).toBe(true);
+    await expect(adj.adjudicate({ candidates: [] })).rejects.toThrow(/at least one candidate/);
+  });
+
+  it('returns the statistical top candidate when the provider is not configured', async () => {
+    const provider = new StubProvider(async () => reply('{}'), false);
+    const adj = new LLMServiceAdjudicator({ provider });
+    expect(adj.isConfigured).toBe(false);
+    const decision = await adj.adjudicate({ candidates: [candidate('a', 2), candidate('b', 1)] });
+    expect(decision.service).toBe('a');
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.error).toBe('provider not configured');
+    expect(decision.usage.totalTokens).toBe(0);
+    expect(provider.requests).toHaveLength(0);
+  });
+
+  it('parses a JSON answer, normalizes the service name and forwards request options', async () => {
+    const provider = new StubProvider(async () =>
+      reply('Here you go:\n```json\n{"service":"  BETA ","confidence":0.83,"reason":" cpu   spike on beta "}\n```', 120),
+    );
+    const adj = new LLMServiceAdjudicator({
+      provider,
+      maxCandidates: 3,
+      maxMetricsPerCandidate: 2,
+      maxTokens: 180,
+      reasoning: true,
+      temperature: 0.2,
+    });
+    const decision = await adj.adjudicate({
+      system: 'Sock Shop',
+      candidates: [
+        candidate('alpha', 3, { confidence: 0.6 }),
+        candidate('Beta', 2, { confidence: 0.4 }),
+      ],
+    });
+    expect(decision).toMatchObject({
+      service: 'Beta',
+      confidence: 0.83,
+      rationale: 'cpu spike on beta',
+      usedFallback: false,
+      usage: { promptTokens: 110, completionTokens: 10, totalTokens: 120 },
+    });
+    expect(decision.error).toBeUndefined();
+    expect(decision.latencyMs).toBeGreaterThanOrEqual(0);
+    const req = provider.requests[0]!;
+    expect(req.reasoning).toBe(true);
+    expect(req.json).toBe(true);
+    expect(req.temperature).toBe(0.2);
+    expect(req.maxTokens).toBe(180);
+    expect(req.messages[0]!.role).toBe('system');
+    expect(req.messages[1]!.content).toContain('1. alpha score=3.00');
+  });
+
+  it('falls back on provider errors including non-Error throws', async () => {
+    const provider = new StubProvider(async () => {
+      throw 'boom';
+    });
+    const adj = new LLMServiceAdjudicator({ provider });
+    const decision = await adj.adjudicate({ candidates: [candidate('a', 2, { confidence: 0.7 })] });
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.service).toBe('a');
+    expect(decision.confidence).toBe(0.7);
+    expect(decision.rationale).toContain('boom');
+    expect(decision.error).toContain('boom');
+    expect(decision.usage.totalTokens).toBe(0);
+  });
+
+  it('records Error messages from rejected providers', async () => {
+    const provider = new StubProvider(async () => {
+      throw new Error('TIMEOUT after 30000ms');
+    });
+    const adj = new LLMServiceAdjudicator({ provider });
+    const decision = await adj.adjudicate({ candidates: [candidate('a', 2)] });
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.error).toContain('TIMEOUT');
+  });
+
+  it('falls back on non-JSON, non-object and empty-service replies', async () => {
+    const cases: Array<[string, RegExp]> = [
+      ['no braces here', /invalid JSON response/],
+      ['[1,2,3]', /invalid JSON response/],
+      ['{"service":', /invalid JSON response/],
+      ['{bad json}', /invalid JSON response/],
+      ['{"confidence": 0.9}', /service not in candidate list: \(empty\)/],
+      ['{"service": "unknown-service"}', /service not in candidate list: unknown-service/],
+    ];
+    for (const [content, pattern] of cases) {
+      const provider = new StubProvider(async () => reply(content));
+      const adj = new LLMServiceAdjudicator({ provider });
+      const decision = await adj.adjudicate({ candidates: [candidate('a', 2), candidate('b', 1)] });
+      expect(decision.usedFallback).toBe(true);
+      expect(decision.service).toBe('a');
+      expect(decision.error).toMatch(pattern);
+      expect(decision.usage.totalTokens).toBe(100);
+    }
+  });
+
+  it('clamps confidence and defaults missing confidence to the candidate share', async () => {
+    for (const [conf, expected] of [
+      [2.5, 1],
+      [-3, 0],
+      ['high', 0.6],
+      [Number.NaN, 0.6],
+    ] as const) {
+      const provider = new StubProvider(async () =>
+        reply(JSON.stringify({ service: 'a', confidence: conf, reason: 'x' })),
+      );
+      const adj = new LLMServiceAdjudicator({ provider });
+      const decision = await adj.adjudicate({ candidates: [candidate('a', 1, { confidence: 0.6 })] });
+      expect(decision.confidence).toBe(expected);
+    }
+  });
+
+  it('drops non-string rationales and truncates long ones', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'a', confidence: 0.5, reason: 42 })),
+    );
+    const adj = new LLMServiceAdjudicator({ provider });
+    const none = await adj.adjudicate({ candidates: [candidate('a', 1)] });
+    expect(none.rationale).toBe('');
+
+    const long = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'a', confidence: 0.5, reason: 'x'.repeat(500) })),
+    );
+    const truncated = await new LLMServiceAdjudicator({ provider: long, maxRationaleChars: 10 })
+      .adjudicate({ candidates: [candidate('a', 1)] });
+    expect(truncated.rationale).toHaveLength(10);
+    expect(truncated.usedFallback).toBe(false);
+  });
+
+  it('uses documented defaults when optional fields are omitted', async () => {
+    const provider = new StubProvider(async () => reply('{"service":"s5","confidence":0.5,"reason":"ok"}'));
+    const candidates = Array.from({ length: 7 }, (_, i) =>
+      candidate(`s${i + 1}`, 10 - i, {
+        topMetrics: Array.from({ length: 4 }, (_, j) => ({
+          column: `s${i + 1}_m${j}`,
+          score: 1,
+          rawScore: 1,
+          scaleSource: 'iqr',
+        })),
+      }),
+    );
+    const adj = new LLMServiceAdjudicator({ provider });
+    const decision = await adj.adjudicate({ candidates });
+    expect(decision.service).toBe('s5');
+    const req = provider.requests[0]!;
+    expect(req.maxTokens).toBe(220);
+    expect(req.temperature).toBe(0);
+    expect(req.reasoning).toBe(false);
+    expect(req.messages[1]!.content).not.toContain('s6');
+    expect(req.messages[1]!.content).toContain('s1_m2');
+    expect(req.messages[1]!.content).not.toContain('s1_m3');
+  });
+});
