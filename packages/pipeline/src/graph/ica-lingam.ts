@@ -106,28 +106,28 @@ export function icaLiNGAM(
         const g = Math.tanh(wx);
         const gDeriv = 1 - g * g;
         gDerivSum += gDeriv;
-        for (let j = 0; j < d; j++) wPlus[j] = (wPlus[j] ?? 0) + Xwhite[i * d + j] * g;
+        for (let j = 0; j < d; j++) wPlus[j]! += Xwhite[i * d + j]! * g;
       }
-      for (let j = 0; j < d; j++) wPlus[j] = (wPlus[j] ?? 0) / n;
+      for (let j = 0; j < d; j++) wPlus[j]! /= n;
       const gDerivMean = gDerivSum / n;
-      for (let j = 0; j < d; j++) wPlus[j] = (wPlus[j] ?? 0) - gDerivMean * (w[j] ?? 0);
+      for (let j = 0; j < d; j++) wPlus[j]! -= gDerivMean * w[j]!;
 
       // Deflation: orthogonalize against previous components
       for (let c = 0; c < comp; c++) {
         let dot = 0;
         for (let j = 0; j < d; j++) dot += wPlus[j] * W[c * d + j];
-        for (let j = 0; j < d; j++) wPlus[j] = (wPlus[j] ?? 0) - dot * W[c * d + j];
+        for (let j = 0; j < d; j++) wPlus[j]! -= dot * W[c * d + j]!;
       }
 
       // Normalize
       const norm = Math.sqrt(wPlus.reduce((s, v) => s + v * v, 0));
       if (norm < 1e-10) break;
-      for (let j = 0; j < d; j++) wPlus[j] = (wPlus[j] ?? 0) / norm;
+      for (let j = 0; j < d; j++) wPlus[j]! /= norm;
 
       // Check convergence
       let dist = 0;
       for (let j = 0; j < d; j++) {
-        const diff = Math.abs(Math.abs(wPlus[j]) - Math.abs(w[j] ?? 0));
+        const diff = Math.abs(Math.abs(wPlus[j]!) - Math.abs(w[j]!));
         dist = Math.max(dist, diff);
       }
 
@@ -135,7 +135,7 @@ export function icaLiNGAM(
       if (dist < tol) break;
     }
 
-    for (let j = 0; j < d; j++) W[comp * d + j] = w[j] ?? 0;
+    for (let j = 0; j < d; j++) W[comp * d + j] = w[j]!;
   }
 
   // 4. Estimate mixing matrix: A = V^{-1} · W^T = eigenvecs · sqrt(eigenvals) · W^T
@@ -295,7 +295,7 @@ function findCausalOrder(B: Float64Array, d: number): number[] {
     for (const i of remaining) {
       let sum = 0;
       for (let j = 0; j < d; j++)
-        if (i !== j) sum += Math.abs(B[i * d + j] ?? 0);
+        if (i !== j) sum += Math.abs(B[i * d + j]!);
       if (sum < bestSum) { bestSum = sum; bestIdx = i; }
     }
     perm.push(bestIdx);
@@ -314,6 +314,6 @@ function randomUnitVector(d: number, seed: number): Float64Array {
     v[i] = (s / 0x100000000) - 0.5;
   }
   const norm = Math.sqrt(v.reduce((sum, x) => sum + x * x, 0));
-  if (norm > 0) for (let i = 0; i < d; i++) v[i] /= norm;
+  for (let i = 0; i < d; i++) v[i]! /= norm;
   return v;
 }

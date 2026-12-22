@@ -1,40 +1,129 @@
 #!/usr/bin/env node
 /**
- * RCAEval Real-Data Benchmark Runner.
+ * RCAEval Real-Data Benchmark Runner (official metric protocol).
  *
- * Evaluates RCAgent against the RCAEval real-world microservice dataset
- * (375 RE1 cases across 3 systems × 5 fault types × 5 repetitions).
+ * Evaluates our RobustScorer / RCAgent on the phamquiluan/RCAEval
+ * microservice datasets using the *official* service-level metrics:
  *
- * Data source: HuggingFace — phamquiluan/RCAEval (Parquet format)
- * Ground truth: cases.parquet
- * Python bridge: scripts/load-rcaeval.py for Parquet→JSON conversion
+ *   AC@k = fraction of cases whose ground-truth service appears in the
+ *          top-k of the ranked service list (k = 1..5)
+ *   Avg@5 = (AC@1 + AC@2 + AC@3 + AC@4 + AC@5) / 5
  *
- * Pipeline per case:
- *   1. Python loads metrics.parquet → aggregates per service → JSON
- *   2. TS parses JSON → Matrix + service names
- *   3. RCAgent.diagnose() on fault window
- *   4. Compare top rank vs ground truth from cases.parquet
+ * This matches `RCAEval.benchmark.evaluation.Evaluator` and
+ * `RCAEval.benchmark.scoring.service_ranks` (service = token before the
+ * first underscore, `-db` folded, duplicates removed). The legacy runner
+ * incorrectly used `Σ (1/rank) / n` as Avg@5 and truncated the time series
+ * to the fault window, discarding the normal baseline.
+ *
+ * Data flow:
+ *   1. Python bridge exports all cases once to a binary cache
+ *      (`scripts/load-rcaeval.py export_cache`): float64 row-major matrices
+ *      plus `index.json` with `faultIndex` derived from `inject_time`.
+ *   2. Node reads each matrix, scores every metric column with
+ *      RobustScorer (median shift / IQR, log1p, per-service sum).
+ *   3. Official metrics are aggregated per dataset, system, and fault type.
+ *   4. `predictions.jsonl` is written in the official RCAEval agent format
+ *      so an independent scorer can re-score it.
+ *
+ * Usage:
+ *   tsx benchmark/run-rcaeval-real.ts <datasetDir> [options]
+ *     --cases <file>     cases parquet relative to datasetDir (default: cases_all.parquet)
+ *     --suite <name>     suite filter: RE1 | RE2 | RE3 | all (default: RE1)
+ *     --split <mode>     oracle (inject_time) | detect (CUSUM) (default: oracle)
+ *     --limit <n>        evaluate only the first n cases
+ *     --cache <dir>      binary cache directory (default: <datasetDir>/../rcaeval-cache)
+ *     --out <dir>        report output directory (default: benchmark-results)
  *
  * @packageDocumentation
  */
 
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { execSync } from 'node:child_process';
-import { Matrix } from 'ml-matrix';
-import { RCAgent, type RCADiagnosis } from '../src/agent/rca-agent.js';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { RobustScorer, defaultServiceExtractor } from '../src/analyze/robust-scorer.js';
 
-const OUTPUT_DIR = join(import.meta.dirname, '..', 'benchmark-results');
+// ── CLI ────────────────────────────────────────────────────────────────
 
-// ── Types ────────────────────────────────────────────────────────────────
+interface RunnerOptions {
+  datasetDir: string;
+  casesFile: string;
+  suite: string;
+  split: 'oracle' | 'detect';
+  limit: number | null;
+  cacheDir: string;
+  outDir: string;
+}
 
-interface RCACase {
+function parseArgs(argv: string[]): RunnerOptions {
+  const datasetDir = argv[0] ?? 'benchmark-data/rcaeval';
+  const flag = (name: string, fallback: string): string => {
+    const i = argv.indexOf(`--${name}`);
+    return i >= 0 && argv[i + 1] ? argv[i + 1]! : fallback;
+  };
+  const casesFile = flag('cases', 'cases_all.parquet');
+  const suite = flag('suite', 'RE1');
+  const split = flag('split', 'oracle') === 'detect' ? 'detect' : 'oracle';
+  const limitRaw = flag('limit', '');
+  return {
+    datasetDir,
+    casesFile,
+    suite,
+    split,
+    limit: limitRaw ? Number(limitRaw) : null,
+    cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
+    outDir: flag('out', join(import.meta.dirname, '..', 'benchmark-results')),
+  };
+}
+
+// ── Cache export ───────────────────────────────────────────────────────
+
+interface CaseEntry {
   caseId: string;
   dataset: string;
+  suite: string;
   system: string;
   rootCauseService: string;
   fault: string;
-  caseDir: string;
+  injectTime: number;
+  nTimesteps: number;
+  faultIndex: number;
+  metricNames: string[];
+  file: string | null;
+}
+
+function ensureCache(opts: RunnerOptions): CaseEntry[] {
+  const indexPath = join(opts.cacheDir, 'index.json');
+  const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
+  const keyPath = join(opts.cacheDir, '.cache-key');
+  const key = `${opts.casesFile}:${opts.suite}:${opts.limit ?? 'all'}`;
+  const needsExport = !existsSync(indexPath) || !existsSync(keyPath) ||
+    readFileSync(keyPath, 'utf-8').trim() !== key;
+  if (needsExport) {
+    mkdirSync(opts.cacheDir, { recursive: true });
+    const args = [scriptPath, 'export_cache', opts.datasetDir, opts.casesFile, opts.cacheDir, opts.suite];
+    if (opts.limit !== null) args.push(String(opts.limit));
+    execFileSync('python3', args, { stdio: ['ignore', 'inherit', 'inherit'], maxBuffer: 64 * 1024 * 1024 });
+    writeFileSync(keyPath, key);
+  }
+  return JSON.parse(readFileSync(indexPath, 'utf-8')) as CaseEntry[];
+}
+
+// ── Scoring ────────────────────────────────────────────────────────────
+
+/** Service normalization matching official `to_service`. */
+function toService(name: string): string {
+  return name.split('_')[0]!.replace(/-db$/, '');
+}
+
+interface OfficialStats {
+  n: number;
+  ac1: number;
+  ac2: number;
+  ac3: number;
+  ac4: number;
+  ac5: number;
+  avg5: number;
+  mrr5: number;
 }
 
 interface CaseResult {
@@ -43,319 +132,218 @@ interface CaseResult {
   system: string;
   fault: string;
   groundTruth: string;
-  predicted: string;
-  topRank: number;
-  top5: string[];
-  correct: boolean;
-  diagnosis: RCADiagnosis | null;
-  error?: string;
+  ranks: string[];
+  rank: number;
+  splitIndex: number;
+  faultIndex: number;
+  onsetError: number | null;
   timeMs: number;
 }
 
-interface AggregateResult {
-  method: string;
-  dataset: string;
-  total: number;
-  top1Acc: number;
-  top3Acc: number;
-  top5Acc: number;
-  avgAt5: number;
-  mrr: number;
-  byFault: Record<string, { total: number; top1: number; top5: number; avgAt5: number }>;
-}
-
-// ── Data Loading ──────────────────────────────────────────────────────────
-
-function loadCaseIndex(datasetDir: string): RCACase[] {
-  const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
-  const output = execSync(`python3 "${scriptPath}" case_index "${datasetDir}"`, {
-    encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024, timeout: 30000,
-  });
-  const records = JSON.parse(output) as Array<Record<string, unknown>>;
-  return records.map(r => ({
-    caseId: r['case'] as string,
-    dataset: r['dataset'] as string,
-    system: r['system'] as string,
-    rootCauseService: r['root_cause_service'] as string,
-    fault: r['fault'] as string,
-    caseDir: join(datasetDir, r['case'] as string),
-  }));
-}
-
-function loadServiceMetrics(
-  caseDir: string,
-): { data: Matrix; serviceNames: string[]; timesteps: number; faultIndex: number; fullMetrics: Matrix | null } | null {
-  const metricPath = join(caseDir, 'metrics.parquet');
-  if (!existsSync(metricPath)) return null;
-
-  const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
-
-  try {
-    const output = execSync(`python3 "${scriptPath}" case_metrics "${caseDir}"`, {
-      encoding: 'utf-8', maxBuffer: 100 * 1024 * 1024, timeout: 60000,
-    });
-    const parsed = JSON.parse(output) as {
-      error?: string; serviceNames: string[]; data: number[][]; nTimesteps: number; faultIndex: number;
-      bocpdColumns?: string[]; bocpdData?: number[][];
-    };
-    if (parsed.error || parsed.serviceNames.length < 2 || parsed.nTimesteps === 0) return null;
-
-    const rows: number[][] = [];
-    for (let i = 0; i < parsed.nTimesteps; i++) {
-      const row: number[] = [];
-      for (let j = 0; j < parsed.serviceNames.length; j++) {
-        row.push(parsed.data[j]?.[i] ?? 0);
-      }
-      rows.push(row);
-    }
-
-    // Build full metrics matrix for multivariate BOCPD
-    let fullMetrics: Matrix | null = null;
-    if (parsed.bocpdData && parsed.bocpdData.length >= 3 && parsed.bocpdData[0]!.length >= 30) {
-      const fmRows: number[][] = [];
-      const nPts = parsed.bocpdData[0]!.length;
-      const nCols = parsed.bocpdData.length;
-      for (let i = 0; i < nPts; i++) {
-        const row: number[] = [];
-        for (let j = 0; j < nCols; j++) {
-          row.push(parsed.bocpdData[j]?.[i] ?? 0);
-        }
-        fmRows.push(row);
-      }
-      fullMetrics = new Matrix(fmRows);
-    }
-
-    return {
-      data: new Matrix(rows),
-      serviceNames: parsed.serviceNames,
-      timesteps: parsed.nTimesteps,
-      faultIndex: parsed.faultIndex,
-      fullMetrics,
-    };
-  } catch (e) {
-    console.error(`  Failed: ${(e as Error).message}`);
-    return null;
-  }
-}
-
-// ── Evaluation ────────────────────────────────────────────────────────────
-
-function evaluateCase(case_: RCACase): CaseResult {
+function evaluateCase(entry: CaseEntry, opts: RunnerOptions): CaseResult | null {
   const t0 = performance.now();
-  try {
-    const metrics = loadServiceMetrics(case_.caseDir);
-    if (!metrics) {
-      return { caseId: case_.caseId, dataset: case_.dataset, system: case_.system, fault: case_.fault,
-        groundTruth: case_.rootCauseService, predicted: 'NO_DATA', topRank: 999, top5: [], correct: false,
-        diagnosis: null, error: 'No metrics', timeMs: performance.now() - t0 };
-    }
-
-    const faultData = metrics.faultIndex > 0 && metrics.faultIndex < metrics.timesteps
-      ? new Matrix(metrics.data.to2DArray().slice(metrics.faultIndex))
-      : metrics.data;
-
-    if (faultData.rows < 5) {
-      return { caseId: case_.caseId, dataset: case_.dataset, system: case_.system, fault: case_.fault,
-        groundTruth: case_.rootCauseService, predicted: 'TOO_SHORT', topRank: 999, top5: [], correct: false,
-        diagnosis: null, error: 'Fault window too short', timeMs: performance.now() - t0 };
-    }
-
-    const agent = new RCAgent({ multiFault: false });
-    const diagnosis = agent.diagnoseV3(faultData, metrics.serviceNames, metrics.fullMetrics ?? undefined);
-
-    // ── Trace topology boost (RE2/RE3): root nodes +50% ──
-    if (case_.caseId.startsWith('re2') || case_.caseId.startsWith('re3')) {
-      try {
-        const traceOutput = execSync(`python3 "${join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py')}" case_traces "${case_.caseDir}"`, {
-          encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024, timeout: 10000,
-        });
-        const traces = JSON.parse(traceOutput) as { edges?: Array<{ source: string; target: string }> };
-        if (traces.edges && traces.edges.length > 0) {
-          const hasIncoming = new Set(traces.edges.map(e => e.target));
-          const rootServices = [...new Set(traces.edges.filter(e => !hasIncoming.has(e.source)).map(e => e.source))];
-          for (const r of diagnosis.ranking) {
-            if (rootServices.some(rt => rt.toLowerCase().includes(r.component.toLowerCase()) || r.component.toLowerCase().includes(rt.toLowerCase()))) {
-              r.score *= 1.5;
-            }
-          }
-        }
-      } catch { /* traces unavailable or parse failed */ }
-    }
-
-    // ── Log error boost (RE2/RE3): critical errors +30% ──
-    if (case_.caseId.startsWith('re2') || case_.caseId.startsWith('re3')) {
-      try {
-        const logOutput = execSync(`python3 "${join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py')}" case_logs "${case_.caseDir}"`, {
-          encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024, timeout: 10000,
-        });
-        const logs = JSON.parse(logOutput) as { errors?: Array<{ service: string; severity: string }> };
-        if (logs.errors && logs.errors.length > 0) {
-          const criticalSvc = new Set(logs.errors.filter(e => e.severity === 'critical').map(e => e.service.toLowerCase()));
-          for (const r of diagnosis.ranking) {
-            if (criticalSvc.has(r.component.toLowerCase())) r.score *= 1.3;
-          }
-        }
-      } catch { /* logs unavailable */ }
-    }
-
-    diagnosis.ranking.sort((a, b) => b.score - a.score);
-    const top5 = diagnosis.ranking.slice(0, 5).map(r => r.component);
-    const gt = case_.rootCauseService.toLowerCase();
-    const rank = top5.findIndex(
-      s => s.toLowerCase() === gt || s.toLowerCase().includes(gt) || gt.includes(s.toLowerCase()),
-    );
-    return {
-      caseId: case_.caseId, dataset: case_.dataset, system: case_.system, fault: case_.fault,
-      groundTruth: case_.rootCauseService,
-      predicted: diagnosis.ranking[0]?.component ?? 'UNKNOWN',
-      topRank: rank >= 0 ? rank + 1 : top5.length + 1, top5,
-      correct: rank === 0, diagnosis, timeMs: performance.now() - t0,
-    };
-  } catch (e) {
-    return { caseId: case_.caseId, dataset: case_.dataset, system: case_.system, fault: case_.fault,
-      groundTruth: case_.rootCauseService, predicted: 'ERROR', topRank: 999, top5: [], correct: false,
-      diagnosis: null, error: (e as Error).message, timeMs: performance.now() - t0 };
+  if (!entry.file) return null;
+  const raw = readFileSync(join(opts.cacheDir, entry.file));
+  const f64 = new Float64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+  const nRows = entry.nTimesteps;
+  const nCols = entry.metricNames.length;
+  const rows: number[][] = new Array(nRows);
+  for (let i = 0; i < nRows; i++) {
+    const row = new Array<number>(nCols);
+    const base = i * nCols;
+    for (let j = 0; j < nCols; j++) row[j] = f64[base + j]!;
+    rows[i] = row;
   }
-}
 
-function aggregateResults(results: CaseResult[], method: string): AggregateResult[] {
-  const byDataset = new Map<string, CaseResult[]>();
-  for (const r of results) { const k = r.dataset; if (!byDataset.has(k)) byDataset.set(k, []); byDataset.get(k)!.push(r); }
-
-  const agg: AggregateResult[] = [];
-  for (const [dataset, cases] of byDataset) {
-    const valid = cases.filter(c => !c.error);
-    const T = cases.length;
-
-    let avgAt5Sum = 0;
-    for (const c of valid) for (let k = 1; k <= 5; k++) if (c.topRank === k) avgAt5Sum++;
-    let mrrSum = 0;
-    for (const c of valid) if (c.topRank <= 500) mrrSum += 1 / c.topRank;
-
-    const byFault: Record<string, { total: number; top1: number; top5: number; avgAt5: number }> = {};
-    for (const [f, fc] of groupBy(cases, c => c.fault)) {
-      const ft = fc.filter(c => !c.error);
-      let afSum = 0;
-      for (const c of ft) for (let k = 1; k <= 5; k++) if (c.topRank === k) afSum++;
-      byFault[f] = {
-        total: fc.length, top1: fc.filter(c => c.topRank <= 1).length,
-        top5: fc.filter(c => c.topRank <= 5).length,
-        avgAt5: fc.length > 0 ? afSum / (fc.length * 5) : 0,
-      };
+  const scorer = new RobustScorer();
+  let splitIndex: number;
+  let onsetError: number | null = null;
+  if (opts.split === 'oracle' && entry.faultIndex > 0 && entry.faultIndex < nRows) {
+    splitIndex = entry.faultIndex;
+  } else {
+    const series: Record<string, number[]> = {};
+    for (let j = 0; j < nCols; j++) {
+      const name = entry.metricNames[j]!;
+      if (!defaultServiceExtractor(name)) continue;
+      const col = new Array<number>(nRows);
+      for (let i = 0; i < nRows; i++) col[i] = rows[i]![j]!;
+      series[name] = col;
     }
-
-    agg.push({
-      method, dataset, total: T,
-      top1Acc: T > 0 ? valid.filter(c => c.topRank <= 1).length / T : 0,
-      top3Acc: T > 0 ? valid.filter(c => c.topRank <= 3).length / T : 0,
-      top5Acc: T > 0 ? valid.filter(c => c.topRank <= 5).length / T : 0,
-      avgAt5: T > 0 ? avgAt5Sum / (T * 5) : 0,
-      mrr: T > 0 ? mrrSum / T : 0,
-      byFault,
-    });
+    splitIndex = scorer.detectSplitColumns(series);
+    onsetError = entry.faultIndex > 0 ? Math.abs(splitIndex - entry.faultIndex) : null;
   }
-  return agg;
+
+  const split = Math.max(1, Math.min(nRows - 1, splitIndex));
+  const result = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames);
+  const ranking = result.ranking.map(r => r.service);
+  const gt = toService(entry.rootCauseService);
+  const pos = ranking.indexOf(gt);
+  const rank = pos >= 0 ? pos + 1 : ranking.length + 1;
+
+  return {
+    caseId: entry.caseId,
+    dataset: entry.dataset,
+    system: entry.system,
+    fault: entry.fault,
+    groundTruth: gt,
+    ranks: ranking,
+    rank,
+    splitIndex: split,
+    faultIndex: entry.faultIndex,
+    onsetError,
+    timeMs: performance.now() - t0,
+  };
 }
 
-function groupBy<T, K>(arr: T[], keyFn: (x: T) => K): Map<K, T[]> {
-  const m = new Map<K, T[]>();
-  for (const x of arr) { const k = keyFn(x); if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); }
-  return m;
+function stats(results: CaseResult[]): OfficialStats {
+  const n = results.length;
+  if (n === 0) return { n: 0, ac1: 0, ac2: 0, ac3: 0, ac4: 0, ac5: 0, avg5: 0, mrr5: 0 };
+  const ac: number[] = [];
+  for (let k = 1; k <= 5; k++) {
+    ac.push(results.filter(r => r.rank <= k).length / n);
+  }
+  const mrr5 = results.reduce((s, r) => s + (r.rank <= 5 ? 1 / r.rank : 0), 0) / n;
+  return {
+    n,
+    ac1: ac[0]!,
+    ac2: ac[1]!,
+    ac3: ac[2]!,
+    ac4: ac[3]!,
+    ac5: ac[4]!,
+    avg5: ac.reduce((s, v) => s + v, 0) / 5,
+    mrr5,
+  };
 }
 
-// ── Reports ───────────────────────────────────────────────────────────────
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = map.get(k);
+    if (list) list.push(item);
+    else map.set(k, [item]);
+  }
+  return map;
+}
 
-function formatMarkdown(agg: AggregateResult[], cases: CaseResult[]): string {
+// ── Reports ────────────────────────────────────────────────────────────
+
+function pct(v: number): string {
+  return `${(v * 100).toFixed(1)}%`;
+}
+
+function renderMarkdown(
+  opts: RunnerOptions,
+  all: CaseResult[],
+  overall: OfficialStats,
+  byDataset: Map<string, OfficialStats>,
+  byFault: Map<string, OfficialStats>,
+  scorerFingerprint: ReturnType<RobustScorer['describe']>,
+  elapsedMs: number,
+): string {
   const lines: string[] = [
     '# RCAEval Real-Data Benchmark Results',
     '',
-    '> Dataset: phamquiluan/RCAEval RE1 (375 cases, metric-only)',
-    '> Method: RCAgent — PC causal discovery + HeuristicPathRCA',
+    `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
+    '> Method: RobustScorer (median shift / IQR, log1p, per-service sum) + official RCAEval service-level metrics',
+    `> Fingerprint: ${JSON.stringify(scorerFingerprint)}`,
     '',
-    '## Overall Results',
+    '## Overall (service-level)',
     '',
-    '| Dataset | Cases | Top-1 | Top-3 | Top-5 | Avg@5 | MRR |',
+    '| Dataset | Cases | AC@1 | AC@3 | AC@5 | Avg@5 | MRR@5 |',
     '|---------|:---:|:---:|:---:|:---:|:---:|:---:|',
   ];
-  for (const r of agg) {
-    lines.push(`| ${r.dataset} | ${r.total} | ${pct(r.top1Acc)} | ${pct(r.top3Acc)} | ${pct(r.top5Acc)} | ${r.avgAt5.toFixed(3)} | ${r.mrr.toFixed(3)} |`);
+  for (const [name, s] of [...byDataset.entries()].sort()) {
+    lines.push(`| ${name} | ${s.n} | ${pct(s.ac1)} | ${pct(s.ac3)} | ${pct(s.ac5)} | ${s.avg5.toFixed(3)} | ${s.mrr5.toFixed(3)} |`);
   }
+  lines.push(`| **Overall** | **${overall.n}** | **${pct(overall.ac1)}** | **${pct(overall.ac3)}** | **${pct(overall.ac5)}** | **${overall.avg5.toFixed(3)}** | **${overall.mrr5.toFixed(3)}** |`);
 
-  // By fault type
-  if (agg.length > 0) {
-    const r = agg[0]!;
-    lines.push('', `## By Fault Type — ${r.dataset}`, '',
-      '| Fault | Cases | Top-1 | Top-5 | Avg@5 |',
-      '|-------|:---:|:---:|:---:|:---:|');
-    for (const [fault, f] of Object.entries(r.byFault).sort()) {
-      lines.push(`| ${fault} | ${f.total} | ${pct(f.top1 / f.total)} | ${pct(f.top5 / f.total)} | ${f.avgAt5.toFixed(3)} |`);
-    }
-  }
-
-  // Competitive comparison
-  lines.push('', '## Competitive Comparison (Avg@5)',
-    '| Method | Avg@5 | Source |',
-    '|--------|:---:|--------|',
-    '| **BARO** | **0.80** | RCAEval paper (WWW 2025) |',
-    '| CIRCA | 0.46 | RCAEval paper |',
-    '| RCD | 0.13 | RCAEval paper |',
-    '| MicroCause | 0.20 | RCAEval paper |',
+  lines.push(
+    '',
+    '## By Fault Type',
+    '',
+    '| Fault | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |',
+    '|-------|:---:|:---:|:---:|:---:|:---:|',
   );
-  if (agg.length > 0) lines.push(`| **CA RCAgent** | **${agg[0]!.avgAt5.toFixed(3)}** | This benchmark |`);
+  for (const [fault, s] of [...byFault.entries()].sort()) {
+    lines.push(`| ${fault} | ${s.n} | ${pct(s.ac1)} | ${pct(s.ac3)} | ${pct(s.ac5)} | ${s.avg5.toFixed(3)} |`);
+  }
 
+  if (opts.split === 'detect') {
+    const errors = all.map(r => r.onsetError).filter((v): v is number => v !== null);
+    const meanErr = errors.length > 0 ? errors.reduce((s, v) => s + v, 0) / errors.length : 0;
+    lines.push('', '## Unsupervised Split Detection', '',
+      `- Cases with detected onset: ${errors.length}/${all.length}`,
+      `- Mean |onset − inject| error: ${meanErr.toFixed(1)} timesteps`);
+  }
+
+  lines.push('', '## Method', '',
+    `- wall time: ${(elapsedMs / 1000).toFixed(1)}s for ${all.length} cases (${all.length > 0 ? (elapsedMs / all.length).toFixed(0) : '0'} ms/case)`,
+    '- Ranking unit: service (official `service_ranks` normalization)',
+    '- Split: ' + (opts.split === 'oracle' ? 'inject_time (as in the official RCAEval harness)' : 'robust CUSUM onset (unsupervised)'),
+    '');
   return lines.join('\n');
 }
 
-function formatJSON(agg: AggregateResult[], cases: CaseResult[]): string {
-  return JSON.stringify({
-    benchmark: 'RCAEval-Real', source: 'phamquiluan/RCAEval (HuggingFace)',
+// ── Main ───────────────────────────────────────────────────────────────
+
+function run(): void {
+  const opts = parseArgs(process.argv.slice(2));
+  if (!existsSync(opts.datasetDir)) {
+    console.error(`Dataset directory not found: ${opts.datasetDir}`);
+    process.exit(1);
+  }
+  const entries = ensureCache(opts).filter(e => e.file);
+  console.log(`RCAEval benchmark: ${entries.length} cases (suite=${opts.suite}, split=${opts.split})`);
+  mkdirSync(opts.outDir, { recursive: true });
+
+  const started = performance.now();
+  const results: CaseResult[] = [];
+  for (const entry of entries) {
+    const result = evaluateCase(entry, opts);
+    if (result) results.push(result);
+  }
+  const elapsedMs = performance.now() - started;
+
+  const overall = stats(results);
+  const byDataset = new Map<string, OfficialStats>();
+  for (const [name, list] of groupBy(results, r => r.dataset)) byDataset.set(name, stats(list));
+  const byFault = new Map<string, OfficialStats>();
+  for (const [name, list] of groupBy(results, r => r.fault)) byFault.set(name, stats(list));
+
+  const fingerprint = new RobustScorer().describe();
+  for (const [name, s] of byDataset) {
+    console.log(`  ${name}: AC@1=${pct(s.ac1)} AC@3=${pct(s.ac3)} AC@5=${pct(s.ac5)} Avg@5=${s.avg5.toFixed(3)} (n=${s.n})`);
+  }
+  console.log(`  Overall: AC@1=${pct(overall.ac1)} AC@3=${pct(overall.ac3)} AC@5=${pct(overall.ac5)} Avg@5=${overall.avg5.toFixed(3)}`);
+
+  const suffix = opts.split === 'oracle' ? 'oracle' : 'detect';
+  const mdPath = join(opts.outDir, `benchmark-rcaeval-real-${suffix}.md`);
+  const jsonPath = join(opts.outDir, `benchmark-rcaeval-real-${suffix}.json`);
+  const predPath = join(opts.outDir, `rcaeval-predictions-${suffix}.jsonl`);
+
+  writeFileSync(mdPath, renderMarkdown(opts, results, overall, byDataset, byFault, fingerprint, elapsedMs));
+  writeFileSync(jsonPath, JSON.stringify({
+    benchmark: 'RCAEval-Real',
+    source: 'phamquiluan/RCAEval',
     timestamp: new Date().toISOString(),
-    method: 'RCAgent — PC causal discovery + HeuristicPathRCA',
-    summary: agg,
-    cases: cases.map(c => ({ caseId: c.caseId, dataset: c.dataset, fault: c.fault, groundTruth: c.groundTruth, predicted: c.predicted, topRank: c.topRank, correct: c.correct, error: c.error })),
-  }, null, 2);
+    config: opts,
+    method: { name: 'RobustScorer', fingerprint },
+    summary: {
+      overall,
+      byDataset: Object.fromEntries(byDataset),
+      byFault: Object.fromEntries(byFault),
+    },
+    elapsedMs,
+    cases: results,
+  }, null, 2));
+  writeFileSync(predPath, results
+    .map(r => JSON.stringify({ case_id: r.caseId, ranks: r.ranks }))
+    .join('\n') + '\n');
+
+  console.log(`Reports: ${basename(mdPath)}, ${basename(jsonPath)}, ${basename(predPath)}`);
 }
 
-function pct(val: number): string { return `${(val * 100).toFixed(1)}%`; }
-
-// ── CLI ───────────────────────────────────────────────────────────────────
-
-const isMainModule = process.argv[1]?.includes('run-rcaeval-real');
-
-if (isMainModule) {
-  const datasetDir = process.argv[2] ?? 'benchmark-data/rcaeval';
-  if (!existsSync(datasetDir)) { console.error(`Dataset not found: ${datasetDir}`); process.exit(1); }
-
-  console.log(`RCAEval Real-Data Benchmark — ${datasetDir}`);
-  mkdirSync(OUTPUT_DIR, { recursive: true });
-
-  console.log('Loading case index...');
-  const cases = loadCaseIndex(datasetDir);
-  console.log(`  ${cases.length} cases (${[...new Set(cases.map(c => c.dataset))].join(', ')})\n`);
-
-  console.log('Running RCAgent on all cases...');
-  console.time('RCAEval-Real');
-  const results: CaseResult[] = [];
-  let lastReport = 0;
-  for (const c of cases) {
-    const r = evaluateCase(c);
-    results.push(r);
-    if (results.length - lastReport >= 25 || results.length === cases.length) {
-      const correct = results.filter(rr => rr.correct).length;
-      console.log(`  [${results.length}/${cases.length}] Top-1: ${correct}/${results.length} (${(correct / results.length * 100).toFixed(1)}%)`);
-      lastReport = results.length;
-    }
-  }
-  console.timeEnd('RCAEval-Real');
-
-  const agg = aggregateResults(results, 'RCAgent');
-  for (const a of agg) {
-    console.log(`  ${a.dataset}: Top-1=${pct(a.top1Acc)} Avg@5=${a.avgAt5.toFixed(3)} MRR=${a.mrr.toFixed(3)}`);
-  }
-
-  const mdPath = join(OUTPUT_DIR, 'benchmark-rcaeval-real.md');
-  writeFileSync(mdPath, formatMarkdown(agg, results));
-  const jsonPath = join(OUTPUT_DIR, 'benchmark-rcaeval-real.json');
-  writeFileSync(jsonPath, formatJSON(agg, results));
-  console.log(`\nReports: ${mdPath}, ${jsonPath}\nDone.`);
+if (process.argv[1]?.includes('run-rcaeval-real')) {
+  run();
 }

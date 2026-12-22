@@ -36,13 +36,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run --filter @agentix-e/causality-analyzer-core build
       - run: pnpm run --filter @agentix-e/causality-analyzer-pipeline build
+      - run: pnpm run --filter @agentix-e/causality-analyzer-storage-embed build
       - run: pnpm run --filter @agentix-e/causality-analyzer-storage-browser build
+      - run: pnpm run --filter @agentix-e/causality-analyzer-storage-remote build
       - run: pnpm run --filter @agentix-e/causality-analyzer-visual build
 
   test:
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -51,12 +53,18 @@ jobs:
         with: { node-version: '${{ inputs.node_version }}', cache: 'pnpm' }
       - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
-      - name: Core unit tests
-        run: cd packages/core && npx vitest run
-      - name: Pipeline precision threshold tests
+      - name: Build core for downstream tests
+        run: pnpm run --filter @agentix-e/causality-analyzer-core build
+      - name: Core unit tests + coverage gate (>=95% each dimension)
+        run: pnpm run --filter @agentix-e/causality-analyzer-core test
+      - name: Pipeline unit tests + coverage gate (>=95% each dimension)
+        run: pnpm run --filter @agentix-e/causality-analyzer-pipeline test
+      - name: Storage + visual unit tests + coverage gates (>=95% each dimension)
         run: |
-          pnpm run --filter @agentix-e/causality-analyzer-core build
-          cd packages/pipeline && pnpm exec vitest run src/__tests__/benchmark-precision-thresholds.test.ts
+          pnpm run --filter @agentix-e/causality-analyzer-storage-embed test
+          pnpm run --filter @agentix-e/causality-analyzer-storage-remote test
+          pnpm run --filter @agentix-e/causality-analyzer-storage-browser test
+          pnpm run --filter @agentix-e/causality-analyzer-visual test
 
   browser-test:
     needs: [build]

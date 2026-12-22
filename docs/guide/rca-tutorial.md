@@ -163,21 +163,17 @@ HTRCA Top-1:         true
 ## Full Pipeline with CIRCA
 
 ```typescript
-import { CIRCAPipeline } from '@agentix-e/causality-analyzer-pipeline';
+import { CausalGraph, CIRCAPipeline } from '@agentix-e/causality-analyzer-pipeline';
 
-const circa = new CIRCAPipeline({
-  discoveryMethod: 'pc',
-  rcaMethod: 'heuristic',
-  streamingEnabled: false,
-});
+// 1. Discover the graph from normal data (PC, GES, ...), then build a CausalGraph
+const { graph } = pcAlgorithm(normalMatrix, nodeNames);
 
-const circaResult = await circa.analyze({
-  data: matrix,
-  nodeNames,
-  anomalyNodes: ['Inventory', 'Shipping', 'Order'],
-  timestamp: Date.now(),
-});
+// 2. Train CIRCA on normal data: rows = timesteps, columns follow graph.nodes
+const circa = new CIRCAPipeline({ aggregator: 'max', residualScale: 'mad' });
+circa.train(graph, normalMatrix);
 
+// 3. Analyze the incident window
+const circaResult = circa.analyze(incidentMatrix, ['Inventory', 'Shipping', 'Order']);
 console.log(`CIRCA identified root cause: ${circaResult.rootCauses[0].name}`);
 ```
 

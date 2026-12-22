@@ -504,7 +504,7 @@ function extractPosteriors(
       const dist = new Map<number, number>();
       for (const [key, val] of marginal.table) {
         const assign = parseAssignment(key, marginal.variables);
-        dist.set(assign[v] ?? 0, val);
+        dist.set(assign[v]!, val);
       }
       posteriors.set(v, dist);
     } else {
@@ -628,7 +628,7 @@ export function loopyBeliefPropagation(
         const _maxVal = 1; // default binary
         for (const key of f.table.keys()) {
           const assign = parseAssignment(key, f.variables);
-          if (assign[v] !== undefined) varDomains.set(v, Math.max(varDomains.get(v) ?? 0, (assign[v] ?? 0) + 1));
+          if (assign[v] !== undefined) varDomains.set(v, Math.max(varDomains.get(v) ?? 0, assign[v]! + 1));
         }
         varDomains.set(v, varDomains.get(v) ?? 2);
       }
@@ -643,7 +643,7 @@ export function loopyBeliefPropagation(
   for (let fi = 0; fi < factors.length; fi++) {
     const f = factors[fi];
     for (const v of f.variables) {
-      const domain = varDomains.get(v) ?? 2;
+      const domain = varDomains.get(v)!;
       const msgTable = new Map<string, number>();
       for (let val = 0; val < domain; val++) {
         msgTable.set(String(val), 1 / domain);
@@ -674,8 +674,7 @@ export function loopyBeliefPropagation(
         const otherVars = f.variables.filter(w => w !== v);
         const incoming: Factor[] = [];
         for (const w of otherVars) {
-          const msg = vToF.get(`${w}→${fi}`);
-          if (msg) incoming.push(msg);
+          incoming.push(vToF.get(`${w}→${fi}`)!);
         }
 
         // Multiply factor with all incoming messages
@@ -693,11 +692,11 @@ export function loopyBeliefPropagation(
         if (prevMsg && damping > 0) {
           const blended = new Map<string, number>();
           for (const [key, val] of outMsg.table) {
-            blended.set(key, (1 - damping) * val + damping * (prevMsg.table.get(key) ?? 0));
+            blended.set(key, (1 - damping) * val + damping * prevMsg.table.get(key)!);
           }
           fToV.set(prevKey, { variables: outMsg.variables, table: blended });
           for (const [key, val] of outMsg.table) {
-            maxDelta = Math.max(maxDelta, Math.abs(val - (prevMsg.table.get(key) ?? 0)));
+            maxDelta = Math.max(maxDelta, Math.abs(val - prevMsg.table.get(key)!));
           }
         } else {
           fToV.set(prevKey, outMsg);
@@ -932,10 +931,10 @@ function gibbsSampleNode(
   childrenMap: Map<string, string[]>,
   rng: () => number,
 ): number {
-  const pList = parentsMap.get(node) ?? [];
-  const cList = childrenMap.get(node) ?? [];
-  const nodeCpt = cpts.get(node);
-  if (!nodeCpt) return state[node] ?? 0;
+  const pList = parentsMap.get(node)!;
+  const cList = childrenMap.get(node)!;
+  const nodeCpt = cpts.get(node)!;
+  if (!nodeCpt) return state[node]!;
 
   // P(node=1 | parents)
   const pKey1 = pList.map(p => state[p]).join(',');
@@ -945,12 +944,12 @@ function gibbsSampleNode(
   // Child factors for node=1 and node=0
   let childProb1 = 1.0, childProb0 = 1.0;
   for (const child of cList) {
-    const childParents = parentsMap.get(child) ?? [];
+    const childParents = parentsMap.get(child)!;
     const childCPT = cpts.get(child);
     if (!childCPT) continue;
     const childVal = state[child];
-    const vals1 = childParents.map(p => p === node ? 1 : (state[p] ?? 0));
-    const vals0 = childParents.map(p => p === node ? 0 : (state[p] ?? 0));
+    const vals1 = childParents.map(p => p === node ? 1 : state[p]!);
+    const vals0 = childParents.map(p => p === node ? 0 : state[p]!);
     const pAnom1 = childCPT.entries[vals1.join(',')] ?? 0.5;
     const pAnom0 = childCPT.entries[vals0.join(',')] ?? 0.5;
     childProb1 *= childVal === 1 ? Math.max(pAnom1, 1e-10) : Math.max(1 - pAnom1, 1e-10);

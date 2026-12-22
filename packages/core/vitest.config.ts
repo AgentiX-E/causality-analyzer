@@ -20,9 +20,9 @@ export default defineConfig({
         'src/registry/**',        // Experimental decorator-based registry, not yet used
       ],
       thresholds: {
-        statements: 94,
-        branches: 82,
-        functions: 94,
+        statements: 95,
+        branches: 95,
+        functions: 95,
         lines: 95
       }
     }

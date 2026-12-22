@@ -50,7 +50,7 @@ jobs:
           pnpm run --filter @agentix-e/causality-analyzer-pipeline build
 
       - name: Restore dataset cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: dataset-cache
         with:
           path: OpenRCA/dataset/
@@ -123,7 +123,7 @@ jobs:
             -r ../test/result/report-${{ github.event.inputs.dataset }}.csv
 
       - name: Upload predictions
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openrca-predictions-${{ github.event.inputs.dataset }}
           path: test/result/

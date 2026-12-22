@@ -2,6 +2,18 @@ name: RCAEval Benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      split:
+        description: 'Fault onset split mode'
+        type: choice
+        default: 'detect'
+        options:
+          - detect
+          - oracle
+      limit:
+        description: 'Optional case limit per suite (blank = all)'
+        type: string
+        default: ''
   schedule:
     - cron: '0 12 * * 1'
 
@@ -9,12 +21,13 @@ permissions:
   contents: read
 
 jobs:
-  predict:
+  rcaeval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
-        system: [RE1, RE2, RE3]
+        suite: [RE1, RE2, RE3]
     steps:
       - uses: actions/checkout@v7
 
@@ -24,28 +37,54 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
 
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+
       - name: Install dependencies
         run: |
           pnpm config set approve-builds true
           pnpm install --frozen-lockfile
+          pip install pandas pyarrow huggingface_hub
 
       - name: Build packages
         run: |
           pnpm run --filter @agentix-e/causality-analyzer-core build
           pnpm run --filter @agentix-e/causality-analyzer-pipeline build
 
-      - name: Run RCAEval Synthetic Benchmark
+      - name: Download RCAEval suite dataset (Hugging Face)
         env:
-          BENCH_RCA_MAX_SIZE: '64'
-          BENCH_RCA_SCENARIOS: '10'
-          BENCH_RCA_SEED: '42'
+          SUITE: ${{ matrix.suite }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          suite = os.environ.get('SUITE', 'RE1').lower()
+          snapshot_download(
+              repo_id='phamquiluan/RCAEval',
+              repo_type='dataset',
+              allow_patterns=['cases.parquet', f'{suite}*'],
+              local_dir='benchmark-data/rcaeval',
+          )
+          PY
+
+      - name: Run RCAEval benchmark (official metric protocol)
+        env:
+          SUITE: ${{ matrix.suite }}
+          SPLIT: ${{ github.event.inputs.split || 'detect' }}
+          LIMIT: ${{ github.event.inputs.limit || '' }}
         run: |
           cd packages/pipeline
-          npx tsx benchmark/run-rcaeval.ts
+          ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache --out benchmark-results"
+          if [ -n "${LIMIT}" ]; then ARGS="${ARGS} --limit ${LIMIT}"; fi
+          npx tsx benchmark/run-rcaeval-real.ts ${ARGS}
 
       - name: Upload benchmark results
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
-          name: rcaeval-results-${{ matrix.system }}
-          path: packages/pipeline/benchmark-results/benchmark-rcaeval.*
+          name: rcaeval-results-${{ matrix.suite }}
+          path: |
+            packages/pipeline/benchmark-results/benchmark-rcaeval-real-*.md
+            packages/pipeline/benchmark-results/benchmark-rcaeval-real-*.json
+            packages/pipeline/benchmark-results/rcaeval-predictions-*.jsonl
           retention-days: 90

@@ -116,10 +116,7 @@ export class ColumnarTable<S extends TableSchema = TableSchema> {
     for (let i = 0; i < this._rowCount; i++) {
       const row: Record<string, number> = {};
       for (const name of this._colNames) {
-        const col = this._columns.get(name);
-        if (col) {
-          row[name] = col[i]!;
-        }
+        row[name] = this._columns.get(name)![i]!;
       }
       yield row as DataRow<S>;
     }
@@ -136,10 +133,7 @@ export class ColumnarTable<S extends TableSchema = TableSchema> {
   toJSON(): Record<string, number[]> {
     const result: Record<string, number[]> = {};
     for (const name of this._colNames) {
-      const col = this._columns.get(name);
-      if (col) {
-        result[name] = Array.from(col);
-      }
+      result[name] = Array.from(this._columns.get(name)!);
     }
     return result;
   }

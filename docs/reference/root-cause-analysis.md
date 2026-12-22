@@ -154,25 +154,63 @@ Two-stage pipeline:
 ### Scenario: KDD 2022-style analysis
 
 ```typescript
-import { CIRCAPipeline } from '@agentix-e/causality-analyzer-pipeline';
+import { CausalGraph, CIRCAPipeline } from '@agentix-e/causality-analyzer-pipeline';
 
-const circa = new CIRCAPipeline(graph, {
-  rht: { tauMax: 5, aggregator: 'max' },
-  da: { bonus: 0.5, malus: 0.3 },
-});
+// graph.nodes[i] labels column i of every matrix passed to train/analyze.
+const graph = new CausalGraph(['Cache', 'DB', 'Latency']);
+graph.addEdge('Cache', 'DB');
+graph.addEdge('DB', 'Latency');
 
-const result = circa.analyze(anomalyData, ['Latency']);
-// RHTScorer computes z-scores; DAScorer adjusts for propagation
+const circa = new CIRCAPipeline(
+  { aggregator: 'max', residualScale: 'mad' },
+  { enabled: true, parentPenalty: 0.3, childBonus: 0.1 },
+);
+
+circa.train(graph, normalMatrix);                  // rows = timesteps, cols = graph.nodes
+const result = circa.analyze(incidentMatrix, ['Latency']);
+// result.rootCauses[0].name, .score (bounded, finite), .confidence (calibrated share)
+// result.toJSON() slices to top 5 root causes (stable contract)
 ```
+
+### Multi-metric incidents
+
+Telemetry usually has several metrics per service. Pass one matrix per metric
+family (same node layout) and let CIRCA fuse families with monotone log1p
+compression and normalized weights:
+
+```typescript
+circa.trainMulti(graph, [normalLatency, normalErrorRate, normalCpu]);
+const fused = circa.analyzeMulti([incLatency, incErrorRate, incCpu], ['Latency'], {
+  weights: [2, 1, 1], // optional per-family weights
+});
+const { result, diagnostics } = circa.analyzeMultiVerbose(
+  [incLatency, incErrorRate, incCpu], ['Latency']);
+```
+
+### Auditing a ranking
+
+`analyzeVerbose` / `analyzeMultiVerbose` return per-node diagnostics (RHT raw
+score, descendant-adjustment factor, residuals, final adjusted score) so hosts
+can explain why a node was ranked first. All numeric outputs are finite even
+under zero-variance baselines (constant series produce zero evidence).
 
 ### Key Parameters
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `rht.tauMax` | 5 | Maximum time lag for parent inclusion |
-| `rht.aggregator` | `max` | Z-score aggregation: max/mean/sum |
-| `da.bonus` | 0.5 | Bonus for root nodes |
-| `da.malus` | 0.3 | Penalty for propagated anomalies |
+| `rht.aggregator` | `max` | Z-score aggregation: `max`/`mean`/`sum`/`median`/`p95` |
+| `rht.residualScale` | `std` | Residual dispersion estimator: `std` or `mad` |
+| `rht.minResidualScale` | `1e-6` | Lower bound keeping scores finite |
+| `rht.tauMax` | `5` | Maximum parent lag (retained for API compatibility) |
+| `da.enabled` | `true` | Enable descendant adjustment |
+| `da.threshold` | `3.0` | Z threshold for considering a node anomalous |
+| `da.parentPenalty` | `0.5` | Weight applied to anomalous parent z-scores |
+| `da.childBonus` | `0.3` | Weight applied to max anomalous child z-score |
+| `da.scoreScale` | `10` | Scale constant of the bounded score transform |
+
+`CIRCAPipeline.describe()` reports the engine version (`CIRCA_VERSION`),
+capability flags (`supportsMultiMetric`, `supportsDiagnostics`), and confidence
+semantics (`calibrated-share`).
 
 ---
 

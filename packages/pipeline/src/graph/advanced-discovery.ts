@@ -142,7 +142,7 @@ export function fciAlgorithm(
   // Phase 2: Orient v-structures
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      if (g.hasEdge(nodeNames[i], nodeNames[j])) continue;
+      if (g.hasEdge(nodeNames[i], nodeNames[j]) || g.hasEdge(nodeNames[j], nodeNames[i])) continue;
       for (let k = 0; k < n; k++) {
         if (k === i || k === j) continue;
         if (!g.hasEdge(nodeNames[i], nodeNames[k]) || !g.hasEdge(nodeNames[j], nodeNames[k])) continue;
@@ -438,7 +438,8 @@ export function growShrink(
   nodeNames: string[],
   alpha: number = 0.05,
 ): string[] {
-  const n = data.rows > 0 ? data.columns : nodeNames.length;
+  if (data.rows === 0) return [];
+  const n = data.columns;
 
   // Phase 1: Grow
   const blanket = new Set<number>();

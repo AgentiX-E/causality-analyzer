@@ -12,3 +12,5 @@ export { CaTimeSeries } from './components/ca-time-series.js';
 export { CaRootCauseRanking } from './components/ca-root-cause-ranking.js';
 export type { GraphRenderer } from './components/graph-renderer.js';
 export { Canvas2DRenderer } from './components/graph-renderer.js';
+export { seriesColor, alignTimeSeries, formatAxisTicks, drawAnomalyRegions, buildPlotOptions } from './components/ca-time-series.js';
+export type { AnomalyRegionLike, PlotDrawContext } from './components/ca-time-series.js';

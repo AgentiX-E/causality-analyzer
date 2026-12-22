@@ -15,15 +15,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline build
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline benchmark:discovery
         timeout-minutes: 80
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark-results-discovery
@@ -33,17 +35,18 @@ jobs:
     if: ${{ github.event.inputs.scope == 'estimation' || github.event.inputs.scope == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: benchmark-discovery
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline build
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline benchmark:estimation
         timeout-minutes: 50
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark-results-estimation
@@ -53,12 +56,13 @@ jobs:
     if: ${{ github.event.inputs.scope == 'timeseries' || github.event.inputs.scope == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: benchmark-estimation
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline build
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline benchmark:timeseries
@@ -69,15 +73,17 @@ jobs:
     needs: [benchmark-discovery, benchmark-estimation, benchmark-timeseries]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: 'benchmark-results-*', path: artifacts/ }
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline benchmark:report
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmark-report
           path: packages/pipeline/benchmark-results/benchmark-report.md

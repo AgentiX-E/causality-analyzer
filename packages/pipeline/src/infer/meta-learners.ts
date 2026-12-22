@@ -45,6 +45,7 @@ class LinearBaseLearner implements BaseLearner {
         xtx[0][j + 1] += xv;
         xtx[j + 1][0] += xv;
         xty[j + 1] += xv * y[i];
+        for (let c = 0; c < p; c++) xtx[j + 1][c + 1] += xv * X[i][c];
       }
     }
     for (let ci = 0; ci < k; ci++) {

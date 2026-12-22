@@ -68,6 +68,8 @@ export interface Evidence {
   readonly description: string;
   /** Quantitative evidence value (higher = stronger evidence) */
   readonly value: number;
+  /** Optional structured diagnostic payload for this evidence item */
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 /** A single root cause with its score and supporting evidence */

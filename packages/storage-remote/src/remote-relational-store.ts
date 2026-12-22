@@ -21,8 +21,13 @@ export interface PgClientLike {
 
 interface MetricRow { ts: number; value: number; }
 interface CptRow { parent_state: string; prob: number; }
-interface RegressionRow { coefficients: string; intercept: number; residual_std: number; }
-interface RcaResultRow { result_json: string; }
+interface RegressionRow { coefficients: unknown; intercept: number; residual_std: number; }
+interface RcaResultRow { result_json: unknown; }
+
+/** JSON/JSONB columns may arrive already parsed from the driver or as text. */
+function parseJsonColumn<T>(value: unknown): T {
+  return typeof value === 'string' ? (JSON.parse(value) as T) : (value as T);
+}
 
 // ── DDL ──────────────────────────────────────────────────────────────
 
@@ -126,7 +131,7 @@ export class RemoteRelationalStore implements IRelationalStore {
   private async _w() { await this._ready; }
   private q(s: string, p?: unknown[]) { return this.client.query(s, p); }
   private e(s: string) { return this.client.query(s); }
-  private esc(s: string) { return s.replace(/'/g, "''"); }
+  private quoteIdent(s: string): string { return '"' + s.replace(/"/g, '""') + '"'; }
 
   async readMetrics<S extends TableSchema>(q: MetricQuery): Promise<ColumnarTable<S>> {
     await this._w();
@@ -197,7 +202,7 @@ export class RemoteRelationalStore implements IRelationalStore {
     if (x.length === 0) return null;
     const first = x[0]!;
     return {
-      coefficients: JSON.parse(first.coefficients) as number[],
+      coefficients: parseJsonColumn<number[]>(first.coefficients),
       intercept: first.intercept,
       residualStdDev: first.residual_std,
     };
@@ -222,14 +227,14 @@ export class RemoteRelationalStore implements IRelationalStore {
     if (q.rootCause) { s += ' AND root_cause=$' + String(i++); p.push(q.rootCause); }
     s += ' ORDER BY analyzed_at DESC LIMIT $' + String(i++);
     p.push(q.limit ?? 100);
-    return ((await this.q(s, p)).rows as RcaResultRow[]).map(x => JSON.parse(x.result_json) as RCAResult);
+    return ((await this.q(s, p)).rows as RcaResultRow[]).map(x => parseJsonColumn<RCAResult>(x.result_json));
   }
 
   async beginTransaction(sid: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     await this._w();
     await this.e('BEGIN');
-    await this.e('SAVEPOINT sp_' + this.esc(sid));
+    await this.e('SAVEPOINT ' + this.quoteIdent('sp_' + sid));
     await this.q(
       'INSERT INTO analysis_state VALUES ($1,$2,$3,$4) ON CONFLICT (session_id, checkpoint_name) DO UPDATE SET stage = EXCLUDED.stage',
       [sid, 'started', null, null],
@@ -239,20 +244,20 @@ export class RemoteRelationalStore implements IRelationalStore {
   async commitTransaction(sid: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     await this._w();
-    await this.e('RELEASE SAVEPOINT sp_' + this.esc(sid));
+    await this.e('RELEASE SAVEPOINT ' + this.quoteIdent('sp_' + sid));
     await this.e('COMMIT');
   }
 
   async rollbackToCheckpoint(_sid: string, cp: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     await this._w();
-    await this.e('ROLLBACK TO SAVEPOINT sp_' + this.esc(cp));
+    await this.e('ROLLBACK TO SAVEPOINT ' + this.quoteIdent('sp_' + cp));
   }
 
   async setCheckpoint(sid: string, name: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     await this._w();
-    await this.e('SAVEPOINT sp_' + this.esc(name));
+    await this.e('SAVEPOINT ' + this.quoteIdent('sp_' + name));
     await this.q(
       'INSERT INTO analysis_state VALUES ($1,$2,$3,$4) ON CONFLICT (session_id, checkpoint_name) DO UPDATE SET stage = EXCLUDED.stage',
       [sid, 'checkpoint', name, null],

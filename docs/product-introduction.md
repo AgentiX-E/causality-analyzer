@@ -104,7 +104,7 @@ Causality Analyzer implements causal discovery methods across five algorithmic p
 
 | Algorithm | Key Features |
 |-----------|-------------|
-| **GES** | True CPDAG-space search, BIC/BDeu scoring, subset enumeration |
+| **GES** | Greedy BIC search (insert/delete/turn phases, Hauser & Bühlmann 2012) with PC-style skeleton pruning |
 | **BOSS** | Best Order Score Search with permutation enumeration (NeurIPS 2023) |
 | **GRaSP** | Greedy Relaxation of Sparsest Permutation (L1-regularized) |
 | **RCD** | Recursive CD with hybrid BIC scoring |
@@ -536,8 +536,9 @@ const { graph } = pcAlgorithm(serviceMetrics, serviceNames);
 const anomalies = new SpectralResidualDetector().detect(latencyTimeSeries);
 
 // 3. Find root causes
-const rca = new CIRCAPipeline(graph);
-const result = rca.analyze(anomalies, metricsWindow);
+const rca = new CIRCAPipeline();
+rca.train(graph, baselineMetrics);
+const result = rca.analyze(incidentMetrics, anomalousServices);
 ```
 
 This reduces mean-time-to-resolution (MTTR) from hours to minutes.
@@ -688,6 +689,27 @@ The key architectural insight is the **strict separation of contracts (core) fro
 
 Lower SHD = better. Benchmarked on Erdős-Rényi random DAGs with linear SEM and Gaussian noise, n=1000 samples. See [benchmark report](https://agentix-e.github.io/causality-analyzer/benchmark/) for full results across 12 DAG configurations and 9 algorithms.
 
+### Root Cause Analysis Quality (RCAEval RE1)
+
+Evaluated on the public [RCAEval](https://github.com/phamquiluan/RCAEval) RE1
+benchmark (Online Boutique, Sock Shop, Train Ticket; 375 cases, metric-only)
+using the official service-level metrics (`AC@k`, `Avg@5`, `service_ranks`
+normalization). `RobustScorer` v1.2.1 uses median shift / IQR with log1p
+compression, a relative dispersion floor (8% of the baseline median), and
+per-service summation.
+
+| Split | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |
+|-------|:---:|:---:|:---:|:---:|:---:|
+| Oracle onset (`inject_time`) | 375 | 92.5% | 97.9% | 99.7% | 0.969 |
+| Unsupervised CUSUM onset | 375 | 93.1% | 97.9% | 99.7% | 0.971 |
+
+By fault type (oracle split, 75 cases each): CPU 100.0% AC@1, disk 100.0%,
+memory 100.0%, delay 92.0%, loss 70.7% (90.7% AC@3, 100% AC@5). For reference,
+published RCAEval baselines report Avg@5 ≈ 0.80 for BARO (best published
+agentic baseline) and ≈ 0.46 for CIRCA. Predictions are exported in the
+official `{"case_id", "ranks"}` JSONL format so the independent RCAEval harness
+can re-score them.
+
 ### Runtime Performance
 
 | Operation | Time (ms) | Notes |
@@ -765,7 +787,7 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (1746)
 - **Uplift Modeling Enhancements** — Additional meta-learners
 
 ### v1.3.0 (Q4 2026)
-- **LLM-Assisted Causal Discovery** — DeepSeek integration for domain knowledge extraction
+- **LLM-Assisted Causal Discovery** — pluggable LLM provider abstraction (DeepSeek, Zhipu GLM, any OpenAI-compatible endpoint) for domain knowledge extraction
 - **Causal Representation Learning** — Disentangled causal representations
 - **Differentiable Causal Discovery** — DCCD-CONF (cyclic + confounders support)
 - **Visual Enhancements** — WebGL renderer for 500+ node graphs
@@ -820,3 +842,4 @@ MIT — free for commercial use, modification, and distribution.
 | CIRCA | Li et al. (KDD 2022). *Causal Inference-Based Root Cause Analysis* |
 | E-value | VanderWeele & Ding (2017). *Sensitivity Analysis in Observational Research* |
 | DoWhy | [py-why/dowhy](https://github.com/py-why/dowhy) |
+| RCAEval | Pham et al. (WWW 2025). *RCAEval: A Benchmark for Root Cause Analysis of Microservice Systems* / [phamquiluan/RCAEval](https://github.com/phamquiluan/RCAEval) |

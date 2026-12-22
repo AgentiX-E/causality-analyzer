@@ -44,7 +44,7 @@ export function rcdAlgorithm(
   // Phase 1: Skeleton
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++)
-      if (matrixFisherZ(data, i, j, []) > alpha)
+      if (matrixFisherZ(data, i, j, []) <= alpha)
         g.undirectedEdge(nodeNames[i], nodeNames[j]);
 
   let depth = 1;

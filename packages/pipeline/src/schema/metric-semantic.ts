@@ -32,6 +32,8 @@
  */
 
 import { createHash } from 'node:crypto';
+import { createLLMProvider, toProviderConfig } from '../llm/provider.js';
+import type { LLMProvider } from '../llm/provider.js';
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -215,14 +217,19 @@ export class MetricSemanticParser {
 // ── LLMMetricClassifier ──────────────────────────────────────────────────
 
 export class LLMMetricClassifier {
-  private readonly baseUrl: string;
-  private readonly model: string;
-  private apiKey: string;
+  private readonly provider: LLMProvider;
 
-  constructor(config?: { apiKey?: string; model?: string; baseUrl?: string }) {
-    this.apiKey = config?.apiKey ?? (typeof process !== 'undefined' ? process.env['DEEPSEEK_API_KEY'] ?? '' : '');
-    this.model = config?.model ?? 'deepseek-chat';
-    this.baseUrl = config?.baseUrl ?? 'https://api.deepseek.com';
+  constructor(config?: { provider?: LLMProvider; apiKey?: string; model?: string; baseUrl?: string }) {
+    this.provider = config?.provider ?? createLLMProvider(toProviderConfig({
+      apiKey: config?.apiKey,
+      model: config?.model,
+      baseUrl: config?.baseUrl,
+    }));
+  }
+
+  /** Underlying provider identifier (useful for diagnostics). */
+  get providerId(): string {
+    return this.provider.id;
   }
 
   /**
@@ -234,39 +241,23 @@ export class LLMMetricClassifier {
     metricNames: string[],
     context?: MetricContext,
   ): Promise<Map<string, MetricSemantic>> {
-    if (metricNames.length === 0 || !this.apiKey) {
+    if (metricNames.length === 0 || !this.provider.isConfigured) {
       return this.fallbackClassification(metricNames);
     }
 
     const userPrompt = this.buildPrompt(metricNames, context);
 
     try {
-      const response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: this.model,
-          messages: [
-            { role: 'system', content: LLM_SYSTEM_PROMPT },
-            { role: 'user', content: userPrompt },
-          ],
-          temperature: 0.0,
-          max_tokens: Math.min(4096, 100 + metricNames.length * 80),
-        }),
+      const response = await this.provider.chat({
+        messages: [
+          { role: 'system', content: LLM_SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: 0.0,
+        maxTokens: Math.min(4096, 100 + metricNames.length * 80),
+        json: true,
       });
-
-      if (!response.ok) {
-        return this.fallbackClassification(metricNames);
-      }
-
-      const json = await response.json() as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      const content = json.choices[0]?.message?.content ?? '{}';
-      return this.parseResponse(content, metricNames);
+      return this.parseResponse(response.content, metricNames);
     } catch {
       return this.fallbackClassification(metricNames);
     }
@@ -489,14 +480,14 @@ export class SelfEvolvingStrategy {
   private feedback: CaseFeedback[] = [];
   private adaptationLog: AdaptationEntry[] = [];
 
-  private readonly apiKey: string;
-  private readonly model: string;
-  private readonly baseUrl: string;
+  private readonly provider: LLMProvider;
 
-  constructor(config?: { apiKey?: string; model?: string; baseUrl?: string }) {
-    this.apiKey = config?.apiKey ?? (typeof process !== 'undefined' ? process.env['DEEPSEEK_API_KEY'] ?? '' : '');
-    this.model = config?.model ?? 'deepseek-chat';
-    this.baseUrl = config?.baseUrl ?? 'https://api.deepseek.com';
+  constructor(config?: { provider?: LLMProvider; apiKey?: string; model?: string; baseUrl?: string }) {
+    this.provider = config?.provider ?? createLLMProvider(toProviderConfig({
+      apiKey: config?.apiKey,
+      model: config?.model,
+      baseUrl: config?.baseUrl,
+    }));
   }
 
   /** Get current fault profile (with defaults) */
@@ -627,7 +618,7 @@ export class SelfEvolvingStrategy {
    * Cost: 1 LLM call per review, triggered every ~100 cases.
    */
   async reviewWithLLM(): Promise<string | null> {
-    if (!this.apiKey || this.feedback.length < FEEDBACK_WINDOW) return null;
+    if (!this.provider.isConfigured || this.feedback.length < FEEDBACK_WINDOW) return null;
 
     const recent = this.feedback.slice(-FEEDBACK_WINDOW);
     const stats = this.computeStats(recent);
@@ -645,30 +636,16 @@ Current profiles: ${JSON.stringify(Object.fromEntries(this.profiles))}
 Recommend adjustments. Output JSON: {"profiles": {...}, "reason": "..."}`;
 
     try {
-      const response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: this.model,
-          messages: [
-            { role: 'system', content: 'You output only valid JSON. No markdown.' },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.0,
-          max_tokens: 500,
-        }),
+      const response = await this.provider.chat({
+        messages: [
+          { role: 'system', content: 'You output only valid JSON. No markdown.' },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.0,
+        maxTokens: 500,
+        json: true,
       });
-
-      if (!response.ok) return null;
-
-      const json = await response.json() as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      const content = json.choices[0]?.message?.content ?? '{}';
-      const match = content.match(/\{[\s\S]*\}/);
+      const match = response.content.match(/\{[\s\S]*\}/);
       const parsed = match ? JSON.parse(match[0]) : null;
       return parsed?.reason ?? 'LLM review completed';
     } catch {

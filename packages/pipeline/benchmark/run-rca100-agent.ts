@@ -17,19 +17,22 @@ import { Matrix } from 'ml-matrix';
 import { RCAgent } from '../src/agent/rca-agent.js';
 
 async function main(): Promise<void> {
-  const dataDir = 'benchmark-data/rca100/csv';
-  const parquetDir = 'benchmark-data/rca100/cases';
+  const argIndex = process.argv.indexOf('--data');
+  const dataRoot = argIndex >= 0 && process.argv[argIndex + 1] ? process.argv[argIndex + 1]! : 'benchmark-data/rca100';
 
-  // Prefer CSV (converted by CI via pyarrow), fall back to Parquet directory
-  const exists = existsSync(dataDir);
-  const lookupDir = exists ? dataDir : parquetDir;
+  // CSV files are produced from Parquet by the CI workflow (pyarrow bridge).
+  const lookupDir = join(dataRoot, 'csv');
 
   if (!existsSync(lookupDir)) {
-    console.error('RCA100 dataset not found. Run benchmark-rca100 CI workflow.');
+    console.error(`RCA100 CSV directory not found at ${lookupDir}. Run benchmark-rca100 CI workflow.`);
     process.exit(1);
   }
 
   const files = readdirSync(lookupDir).filter(f => f.endsWith('.csv'));
+  if (files.length === 0) {
+    console.error(`No CSV task files found in ${lookupDir}.`);
+    process.exit(1);
+  }
   console.log(`RCA100 Runner — ${files.length} task files\n`);
 
   const agent = new RCAgent();
@@ -48,7 +51,7 @@ async function main(): Promise<void> {
         continue;
       }
 
-      const header = lines[0]!.split(',');
+      const header = (lines[0] ?? '').replace(/^"|"$/g, '').split(',').map(h => h.replace(/^"|"$/g, ''));
       const dataRows: number[][] = [];
       for (let i = 1; i < lines.length; i++) {
         const vals = lines[i]!.split(',').map(Number);

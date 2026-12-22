@@ -85,16 +85,14 @@ export function computeFingerprint(graph: {
 
   // Build adjacency lookup if no matrix but edges available
   let edgeSet: Set<string> | undefined;
-  let parentsMap: Map<string, string[]> | undefined;
   if (!adj && edges) {
     edgeSet = new Set(edges.map(e => `${e.source}|${e.target}`));
-    parentsMap = new Map<string, string[]>();
-    for (const e of edges) {
-      const list = parentsMap.get(e.target) ?? [];
-      list.push(e.source);
-      parentsMap.set(e.target, list);
-    }
   }
+  const hasEdge = adj
+    ? (a: number, b: number): boolean => adj.get(a, b) !== 0
+    : edgeSet
+      ? (a: number, b: number): boolean => edgeSet.has(`${graph.nodes[a]}|${graph.nodes[b]}`)
+      : (): boolean => false;
 
   let edges2 = 0, roots = 0, leaves = 0, vstructs = 0;
   const outDeg = new Array(5).fill(0);
@@ -103,14 +101,8 @@ export function computeFingerprint(graph: {
   for (let i = 0; i < n; i++) {
     let out = 0, inn = 0;
     for (let j = 0; j < n; j++) {
-      if (adj) {
-        if (adj.get(i, j) !== 0) { out++; edges2++; }
-        if (adj.get(j, i) !== 0) inn++;
-      } else if (edgeSet) {
-        const ni = graph.nodes[i]!, nj = graph.nodes[j]!;
-        if (edgeSet.has(`${ni}|${nj}`)) { out++; edges2++; }
-        if (edgeSet.has(`${nj}|${ni}`)) inn++;
-      }
+      if (hasEdge(i, j)) { out++; edges2++; }
+      if (hasEdge(j, i)) inn++;
     }
     outDeg[Math.min(out, 4)]!++;
     if (out === 0) leaves++;
@@ -121,43 +113,36 @@ export function computeFingerprint(graph: {
   for (let k = 0; k < n; k++) {
     const pars: number[] = [];
     for (let i = 0; i < n; i++) {
-      const isParent = adj
-        ? adj.get(i, k) !== 0
-        : edgeSet
-          ? edgeSet.has(`${graph.nodes[i]}|${graph.nodes[k]}`)
-          : false;
-      if (isParent) pars.push(i);
+      if (hasEdge(i, k)) pars.push(i);
     }
     for (let a = 0; a < pars.length; a++) {
       for (let b = a + 1; b < pars.length; b++) {
         const i = pars[a]!, j = pars[b]!;
-        const ij = adj ? adj.get(i, j) !== 0 : edgeSet ? edgeSet.has(`${graph.nodes[i]}|${graph.nodes[j]}`) : false;
-        const ji = adj ? adj.get(j, i) !== 0 : edgeSet ? edgeSet.has(`${graph.nodes[j]}|${graph.nodes[i]}`) : false;
-        if (!ij && !ji) vstructs++;
+        if (!hasEdge(i, j) && !hasEdge(j, i)) vstructs++;
       }
     }
   }
 
-  // BFS from roots
+  // BFS from roots (every node starts reachable from itself when it is a root;
+  // pure cycles have no roots and fall back to node 0 as the seed).
+  const bfsAdj = { get: (i: number, j: number) => Number(hasEdge(i, j)) };
   const { maxDepth, totalDepth, reachable } = bfsDepth(
-    adj ?? (edgeSet
-      ? { get: (i: number, j: number) => edgeSet.has(`${graph.nodes[i]}|${graph.nodes[j]}`) ? 1 : 0 }
-      : { get: () => 0 }),
+    bfsAdj,
     n,
-    rootIndices.length > 0 ? rootIndices : n > 0 ? [0] : [],
+    rootIndices.length > 0 ? rootIndices : [0],
   );
 
   const maxEdges = n * (n - 1);
   const maxDepthNorm = Math.min(maxDepth, 50) / 50;
-  const avgDepthNorm = reachable > 0 ? (totalDepth / reachable) / 20 : 0;
-  const diameterNorm = reachable > 0 ? Math.min(maxDepth / Math.max(1, n - 1), 1) : 0;
+  const avgDepthNorm = (totalDepth / reachable) / 20;
+  const diameterNorm = Math.min(maxDepth / Math.max(1, n - 1), 1);
 
   fp[0] = n <= 1 ? 0 : Math.log2(n) / Math.log2(200);  // log-scaled node count
   fp[1] = maxEdges > 0 ? edges2 / maxEdges : 0;
   fp[2] = roots / n;
   fp[3] = leaves / n;
   fp[4] = maxEdges > 0 ? Math.min(vstructs / Math.max(1, n), 1) : 0;
-  for (let i = 0; i < 5; i++) fp[5 + i] = (outDeg[i] ?? 0) / n;
+  for (let i = 0; i < 5; i++) fp[5 + i] = outDeg[i]! / n;
   fp[10] = maxDepthNorm;
   fp[11] = avgDepthNorm;
   fp[12] = diameterNorm;

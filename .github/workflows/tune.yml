@@ -15,16 +15,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline build
       - name: Tune discovery algorithms
         run: BENCH_TUNING_TRIALS=3 pnpm --filter @agentix-e/causality-analyzer-pipeline benchmark:tune
         timeout-minutes: 80
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tuning-results-discovery
           path: packages/pipeline/benchmark-results/tuning-results.json
@@ -34,16 +36,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: 'pnpm' }
+      - run: pnpm config set approve-builds true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @agentix-e/causality-analyzer-pipeline build
       - name: Tune IHDP estimators
         run: pnpm --filter @agentix-e/causality-analyzer-pipeline benchmark:tune:ihdp
         timeout-minutes: 110
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tuning-results-estimation
           path: packages/pipeline/benchmark-results/tuning-ihdp.json

@@ -30,26 +30,27 @@ export class CaCausalGraph extends LitElement {
   @property({ type: String }) accessibleLabel = 'Causal graph visualization';
 
   @state() private _canvas: HTMLCanvasElement | null = null;
+  @state() private _announcement = '';
   private _resizeObserver: ResizeObserver | null = null;
   private _selectedIndex = -1;
 
   override updated() {
-    if (this._canvas && this.data) {
+    if (this.data && this._canvas) {
       this.renderer.render(this._canvas, this.data, this._readTheme());
     }
   }
 
   override firstUpdated() {
-    this._canvas = this.renderRoot.querySelector('canvas');
-    if (this._canvas) {
-      this._canvas.setAttribute('role', 'img');
-      this._canvas.setAttribute('aria-label', this.accessibleLabel);
-      this._canvas.setAttribute('tabindex', '-1');
-    }
+    // render() always emits a canvas; firstUpdated runs after the first render.
+    const canvas = this.renderRoot.querySelector('canvas') as HTMLCanvasElement;
+    this._canvas = canvas;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', this.accessibleLabel);
+    canvas.setAttribute('tabindex', '-1');
     this._resizeObserver = new ResizeObserver(() => {
-      if (this._canvas && this.data) this.renderer.render(this._canvas, this.data, this._readTheme());
+      if (this.data && this._canvas) this.renderer.render(this._canvas, this.data, this._readTheme());
     });
-    if (this._canvas) this._resizeObserver.observe(this._canvas);
+    this._resizeObserver.observe(canvas);
     this.setAttribute('tabindex', '0');
     this.setAttribute('role', 'figure');
     this._boundKeyDown = this._onKeyDown.bind(this);
@@ -60,12 +61,12 @@ export class CaCausalGraph extends LitElement {
     const nodeList = this.data?.nodes.map((n: { id: string; label?: string }) => n.label ?? n.id).join(', ') ?? '';
     return html`
       <canvas @click=${(e: MouseEvent) => this._onClick(e)}></canvas>
-      <span class="sr-only" aria-live="polite">${nodeList}</span>
+      <span class="sr-only" aria-live="polite">${this._announcement || nodeList}</span>
     `;
   }
 
   private _onClick(e: MouseEvent) {
-    if (!this._canvas || !this.data) return;
+    if (!this.data || !this._canvas) return;
     const rect = this._canvas.getBoundingClientRect();
     const id = this.renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, this.data);
     if (id) this.dispatchEvent(new CustomEvent('node-click', { detail: { id }, bubbles: true, composed: true }));
@@ -104,8 +105,9 @@ export class CaCausalGraph extends LitElement {
 
   private _announceNode(node: { id: string; label?: string }) {
     const label = node.label ?? node.id;
-    const sr = this.renderRoot.querySelector('.sr-only');
-    if (sr) sr.textContent = `Selected: ${label}`;
+    // Update through reactive state so Lit owns the DOM; mutating the
+    // rendered text node directly corrupts Lit's child-part markers.
+    this._announcement = `Selected: ${label}`;
   }
 
   private _readTheme() {

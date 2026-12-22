@@ -265,6 +265,91 @@ def load_case_logs(case_dir):
     print(json.dumps({'errors': result, 'totalLogLines': int(len(df))}))
 
 
+def export_cache(dataset_dir, cases_file, out_dir, suite_filter=None, limit=None):
+    """Export all cases' raw metric matrices to binary cache files.
+
+    Writes ``<out_dir>/index.json`` and one ``<case_id>.f64`` (float64,
+    little-endian, row-major ``n_timesteps x n_metrics``) per available case.
+    This avoids one Python process per case during TS benchmark runs.
+
+    Usage:
+      python3 scripts/load-rcaeval.py export_cache <dataset_dir> <cases_parquet> <out_dir> [suite] [limit]
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    cases_path = cases_file if os.path.isabs(cases_file) else os.path.join(dataset_dir, cases_file)
+    df = pd.read_parquet(cases_path)
+    df['suite'] = df['suite'].astype(str)
+    if suite_filter and suite_filter != 'all':
+        suites = [s.strip() for s in suite_filter.split(',')]
+        df = df[df['suite'].isin(suites)]
+    if limit:
+        df = df.head(int(limit))
+
+    index = []
+    for _, row in df.iterrows():
+        case_id = str(row['case'])
+        case_dir = os.path.join(dataset_dir, case_id)
+        metric_path = os.path.join(case_dir, 'metrics.parquet')
+        entry = {
+            'caseId': case_id,
+            'dataset': str(row['dataset']),
+            'suite': str(row['suite']),
+            'system': str(row['system']),
+            'rootCauseService': str(row['root_cause_service']),
+            'fault': str(row['fault']),
+            'injectTime': int(row['inject_time']) if pd.notna(row['inject_time']) else 0,
+            'nTimesteps': 0,
+            'faultIndex': 0,
+            'metricNames': [],
+            'file': None,
+        }
+        if not os.path.exists(metric_path):
+            index.append(entry)
+            continue
+
+        mdf = pd.read_parquet(metric_path)
+        time_col = 'time' if 'time' in mdf.columns else None
+        metric_cols = [
+            c for c in mdf.columns
+            if c not in ('time', 'timestamp', 'Unnamed: 0', 'index')
+        ]
+        metric_cols = sorted(metric_cols)
+        matrix = mdf[metric_cols].ffill().bfill().fillna(0.0).to_numpy(dtype=np.float64)
+
+        inject_time = entry['injectTime']
+        inject_path = os.path.join(case_dir, 'inject_time.txt')
+        if os.path.exists(inject_path):
+            try:
+                with open(inject_path) as f:
+                    inject_time = int(float(f.read().strip()))
+            except ValueError:
+                pass
+        entry['injectTime'] = inject_time
+
+        fault_idx = 0
+        if time_col is not None and inject_time > 0:
+            ts = mdf[time_col].to_numpy()
+            hits = np.flatnonzero(ts >= inject_time)
+            fault_idx = int(hits[0]) if len(hits) > 0 else 0
+        elif inject_time > 0:
+            # No time column: assume 1-second cadence from series start is unknown.
+            fault_idx = 0
+
+        fname = f'{case_id}.f64'
+        matrix.astype('<f8').tofile(os.path.join(out_dir, fname))
+        entry.update({
+            'nTimesteps': int(matrix.shape[0]),
+            'faultIndex': fault_idx,
+            'metricNames': metric_cols,
+            'file': fname,
+        })
+        index.append(entry)
+
+    with open(os.path.join(out_dir, 'index.json'), 'w') as f:
+        json.dump(index, f)
+    print(json.dumps({'exported': int(sum(1 for e in index if e['file'])), 'total': len(index), 'outDir': out_dir}))
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     if cmd == 'case_index':
@@ -276,5 +361,13 @@ if __name__ == '__main__':
         load_case_traces(sys.argv[2])
     elif cmd == 'case_logs':
         load_case_logs(sys.argv[2])
+    elif cmd == 'export_cache':
+        export_cache(
+            sys.argv[2],
+            sys.argv[3] if len(sys.argv) > 3 else 'cases_all.parquet',
+            sys.argv[4] if len(sys.argv) > 4 else 'rcaeval-cache',
+            sys.argv[5] if len(sys.argv) > 5 else None,
+            sys.argv[6] if len(sys.argv) > 6 else None,
+        )
     else:
         print(json.dumps({'error': f'Unknown command: {cmd}'}))

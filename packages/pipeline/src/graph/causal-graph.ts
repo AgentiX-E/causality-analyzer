@@ -24,6 +24,16 @@ export class CausalGraph {
     return this.nodes.length;
   }
 
+  /**
+   * Whether `name` is a node in this graph.
+   *
+   * `nodes` is a readonly string array (not a Set). Prefer `hasNode()`
+   * over `nodes.includes()` at call sites that accept untrusted names.
+   */
+  hasNode(name: string): boolean {
+    return this.nodes.includes(name);
+  }
+
   /** Resolve a node name to its matrix index; throws if unknown. */
   nodeIndex(name: string): number {
     const idx = this.nodes.indexOf(name);
@@ -40,9 +50,17 @@ export class CausalGraph {
     return this.adj.get(i, j) === 1;
   }
 
+  /**
+   * Add a directed edge `from → to`.
+   *
+   * Both endpoints must already exist (throws `Error("Node \"…\" not found")`
+   * otherwise — use `hasNode()` for non-throwing validation). Adding an
+   * existing edge is idempotent; duplicate additions do not change the graph.
+   */
   addEdge(from: string, to: string): void {
     const i = this.nodeIndex(from),
       j = this.nodeIndex(to);
+    if (this.adj.get(i, j) === 1) return;
     this.adj.set(i, j, 1);
     this._edges = null;
   }

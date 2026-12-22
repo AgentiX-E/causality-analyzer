@@ -22,16 +22,13 @@ export default defineConfig({
         // Infrastructure modules requiring integration environment
         'src/audit-trail.ts',       // Security audit — needs full stack
         'src/encrypted-store.ts',   // AES-256-GCM — key management integration
-        'src/llm-causal.ts',        // LLM integration — needs API key
-        'src/llm-explainer.ts',     // LLM explainer — needs API key
-        'src/auto-profile.ts',      // Auto-profiling — needs telemetry backend
         'benchmark/**',
       ],
       thresholds: {
-        statements: 90,
-        branches: 75,
-        functions: 90,
-        lines: 90,
+        statements: 95,
+        branches: 95,
+        functions: 95,
+        lines: 95,
       },
     },
   },

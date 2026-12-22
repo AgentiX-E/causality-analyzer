@@ -290,6 +290,7 @@ function fitOLS(
       xtx[0][j + 1] += xv;
       xtx[j + 1][0] += xv;
       xty[j + 1] += xv * y[i];
+      for (let c = 0; c < p; c++) xtx[j + 1][c + 1] += xv * X[i][c];
     }
   }
 
@@ -337,6 +338,7 @@ function fitLogistic(
         xtx[0][j + 1]! += w * xv;
         xtx[j + 1][0]! += w * xv;
         xtz[j + 1]! += w * xv * z;
+        for (let c = 0; c < p; c++) xtx[j + 1][c + 1]! += w * xv * X[i][c];
       }
     }
 

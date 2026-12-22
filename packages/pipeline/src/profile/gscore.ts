@@ -74,7 +74,7 @@ export function computeStARS(
       for (const key of edgeSet) {
         const [src, tgt] = key.split('→');
         const found = subGraph.edges.some(e => e.source === src && e.target === tgt);
-        if (found) edgeFrequencies.set(key, (edgeFrequencies.get(key) ?? 0) + 1);
+        if (found) edgeFrequencies.set(key, edgeFrequencies.get(key)! + 1);
       }
       validSubsamples++;
     } catch {
@@ -163,19 +163,17 @@ function classifyAlgorithm(algorithm: string): AlgorithmFamily {
  *   R² of the structural equations: higher R² → better fit
  */
 function computeFitScore(pred: CausalGraph, data: number[][], algorithm: string): number {
-  switch (classifyAlgorithm(algorithm)) {
-    case 'score': return computeBICFit(pred, data);
-    case 'constraint': return computePValueFit(pred, data);
-    case 'functional': return computeMSEFit(pred, data);
-    default: return 0.5;
-  }
+  const family = classifyAlgorithm(algorithm);
+  if (family === 'score') return computeBICFit(pred, data);
+  if (family === 'constraint') return computePValueFit(pred, data);
+  return computeMSEFit(pred, data);
 }
 
 /** BIC-based fit: lower BIC relative to null model → higher score */
 function computeBICFit(pred: CausalGraph, data: number[][]): number {
   if (data.length === 0 || pred.edges.length === 0) return 0.5;
 
-  const d = data[0]?.length ?? 0;
+  const d = data[0]!.length;
   const n = data.length;
 
   // Compute covariance matrix
@@ -207,9 +205,9 @@ function computeBICFit(pred: CausalGraph, data: number[][]): number {
 
 /** P-value based fit: mean p-value across CI tests implied by the graph */
 function computePValueFit(pred: CausalGraph, data: number[][]): number {
-  if (pred.edges.length === 0) return 0.5;
+  if (pred.edges.length === 0 || data.length === 0) return 0.5;
 
-  const d = data[0]?.length ?? 0;
+  const d = data[0]!.length;
   if (d < 2) return 0.5;
 
   // For each edge, test conditional independence given all other nodes
@@ -241,9 +239,9 @@ function computePValueFit(pred: CausalGraph, data: number[][]): number {
 
 /** MSE-based fit: R² of structural equations for functional models */
 function computeMSEFit(pred: CausalGraph, data: number[][]): number {
-  if (pred.edges.length === 0) return 0.5;
+  if (pred.edges.length === 0 || data.length === 0) return 0.5;
 
-  const d = data[0]?.length ?? 0;
+  const d = data[0]!.length;
   const n = data.length;
   if (n < 2) return 0.5;
 
@@ -300,11 +298,10 @@ function computeCovariance(data: number[][], n: number, d: number): number[][] {
 function normalCDF(x: number): number {
   const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
   const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
-  const sign = x < 0 ? -1 : 1;
   x = Math.abs(x) / Math.sqrt(2);
   const t = 1 / (1 + p * x);
   const y = 1 - ((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
-  return 0.5 * (1 + sign * y);
+  return 0.5 * (1 + y);
 }
 
 function solveLinearRegression(X: number[][], y: number[]): number[] {

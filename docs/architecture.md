@@ -367,7 +367,12 @@ pipeline/src/
 │   └── graph-falsification.ts  — Structure validation
 ├── analyze/         — Root Cause Analysis
 │   ├── rca.ts  — 4 RCA methods
-│   └── circa.ts  — CIRCA pipeline
+│   ├── robust-scorer.ts  — Metric-shift scorer (RCAEval SOTA baseline)
+│   └── circa.ts  — CIRCA pipeline (multi-metric + diagnostics)
+├── agent/           — End-to-end RCA agent (discover + detect + score + LLM)
+├── llm/             — Pluggable LLM/Embedding provider abstraction
+│   └── provider.ts  — DeepSeek / Zhipu / OpenAI-compatible + metering + cache
+├── explain/         — Template and LLM-assisted explanation
 ├── detect/          — Anomaly Detection
 │   ├── bsts.ts, spectral-residual.ts, spot.ts
 │   ├── stats-detector.ts, voting-detector.ts
@@ -484,6 +489,29 @@ Causal Effects
   ↓ VALIDATE (Refutation, Sensitivity, Stability)
 Validated Results
 ```
+
+### 5.5 LLM and Embedding Provider Layer
+
+All LLM-dependent components depend on the `LLMProvider` interface rather than
+a concrete vendor. `llm/provider.ts` supplies:
+
+- **Built-in presets** for DeepSeek, Zhipu (GLM), and generic
+  OpenAI-compatible endpoints, resolved from configuration or environment
+  variables (`DEEPSEEK_API_KEY`, `ZHIPU_API_KEY`).
+- **Capability tiers**: `weak` (non-reasoning chat model) and `strong`
+  (reasoning model, e.g. `deepseek-reasoner`, `glm-4-plus`).
+- **Retry and error taxonomy** (`LLMError` codes: `NO_API_KEY`,
+  `HTTP_ERROR`, `NETWORK_ERROR`, `TIMEOUT`, `INVALID_RESPONSE`,
+  `BUDGET_EXCEEDED`).
+- **Token accounting** (`MeteredLLMProvider` with optional hard budget) and
+  deterministic response caching (`CachingLLMProvider`) for cost-bounded
+  benchmark runs.
+- **Embedding providers** (`OpenAICompatibleEmbeddingProvider`, Zhipu
+  `embedding-3` preset) alongside the offline ONNX-based fallback package.
+
+Injected custom providers implement `LLMProvider.chat()` and are accepted by
+`RCAgent`, explanation helpers, and domain-knowledge discovery. API keys are
+never written to disk or embedded in error messages.
 
 ---
 

@@ -14,7 +14,15 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v4
+
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: 'pnpm' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+
+      - uses: actions/cache@v6
         id: rca100-cache
         with:
           path: benchmark-data/rca100/
@@ -27,46 +35,23 @@ jobs:
           pip install pyarrow pandas
           mkdir -p benchmark-data/rca100/cases
 
-          # Download with progress, timeout, retry on failure
           BASE_URL="https://aiops-benchmark.oss-cn-hongkong.aliyuncs.com/rca/rca100/v1.0/cases"
           DOWNLOADED=0
 
           for i in $(seq -w 1 103); do
-            echo -n "  task_${i}.parquet... "
-            if wget --timeout=30 --tries=2 --progress=dot:giga \
-              "${BASE_URL}/task_${i}.parquet" \
-              -O "benchmark-data/rca100/cases/task_${i}.parquet" 2>&1 | tail -1; then
+            OUT="benchmark-data/rca100/cases/task_${i}.parquet"
+            if wget -q --timeout=30 --tries=2 "${BASE_URL}/task_${i}.parquet" -O "${OUT}"; then
               DOWNLOADED=$((DOWNLOADED + 1))
             else
-              echo "  FAILED (skip)"
+              rm -f "${OUT}"
             fi
           done
 
-          echo ""
           echo "Downloaded ${DOWNLOADED}/103 files"
-          if [ $DOWNLOADED -eq 0 ]; then
-            echo "WARNING: Zero files downloaded. OSS may be geo-restricted."
-            echo "Generating synthetic test cases as fallback..."
-            mkdir -p benchmark-data/rca100/csv
-            python -c "
-            import pandas as pd, numpy as np
-            for task_id in range(1, 4):
-                df = pd.DataFrame({
-                    'timestamp': range(500),
-                    **{f'svc_{j}': np.random.normal(100, 5, 500) for j in range(8)}
-                })
-                df.to_csv(f'benchmark-data/rca100/csv/task_{task_id:03d}.csv', index=False)
-            print('Generated 3 synthetic test cases')
-            "
+          if [ "${DOWNLOADED}" -eq 0 ]; then
+            echo "::error::Zero RCA100 files downloaded. OSS may be geo-restricted or unavailable."
             exit 1
           fi
-
-      - uses: pnpm/action-setup@v6
-        with: { version: 10 }
-      - uses: actions/setup-node@v7
-        with: { node-version: '22', cache: 'pnpm' }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
 
       - name: Install dependencies
         run: |
@@ -80,29 +65,38 @@ jobs:
 
       - name: Convert Parquet to CSV (Python bridge)
         run: |
-          pip install pandas pyarrow
-          python -c "
-          import pandas as pd, os, glob
+          python - <<'PY'
+          import glob, os
+          import pandas as pd
+
           os.makedirs('benchmark-data/rca100/csv', exist_ok=True)
           files = sorted(glob.glob('benchmark-data/rca100/cases/*.parquet'))
+          converted = 0
           for f in files:
-              df = pd.read_parquet(f)
-              name = os.path.splitext(os.path.basename(f))[0]
-              df.to_csv(f'benchmark-data/rca100/csv/{name}.csv', index=False)
-          count = len(glob.glob('benchmark-data/rca100/csv/*.csv'))
-          print(f'Converted {count} Parquet files to CSV')
-          "
+              try:
+                  df = pd.read_parquet(f)
+                  name = os.path.splitext(os.path.basename(f))[0]
+                  df.to_csv(f'benchmark-data/rca100/csv/{name}.csv', index=False)
+                  converted += 1
+              except Exception as exc:  # skip malformed task parquet
+                  print(f'SKIP {f}: {exc}')
+          print(f'Converted {converted}/{len(files)} Parquet files to CSV')
+          if converted == 0:
+              raise SystemExit('No RCA100 parquet files could be converted')
+          PY
 
       - name: Run RCA100 Benchmark
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        timeout-minutes: 30
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        timeout-minutes: 45
         run: |
           cd packages/pipeline
-          npx tsx benchmark/run-rca100-agent.ts
+          npx tsx benchmark/run-rca100-agent.ts --data ../../benchmark-data/rca100
 
       - name: Upload predictions
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
           name: rca100-predictions
           path: packages/pipeline/benchmark-results/rca100-*.csv

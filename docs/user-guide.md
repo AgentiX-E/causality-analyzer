@@ -1057,23 +1057,25 @@ The Causal Inference-based Root Cause Analysis pipeline:
 ```typescript
 import { CIRCAPipeline, RHTScorer, DAScorer } from '@agentix-e/causality-analyzer-pipeline';
 
-// Option 1: Full CIRCA pipeline
-const circa = new CIRCAPipeline({
-  rhtConfig: { aggregation: 'max' },  // 'max' | 'mean' | 'sum'
-  daConfig: {
-    parentPenalty: 0.3,    // Penalty: parent_z * 0.3
-    childBonus: 0.1,       // Bonus: child_z * 0.1
-  },
-});
+// Option 1: Full CIRCA pipeline (constructor takes optional RHT and DA configs)
+const circa = new CIRCAPipeline(
+  { aggregator: 'max', residualScale: 'mad' },   // max | mean | sum | median | p95
+  { enabled: true, parentPenalty: 0.3, childBonus: 0.1 },
+);
+circa.train(graph, normalData);                   // rows = timesteps, cols = graph.nodes
+const result = circa.analyze(anomalousData, anomalousNodes);
 
-const result = circa.analyze(normalData, anomalousData, graph, anomalousNodes);
+// Multi-metric: one matrix per metric family, fused with normalized weights
+circa.trainMulti(graph, [normalCpu, normalLatency]);
+const fused = circa.analyzeMulti([anomCpu, anomLatency], anomalousNodes);
 
 // Option 2: Use components individually
-const rhtScorer = new RHTScorer();
-const rawScores = rhtScorer.score(graph, normalData, anomalousData);
+const rhtScorer = new RHTScorer({ aggregator: 'max', residualScale: 'mad' });
+rhtScorer.train(graph, normalData);
+const rawScores = rhtScorer.score(anomalousData);
 
 const daScorer = new DAScorer({ parentPenalty: 0.3, childBonus: 0.1 });
-const adjustedScores = daScorer.adjust(rawScores, graph);
+const adjusted = daScorer.adjustWithDiagnostics(graph, rawScores, []);
 
 // RHT (Reversed HT): OLS regression on normal data, scores by residual
 // z-score during failure window.
@@ -1795,27 +1797,32 @@ for await (const batch of telemetryStream) {
 }
 ```
 
-### 12.3 LLM-Enhanced Explanation (DeepSeek)
+### 12.3 LLM-Enhanced Explanation (Pluggable Providers)
 
-Generate natural language explanations of causal findings:
+Generate natural language explanations of causal findings with any
+OpenAI-compatible provider (DeepSeek, Zhipu GLM, or a custom implementation).
+See [Pluggable LLM and Embedding Providers](guide/llm-providers.md) for provider
+configuration, weak/strong model tiers, token metering, and custom injection.
 
 ```typescript
-import { generateCausalExplanation } from '@agentix-e/causality-analyzer-pipeline';
+import {
+  explainRCAWithLLM,
+  createLLMProvider,
+  MeteredLLMProvider,
+} from '@agentix-e/causality-analyzer-pipeline';
 
-const explanation = await generateCausalExplanation({
-  graph: result.graph,
-  rcaResult: rcaResult,
-  context: 'Microservice observability incident; P99 latency spike detected.',
-  apiKey: process.env.DEEPSEEK_API_KEY,
-  model: 'deepseek-chat',
-  maxTokens: 500,
+const provider = new MeteredLLMProvider(
+  createLLMProvider({ tier: 'strong' }),   // auto-detects DEEPSEEK_API_KEY / ZHIPU_API_KEY
+  { maxTotalTokens: 20_000 },
+);
+
+const explanation = await explainRCAWithLLM(rcaResult, 'CIRCA', graph.nodes.length, {
+  provider,
 });
 
-console.log(explanation);
-// → "The P99 latency spike at 14:23 UTC was primarily caused by a decline in
-//    CacheHitRate (confidence: 0.86), which cascaded through DatabasePool → P99Latency.
-//    CacheHitRate dropped from 87% to 23%, resulting in a 6x increase in database
-//    queries. Recommended action: Investigate cache eviction policies..."
+console.log(explanation.summary);
+// → Deterministic template fallback is returned automatically when no API key
+//   is configured or the provider is unavailable.
 ```
 
 ### 12.4 Graph Similarity Analysis
@@ -1924,9 +1931,10 @@ pipeline.graph = graph;
 
 // Stage 4: ANALYZE — Find root causes
 const rca = new CIRCAPipeline();
-pipeline.rootCauses = rca.analyze(
-  pipeline.normalizedData, anomalousWindow, pipeline.graph, anomalousNodes,
-);
+// Train on the normal window, then analyze the incident window
+const normalWindow = baselineData; // rows = timesteps, columns follow graph.nodes
+rca.train(pipeline.graph, normalWindow);
+pipeline.rootCauses = rca.analyze(anomalousWindow, anomalousNodes);
 
 // Stage 5: INFER — Estimate effects
 pipeline.estimates = adjustBackdoor(

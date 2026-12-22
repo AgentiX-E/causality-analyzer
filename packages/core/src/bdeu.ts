@@ -74,7 +74,7 @@ export function bdeuScore(
   let score = 0;
 
   for (const [key, nijk] of counts) {
-    const nij = parentTotals.get(key) ?? 0;
+    const nij = parentTotals.get(key)!;
     // log Γ(α/qi) - log Γ(α/qi + nij)
     score += logGamma(alphaDivQi) - logGamma(alphaDivQi + nij);
 

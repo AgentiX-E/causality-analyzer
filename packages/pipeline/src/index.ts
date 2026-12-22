@@ -52,8 +52,23 @@ export type {
 
 // Analyze (RCA)
 export { HeuristicPathRCA, RandomWalkRCA, HTRCA, FPGrowthRCA } from './analyze/index.js';
-export { RHTScorer, DAScorer, CIRCAPipeline } from './analyze/index.js';
-export type { RHTConfig, DAConfig } from './analyze/index.js';
+export { RHTScorer, DAScorer, CIRCAPipeline, CIRCA_VERSION } from './analyze/index.js';
+export type {
+  RHTConfig, DAConfig, RHTAggregator, CIRCADiagnostic, CIRCADiagnostics,
+  CIRCAVerboseResult, MetricFamily, MultiMetricOptions, CIRCADescribe,
+} from './analyze/index.js';
+export { RobustScorer, defaultServiceExtractor } from './analyze/index.js';
+export type {
+  RobustScorerConfig, RobustAggregation, RobustTransform, RobustScaleFallback,
+  MetricContribution, ServiceScore, RobustScoreResult, RobustScoreOptions,
+} from './analyze/index.js';
+
+// Agent
+export { RCAgent } from './agent/rca-agent.js';
+export type {
+  RCAgentConfig, DiagnoseV3Options, AnomalyDetector, RCAMethod,
+  CausalGraphResult, RCARankEntry, RCADiagnosis, RCAPrediction,
+} from './agent/rca-agent.js';
 
 // Causal Inference
 export {
@@ -115,12 +130,27 @@ export type {
   RCAExplanation, SensitivityExplanation, EstimateExplanation,
 } from './explainer.js';
 
+// ── LLM Provider Abstraction ─────────────────────────────────
+export {
+  OpenAICompatibleLLMProvider, OpenAICompatibleEmbeddingProvider,
+  MeteredLLMProvider, CachingLLMProvider, LLMError,
+  createLLMProvider, createEmbeddingProvider, resolveLLMConfig,
+  resolveLLMProvider, detectLLMProvider, toProviderConfig,
+} from './llm/index.js';
+export type {
+  ChatRole, ChatMessage, ModelTier, BuiltInProvider, LLMProviderKind,
+  TokenUsage, LLMRequest, LLMResponse, LLMProvider, LLMProviderConfig,
+  ResolvedLLMProviderConfig, EmbeddingRequest, EmbeddingResponse, EmbeddingProvider,
+  EmbeddingProviderConfig, LLMErrorCode, TokenMeterRecord, TokenMeterOptions,
+} from './llm/index.js';
+
 // ── LLM-Powered Explainer ────────────────────────────────────
 export {
   explainRCAWithLLM,
   explainSensitivityWithLLM,
   explainEstimateWithLLM,
 } from './explain/llm-explainer.js';
+export type { LLMExplainerOptions } from './explain/llm-explainer.js';
 
 // ── LLM-Enhanced Causal Reasoning ──────────────────────────────
 export {

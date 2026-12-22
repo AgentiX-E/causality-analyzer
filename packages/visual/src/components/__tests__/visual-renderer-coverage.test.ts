@@ -208,8 +208,11 @@ describe('Canvas2DRenderer', () => {
 describe('ca-causal-graph', () => {
   let el: HTMLElement;
 
-  afterEach(() => {
-    if (el && el.parentNode) el.remove();
+  afterEach(async () => {
+    if (el && el.parentNode) {
+      await (el as HTMLElement & { updateComplete?: Promise<unknown> }).updateComplete;
+      el.remove();
+    }
   });
 
   function createElement(): HTMLElement {
@@ -317,8 +320,11 @@ describe('ca-causal-graph', () => {
 describe('ca-root-cause-ranking', () => {
   let el: HTMLElement;
 
-  afterEach(() => {
-    if (el && el.parentNode) el.remove();
+  afterEach(async () => {
+    if (el && el.parentNode) {
+      await (el as HTMLElement & { updateComplete?: Promise<unknown> }).updateComplete;
+      el.remove();
+    }
   });
 
   function createElement(): HTMLElement {
@@ -344,8 +350,11 @@ describe('ca-root-cause-ranking', () => {
 describe('ca-time-series', () => {
   let el: HTMLElement;
 
-  afterEach(() => {
-    if (el && el.parentNode) el.remove();
+  afterEach(async () => {
+    if (el && el.parentNode) {
+      await (el as HTMLElement & { updateComplete?: Promise<unknown> }).updateComplete;
+      el.remove();
+    }
   });
 
   function createElement(): HTMLElement {

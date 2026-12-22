@@ -18,7 +18,7 @@ export default defineConfig({
       ],
       // DB connection code requires live PostgreSQL/Neo4j — covered by
       // integration tests in CI. Pure logic functions are covered.
-      thresholds: { statements: 74, branches: 58, functions: 76, lines: 75 },
+      thresholds: { statements: 95, branches: 95, functions: 95, lines: 95 },
     },
   },
 });

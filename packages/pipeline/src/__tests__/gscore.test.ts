@@ -226,3 +226,53 @@ describe('GScore algorithm classification', () => {
     expect(gs).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('GScore edge branches', () => {
+  it('returns 0.5 stability when every subsample run throws', () => {
+    const nodes = ['A', 'B'];
+    const pred = makeGraph(nodes, [['A', 'B']]);
+    const data = makeLinearData([[0, 1]], 2, 50);
+    const s = computeStARS(pred, data, () => { throw new Error('boom'); }, 3, 0.8);
+    expect(s).toBe(0.5);
+  });
+
+  it('handles unknown algorithm names and empty data across families', () => {
+    const nodes = ['A', 'B'];
+    const graph = makeGraph(nodes, [['A', 'B']]);
+    const data = makeLinearData([[0, 1]], 2, 50);
+    const run = (_d: number[][]) => graph;
+    expect(Number.isFinite(computeGScore(graph, data, 'UNKNOWN_ALGO', run))).toBe(true);
+    expect(Number.isFinite(computeGScore(graph, [], 'GES', run))).toBe(true);
+    expect(Number.isFinite(computeGScore(graph, [], 'PC', run))).toBe(true);
+    expect(Number.isFinite(computeGScore(graph, [], 'NOTEARS', run))).toBe(true);
+  });
+
+  it('handles a two-node constraint graph with no conditioning variables', () => {
+    const nodes = ['A', 'B'];
+    const graph = makeGraph(nodes, [['A', 'B']]);
+    const data = makeLinearData([[0, 1]], 2, 100);
+    const gs = computeGScore(graph, data, 'PC', () => graph);
+    expect(gs).toBeGreaterThanOrEqual(0);
+    expect(gs).toBeLessThanOrEqual(1);
+  });
+
+  it('returns neutral functional fit for single-row and constant-target data', () => {
+    const nodes = ['A', 'B'];
+    const graph = makeGraph(nodes, [['A', 'B']]);
+    const oneRow = [[1, 2]];
+    const gsOne = computeGScore(graph, oneRow, 'NOTEARS', () => graph);
+    expect(gsOne).toBeGreaterThanOrEqual(0);
+    const constantY = Array.from({ length: 20 }, (_, i) => [i % 2, 5]);
+    const gsConst = computeGScore(graph, constantY, 'NOTEARS', () => graph);
+    expect(gsConst).toBeGreaterThanOrEqual(0);
+    expect(gsConst).toBeLessThanOrEqual(1);
+  });
+
+  it('penalizes a spurious edge that does not improve BIC over the null model', () => {
+    const nodes = ['A', 'B'];
+    const graph = makeGraph(nodes, [['A', 'B']]);
+    const data = Array.from({ length: 100 }, (_, i) => [i % 2, Math.floor(i / 2) % 2]);
+    const gs = computeGScore(graph, data, 'GES', () => graph);
+    expect(gs).toBeLessThanOrEqual(0.75);
+  });
+});

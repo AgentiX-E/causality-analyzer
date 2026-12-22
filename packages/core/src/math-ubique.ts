@@ -187,19 +187,10 @@ export async function determinantUbique(A: Float64Array[]): Promise<number | nul
  */
 export function initUbiqueSync(): boolean {
   if (_wasmInitAttempted) return _wasmAvailable;
-  // Synchronous import attempt — may fail in CJS contexts
-  try {
-    // Dynamic import with synchronous fallback pattern
-    const init = async () => { await ensureUbique(); };
-    init();
-    // Mark as attempted; actual result available after microtask
-    _wasmInitAttempted = true;
-    return false; // Not yet resolved
-  } catch {
-    _wasmInitAttempted = true;
-    _wasmAvailable = false;
-    return false;
-  }
+  // Kick off the dynamic import; ensureUbique() marks the attempt synchronously
+  // and resolves availability on a later microtask.
+  void ensureUbique();
+  return false;
 }
 
 export { isUbiqueAvailable, ensureUbique };

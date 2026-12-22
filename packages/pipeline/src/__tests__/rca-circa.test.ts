@@ -5,6 +5,15 @@ import { describe, it, expect } from 'vitest';
 import { CausalGraph } from '../graph/causal-graph.js';
 import { RHTScorer, DAScorer, CIRCAPipeline } from '../analyze/circa.js';
 
+// Deterministic PRNG so CIRCA rankings do not depend on wall-clock randomness.
+let _seed = 0x9e3779b9;
+function seeded(): number {
+  _seed |= 0; _seed = (_seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), 1 | _seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 function smallGraph(): CausalGraph {
   // Memory → CPU → Latency (with Memory also directly → Latency)
   const g = new CausalGraph(['Memory', 'CPU', 'Latency']);
@@ -25,7 +34,7 @@ function generateData(graph: CausalGraph, nNormal: number, nAnomaly: number, roo
       const values = new Array(m).fill(0);
       for (const name of order) {
         const idx = nodes.indexOf(name);
-        let val = (Math.random() - 0.5) * 0.4; // noise
+        let val = (seeded() - 0.5) * 0.4; // noise
         for (const p of graph.parents(name)) {
           const pIdx = nodes.indexOf(p);
           val += values[pIdx]! * 1.5;
@@ -35,7 +44,7 @@ function generateData(graph: CausalGraph, nNormal: number, nAnomaly: number, roo
       // Inject anomaly at root cause
       if (injectAnomaly) {
         const rcIdx = nodes.indexOf(rootCauseAnomaly);
-        values[rcIdx] += 8 + Math.random() * 2; // large mean shift
+        values[rcIdx] += 8 + seeded() * 2; // large mean shift
       }
       data.push(values);
     }
@@ -85,8 +94,8 @@ describe('RHTScorer', () => {
   it('root node without parents gets valid model', () => {
     const g = new CausalGraph(['A', 'B']);
     g.addEdge('A', 'B');
-    const normal = Array.from({ length: 50 }, () => [Math.random(), Math.random() * 2 + 1]);
-    const anomaly = Array.from({ length: 10 }, () => [Math.random() + 5, Math.random() * 2 + 1]);
+    const normal = Array.from({ length: 50 }, () => [seeded(), seeded() * 2 + 1]);
+    const anomaly = Array.from({ length: 10 }, () => [seeded() + 5, seeded() * 2 + 1]);
     const scorer = new RHTScorer();
     scorer.train(g, normal);
     const scores = scorer.score(anomaly);
@@ -196,8 +205,8 @@ describe('CIRCAPipeline', () => {
     const pipeline = new CIRCAPipeline();
     pipeline.train(g, normal);
     // Test with short window (10 points) and long window (80 points)
-    const shortAnomaly = Array.from({ length: 10 }, () => [Math.random() * 10, Math.random() * 2 + 1, Math.random() * 3 + 2]);
-    const longAnomaly = Array.from({ length: 80 }, () => [Math.random() * 10, Math.random() * 2 + 1, Math.random() * 3 + 2]);
+    const shortAnomaly = Array.from({ length: 10 }, () => [seeded() * 10, seeded() * 2 + 1, seeded() * 3 + 2]);
+    const longAnomaly = Array.from({ length: 80 }, () => [seeded() * 10, seeded() * 2 + 1, seeded() * 3 + 2]);
     const rShort = pipeline.analyze(shortAnomaly, ['CPU']);
     const rLong = pipeline.analyze(longAnomaly, ['CPU']);
     expect(rShort.rootCauses.length).toBeGreaterThan(0);
@@ -244,8 +253,8 @@ describe('RHTScorer NaN handling', () => {
     const g = new CausalGraph(['A', 'B']);
     g.addEdge('A', 'B');
     const cleanData = Array.from({ length: 30 }, () => {
-      const a = Math.random() * 5;
-      return [a, 2 * a + (Math.random() - 0.5) * 0.5];
+      const a = seeded() * 5;
+      return [a, 2 * a + (seeded() - 0.5) * 0.5];
     });
     const dirtyData = [...cleanData, [NaN, 5], [1, NaN]];
 

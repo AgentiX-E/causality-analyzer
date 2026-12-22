@@ -54,8 +54,10 @@ export function cdnodAlgorithm(
   // Remove edges where variables are unconditionally independent
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++)
-      if (matrixFisherZ(data, i, j, []) > alpha)
+      if (matrixFisherZ(data, i, j, []) > alpha) {
         g.removeEdge(nodeNames[i], nodeNames[j]);
+        g.removeEdge(nodeNames[j], nodeNames[i]);
+      }
 
   let depth = 1;
   const maxDepth = maxDegree === -1 ? n : maxDegree;

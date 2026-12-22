@@ -56,11 +56,7 @@ export function gfciAlgorithm(
   // Start with FGES edges as the initial graph (not complete graph)
   const g = new CausalGraph(nodeNames);
   for (const e of gesGraph.edges) {
-    if (e.directed) {
-      g.addEdge(e.source, e.target);
-    } else {
-      g.undirectedEdge(e.source, e.target);
-    }
+    g.addEdge(e.source, e.target);
   }
 
   const sepSet = new Map<string, Set<string>>();
@@ -76,12 +72,14 @@ export function gfciAlgorithm(
   while (changed && depth <= maxDepth) {
     changed = false;
     for (let i = 0; i < n; i++) {
-      const neighbors = g.neighbors(nodeNames[i]);
-      if (neighbors.length - 1 < depth) continue;
+      // Include both directed and undirected adjacencies: the FGES
+      // skeleton is a DAG, so `neighbors()` (undirected only) would be empty.
+      const neighbors = [
+        ...new Set([...g.parents(nodeNames[i]), ...g.children(nodeNames[i])]),
+      ];
       for (const jName of neighbors) {
         if (jName <= nodeNames[i]) continue;
         const j = nodeNames.indexOf(jName);
-        if (j < 0 || !g.hasEdge(nodeNames[i], jName)) continue;
         const otherNeighbors = neighbors.filter(n => n !== jName);
         if (otherNeighbors.length < depth) continue;
 
@@ -133,7 +131,7 @@ export function gfciAlgorithm(
         if (!g.hasEdge(iName, nodeNames[j])) continue;
         const candidates = [...pds].filter(k => k !== j);
         for (let cSize = 1; cSize <= Math.min(3, candidates.length); cSize++) {
-          const subsets = combinations(candidates.map(String).map(Number), cSize);
+          const subsets = combinations(candidates, cSize);
           let removed = false;
           for (const S of subsets) {
             const p = fisherZTest(dataArr, i, j, S);
@@ -174,14 +172,20 @@ export function gfciAlgorithm(
 
 // ── FCI Orientation Rules (R0-R10) ──────────────────────────────────
 
-function orientRules(
+/**
+ * FCI orientation rules (R0-R3) on an arbitrary partial ancestral graph.
+ *
+ * Exported for direct testing of rules whose preconditions (undirected
+ * edges) cannot be produced by the score-based FGES initialisation.
+ */
+export function orientRules(
   g: CausalGraph, nodeNames: string[], n: number,
   sepSet: Map<string, Set<string>>,
 ): void {
   // Phase A: V-structure (R0)
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      if (g.hasEdge(nodeNames[i], nodeNames[j])) continue;
+      if (g.hasEdge(nodeNames[i], nodeNames[j]) || g.hasEdge(nodeNames[j], nodeNames[i])) continue;
       for (let k = 0; k < n; k++) {
         if (k === i || k === j) continue;
         if (!g.hasEdge(nodeNames[i], nodeNames[k]) || !g.hasEdge(nodeNames[j], nodeNames[k])) continue;

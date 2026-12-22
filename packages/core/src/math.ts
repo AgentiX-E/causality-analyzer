@@ -83,7 +83,7 @@ export function solveLinear(A: number[][], b: number[]): number[] {
   const x = new Array<number>(n).fill(0);
   for (let i = n - 1; i >= 0; i--) {
     let sum = aug[i]![n]!;
-    for (let j = i + 1; j < n; j++) sum -= aug[i]![j]! * (x[j] ?? 0);
+    for (let j = i + 1; j < n; j++) sum -= aug[i]![j]! * x[j]!;
     x[i] = sum / aug[i]![i]!;
   }
   return x;
@@ -143,7 +143,7 @@ export function solveLinearCholesky(
   const x = new Array<number>(n);
   for (let i = n - 1; i >= 0; i--) {
     let sum = z[i]!;
-    for (let j = i + 1; j < n; j++) sum -= L[j * n + i]! * (x[j] ?? 0);
+    for (let j = i + 1; j < n; j++) sum -= L[j * n + i]! * x[j]!;
     x[i] = sum / L[i * n + i]!;
   }
   return x;
@@ -175,7 +175,7 @@ export function solveLinearSafe(A: number[][], b: number[]): { solution: number[
   const x = new Array<number>(n).fill(0);
   for (let i = n - 1; i >= 0; i--) {
     let sum = aug[i]![n]!;
-    for (let j = i + 1; j < n; j++) sum -= aug[i]![j]! * (x[j] ?? 0);
+    for (let j = i + 1; j < n; j++) sum -= aug[i]![j]! * x[j]!;
     x[i] = sum / aug[i]![i]!;
   }
   return { solution: x, singular: false };
@@ -650,9 +650,9 @@ export function solveOLS(X: number[][], y: number[]): number[] {
     const yi = y[i] ?? 0;
     for (let a = 0; a < k; a++) {
       const xVal = row?.[a] ?? 0;
-      Xty[a] = (Xty[a] ?? 0) + xVal * yi;
+      Xty[a]! += xVal * yi;
       for (let b = a; b < k; b++)
-        XtX[a]![b] = (XtX[a]![b] ?? 0) + xVal * (row?.[b] ?? 0);
+        XtX[a]![b]! += xVal * (row?.[b] ?? 0);
     }
   }
   for (let a = 0; a < k; a++)
@@ -762,12 +762,20 @@ export function chiSquareTest(observed: number[][]): number {
   return chiSquarePValue(chi2, df);
 }
 
-/** Approximate Chi-Square p-value using the regularized incomplete gamma function. */
-function chiSquarePValue(chi2: number, df: number): number {
+/**
+ * Approximate Chi-Square p-value using the Wilson-Hilferty approximation.
+ *
+ * @param chi2 - Chi-square test statistic (must be ≥ 0)
+ * @param df - degrees of freedom (must be > 0)
+ * @returns upper-tail p-value in [0, 1]; returns 1 for invalid inputs
+ */
+export function chiSquarePValue(chi2: number, df: number): number {
   if (df <= 0 || chi2 < 0) return 1;
-  // Wilson-Hilferty approximation for df > 0
+  // Wilson-Hilferty transformation: (χ²/df)^(1/3) is approximately normal.
+  // The chi-square distribution is one-sided, so the p-value is the upper
+  // tail P(Z > z) — no factor of 2.
   const z = (Math.pow(chi2 / df, 1 / 3) - (1 - 2 / (9 * df))) / Math.sqrt(2 / (9 * df));
-  return 2 * (1 - normalCDF(Math.abs(z)));
+  return 1 - normalCDF(z);
 }
 
 // ── G-Square (Log-Likelihood Ratio) Test ────────────────────────────
@@ -807,7 +815,7 @@ export function gSquareTest(observed: number[][]): number {
       const o = observed[i]?.[j] ?? 0;
       if (o === 0) continue;
       const expected = (rowSums[i]! * colSums[j]!) / total;
-      if (expected > 0) g2 += 2 * o * Math.log(o / expected);
+      g2 += 2 * o * Math.log(o / expected);
     }
   }
 
@@ -924,31 +932,27 @@ function regularizedGammaP(a: number, x: number): number {
  * @internal
  */
 function gammaQ_CF(a: number, x: number): number {
-  // Lentz's modified continued fraction for Γ(a, x)
-  const fpMin = 1e-30;
-  let f = fpMin;
-  let c = fpMin;
-  let d = 0;
+  // Modified Lentz continued fraction for Γ(a, x) (Press et al. 2007, §6.2)
+  const fpMin = 1e-300;
   let b = x + 1 - a;
-  let prevD = 1;
+  let c = 1 / fpMin;
+  let d = 1 / b;
+  let h = d;
 
   for (let i = 1; i <= 200; i++) {
-    // a_n = i * (a - i) [odd] or i [even]
-    const an = (i % 2 === 1) ? i * (a - (i + 1) / 2) : (i / 2) * (i / 2);
+    const an = -i * (i - a);
     b += 2;
     d = an * d + b;
     if (Math.abs(d) < fpMin) d = fpMin;
-    c = an / c + b;
+    c = b + an / c;
     if (Math.abs(c) < fpMin) c = fpMin;
     d = 1 / d;
-    const delta = c * d;
-    f *= delta;
-    if (Math.abs(delta - 1) < 1e-12 && prevD < 1e-12) break;
-    prevD = Math.abs(delta - 1);
+    const delta = d * c;
+    h *= delta;
+    if (Math.abs(delta - 1) < 1e-15) break;
   }
 
-  if (f === 0) return 1;
-  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * f;
+  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * h;
 }
 
 /**
@@ -961,7 +965,12 @@ function gammaQ_CF(a: number, x: number): number {
  */
 function logGamma(x: number): number {
   if (x <= 0) return Infinity;
+  if (x < 0.5) {
+    // Reflection formula: Γ(x)Γ(1-x) = π / sin(πx)
+    return Math.log(Math.PI / Math.sin(Math.PI * x)) - logGamma(1 - x);
+  }
 
+  // Lanczos approximation (g = 7, n = 9) — accurate to ~1e-15 for x >= 0.5
   const g = 7;
   const c = [
     0.99999999999980993,
@@ -975,13 +984,13 @@ function logGamma(x: number): number {
     1.5056327351493116e-7,
   ];
 
-  const z = x;
+  const z = x - 1;
   const base = z + g + 0.5;
   let s = c[0]!;
   for (let i = 1; i < c.length; i++) {
-    s += c[i]! / (z + i - 1);
+    s += c[i]! / (z + i);
   }
-  return Math.log(Math.sqrt(2 * Math.PI)) + (z + 0.5) * Math.log(base) - base + Math.log(s);
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(base) - base + Math.log(s);
 }
 
 /**
@@ -1074,10 +1083,11 @@ function computeResiduals(
       }
     }
   }
-  // Symmetrize
+  // Symmetrize: the accumulation loop fills the lower triangle, so mirror
+  // entries above the diagonal from their lower-triangle counterparts.
   for (let ci = 0; ci < k; ci++) {
     for (let cj = ci + 1; cj < k; cj++) {
-      xtx[cj]![ci] = xtx[ci]![cj]!;
+      xtx[ci]![cj] = xtx[cj]![ci]!;
     }
   }
 

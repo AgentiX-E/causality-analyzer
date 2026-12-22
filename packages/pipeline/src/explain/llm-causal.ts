@@ -1,7 +1,7 @@
 /**
- * LLM-Enhanced Causal Reasoning — DeepSeek-powered causal graph
+ * LLM-Enhanced Causal Reasoning — provider-agnostic causal graph
  * construction, domain knowledge fusion, and unified explanation
- * generation.
+ * generation (DeepSeek, Zhipu GLM, or any custom LLMProvider).
  *
  * Capabilities:
  *   - proposeCausalGraph: Generate initial causal graph from domain description
@@ -9,9 +9,8 @@
  *   - explainAnalysis: Unified NL explanation for any analysis result type
  *   - CausalDialogue: Multi-turn conversation for iterative graph refinement
  *
- * API Key: Configured via DEEPSEEK_API_KEY environment variable.
- * Never hardcoded — .env is gitignored. Falls back gracefully when
- * the key is unavailable.
+ * API keys are read from environment variables only and never hardcoded.
+ * Falls back gracefully when no provider is configured.
  *
  * Reference: IJCAI 2025 Survey — "Large Language Models for Causal
  *   Discovery: Current Landscape and Future Directions."
@@ -22,22 +21,18 @@
 import type { DomainKnowledge, CausalGraph, CausalEdge, RCAResult } from '@agentix-e/causality-analyzer-core';
 import { CausalGraph as CausalGraphImpl } from '../graph/causal-graph.js';
 import { explainRCAWithLLM, explainSensitivityWithLLM, explainEstimateWithLLM } from './llm-explainer.js';
+import { createLLMProvider, toProviderConfig } from '../llm/provider.js';
+import type { LLMProvider } from '../llm/provider.js';
 import type { RCAExplanation, SensitivityExplanation, EstimateExplanation } from '../explainer.js';
 
 // ── Configuration ───────────────────────────────────────────────────────
 
-const API_BASE = 'https://api.deepseek.com/v1';
 const DEFAULT_TIMEOUT = 20000;
-const MAX_RETRIES = 3;
-const MODEL = 'deepseek-chat';
+const DEFAULT_LANGUAGE_MODEL = 'deepseek-chat';
 
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
-}
-
-interface ChatResponse {
-  choices: Array<{ message: { content: string } }>;
 }
 
 /** Result of LLM graph proposal */
@@ -88,11 +83,15 @@ export interface UnifiedExplanation {
 
 /** Configuration for LLM causal operations */
 export interface LLMCausalConfig {
-  /** DeepSeek API key (defaults to process.env.DEEPSEEK_API_KEY) */
+  /** Injected provider; when set it takes precedence over the legacy fields below. */
+  provider?: LLMProvider;
+  /** API key for the auto-detected provider (defaults to environment) */
   apiKey?: string;
+  /** Base URL override for OpenAI-compatible endpoints */
+  baseUrl?: string;
   /** Request timeout in ms (default: 20000) */
   timeoutMs?: number;
-  /** Model name (default: 'deepseek-chat') */
+  /** Model name (default: provider's weak model) */
   model?: string;
   /** Temperature for creativity (default: 0.3) */
   temperature?: number;
@@ -102,65 +101,37 @@ export interface LLMCausalConfig {
 
 // ── Core LLM Client ─────────────────────────────────────────────────────
 
+function buildProvider(config: LLMCausalConfig): LLMProvider {
+  if (config.provider) return config.provider;
+  return createLLMProvider(toProviderConfig({
+    apiKey: config.apiKey,
+    baseUrl: config.baseUrl,
+    model: config.model ?? DEFAULT_LANGUAGE_MODEL,
+    timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT,
+    maxTokens: config.maxTokens ?? 2048,
+    temperature: config.temperature ?? 0.3,
+  }));
+}
+
 /**
- * Call DeepSeek API with exponential backoff retry.
+ * Call the configured LLM provider, returning null when unavailable or failed.
  */
 async function chat(
   messages: ChatMessage[],
   config: LLMCausalConfig,
 ): Promise<string | null> {
-  const apiKey = config.apiKey ?? process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) return null;
-
-  const timeout = config.timeoutMs ?? DEFAULT_TIMEOUT;
-  const model = config.model ?? MODEL;
-
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-
-    try {
-      const resp = await fetch(`${API_BASE}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          max_tokens: config.maxTokens ?? 2048,
-          temperature: config.temperature ?? 0.3,
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timer);
-
-      if (!resp.ok) {
-        if (attempt < MAX_RETRIES) {
-          await sleep(Math.pow(2, attempt) * 500);
-          continue;
-        }
-        return null;
-      }
-
-      const data = (await resp.json()) as ChatResponse;
-      return data.choices[0]?.message?.content ?? null;
-    } catch {
-      clearTimeout(timer);
-      if (attempt < MAX_RETRIES) {
-        await sleep(Math.pow(2, attempt) * 500);
-        continue;
-      }
-      return null;
-    }
+  const provider = buildProvider(config);
+  if (!provider.isConfigured) return null;
+  try {
+    const response = await provider.chat({
+      messages,
+      maxTokens: config.maxTokens ?? 2048,
+      temperature: config.temperature ?? 0.3,
+    });
+    return response.content;
+  } catch {
+    return null;
   }
-  return null;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 // ── Causal Graph Proposal ───────────────────────────────────────────────
@@ -385,18 +356,18 @@ export async function explainAnalysis(
   input: AnalysisInput,
   config: LLMCausalConfig = {},
 ): Promise<UnifiedExplanation> {
-  const apiKey = config.apiKey ?? process.env.DEEPSEEK_API_KEY;
-  const llmAvailable = !!apiKey;
+  const provider = buildProvider(config);
+  const llmAvailable = provider.isConfigured;
 
   switch (input.type) {
     case 'rca': {
       if (input.rcaResult && input.rcaMethod) {
-        const rcaExplain = await explainRCAWithLLM(input.rcaResult, input.rcaMethod, input.nodeCount);
+        const rcaExplain = await explainRCAWithLLM(input.rcaResult, input.rcaMethod, input.nodeCount, { provider });
         return {
           type: 'rca',
           summary: rcaExplain.summary,
-          interpretation: rcaExplain.reasoning ?? rcaExplain.summary,
-          recommendations: Array.isArray(rcaExplain.caveats) ? rcaExplain.caveats.join('; ') : (rcaExplain.caveats ?? ''),
+          interpretation: rcaExplain.reasoning,
+          recommendations: rcaExplain.caveats.join('; '),
           llmEnhanced: llmAvailable,
           data: { rootCauses: input.rcaResult.rootCauses.map(rc => rc.name) },
         };
@@ -407,13 +378,13 @@ export async function explainAnalysis(
     case 'sensitivity': {
       if (input.eValue !== undefined && input.partialR2 !== undefined && input.robustnessValue !== undefined) {
         const sensExplain = await explainSensitivityWithLLM(
-          input.eValue, input.partialR2, input.robustnessValue, input.sensitivityEstimate ?? 0,
+          input.eValue, input.partialR2, input.robustnessValue, input.sensitivityEstimate ?? 0, { provider },
         );
         return {
           type: 'sensitivity',
           summary: sensExplain.summary,
-          interpretation: sensExplain.interpretation ?? sensExplain.summary,
-          recommendations: sensExplain.actionableAdvice ?? '',
+          interpretation: sensExplain.interpretation,
+          recommendations: sensExplain.actionableAdvice,
           llmEnhanced: llmAvailable,
           data: { eValue: input.eValue, partialR2: input.partialR2, robustnessValue: input.robustnessValue },
         };
@@ -424,13 +395,13 @@ export async function explainAnalysis(
     case 'estimate': {
       if (input.estimateMethod && input.ate !== undefined && input.se !== undefined) {
         const estExplain = await explainEstimateWithLLM(
-          input.estimateMethod, input.ate, input.se, input.adjustmentSet ?? [],
+          input.estimateMethod, input.ate, input.se, input.adjustmentSet ?? [], { provider },
         );
         return {
           type: 'estimate',
           summary: estExplain.summary,
-          interpretation: estExplain.interpretation ?? estExplain.summary,
-          recommendations: estExplain.confidenceStatement ?? '',
+          interpretation: estExplain.interpretation,
+          recommendations: estExplain.confidenceStatement,
           llmEnhanced: llmAvailable,
           data: { method: input.estimateMethod, ate: input.ate, se: input.se },
         };
@@ -471,8 +442,8 @@ function fallbackExplanation(type: AnalysisResultType, input: AnalysisInput): Un
   return {
     type,
     summary: `${type} analysis completed`,
-    interpretation: `Analysis results are available for review. Enable LLM (DEEPSEEK_API_KEY) for natural language explanations.`,
-    recommendations: 'Set DEEPSEEK_API_KEY environment variable to enable AI-powered explanations.',
+    interpretation: 'Analysis results are available for review. Configure an LLM provider (DEEPSEEK_API_KEY or ZHIPU_API_KEY) for natural language explanations.',
+    recommendations: 'Set DEEPSEEK_API_KEY or ZHIPU_API_KEY to enable AI-powered explanations.',
     llmEnhanced: false,
     data: input as unknown as Record<string, unknown>,
   };
@@ -539,7 +510,7 @@ Keep responses concise and structured.`,
    * Check if the LLM is available (API key configured).
    */
   isAvailable(): boolean {
-    return !!(this.config.apiKey ?? process.env.DEEPSEEK_API_KEY);
+    return buildProvider(this.config).isConfigured;
   }
 }
 

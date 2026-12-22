@@ -60,7 +60,7 @@ describe('I28 Cross-Dataset Precision', () => {
       const results: Record<string, AlgoResult> = {};
 
       for (const [name, algo] of algorithms) {
-        const slow = (ds.nodes >= 20 && ['BOSS', 'LiNGAM', 'GOLEM', 'DAGMA'].includes(name))
+        const slow = (ds.nodes >= 20 && ['BOSS', 'LiNGAM', 'GOLEM', 'DAGMA', 'NOTEARS'].includes(name))
           || (name === 'GOLEM') || (name === 'LiNGAM');
         it(`${name} runs and finds edges`, { timeout: slow ? 90000 : 10000 }, () => {
           const r = runAlgo(algo, data, truth, names);

@@ -28,7 +28,7 @@ export class Canvas2DRenderer implements GraphRenderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
     canvas.width = canvas.clientWidth * dpr;
     canvas.height = canvas.clientHeight * dpr;
     ctx.scale(dpr, dpr);
@@ -95,7 +95,7 @@ export class Canvas2DRenderer implements GraphRenderer {
     // BFS layered layout: source nodes at top, sinks at bottom
     const layers: GraphVizNode[][] = [];
     const assigned = new Set<string>();
-    let frontier = nodes.filter(n => (parents.get(n.id)?.length ?? 0) === 0);
+    let frontier = nodes.filter(n => parents.get(n.id)!.length === 0);
     if (frontier.length === 0) frontier = [nodes[0]!];
 
     while (frontier.length > 0) {
@@ -103,7 +103,7 @@ export class Canvas2DRenderer implements GraphRenderer {
       for (const n of frontier) assigned.add(n.id);
       const nextIds = new Set<string>();
       for (const n of frontier) {
-        for (const c of children.get(n.id) ?? []) {
+        for (const c of children.get(n.id)!) {
           if (!assigned.has(c)) nextIds.add(c);
         }
       }

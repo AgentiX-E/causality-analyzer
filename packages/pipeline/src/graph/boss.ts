@@ -239,56 +239,6 @@ class GrowShrinkTree {
 
     return parents;
   }
-
-  /** Decay penalty factor (for BOSS inner loop) */
-  scoreWithPenalty(parents: number[], penaltyMult: number): number {
-    const baseKey = [...parents].sort((a, b) => a - b).join(',');
-    const cacheKey = `${baseKey}|p${penaltyMult.toFixed(2)}`;
-    if (this.cache.has(cacheKey)) return this.cache.get(cacheKey)!;
-
-    const k = parents.length;
-    const y: number[] = [];
-    for (let r = 0; r < this.N; r++) y.push(this.data.get(r, this.targetIdx));
-
-    if (k === 0) {
-      const mean = y.reduce((s, v) => s + v, 0) / this.N;
-      const rss = y.reduce((s, v) => s + (v - mean) ** 2, 0);
-      const bic = -this.N * Math.log(Math.max(1e-10, rss / this.N));
-      this.cache.set(cacheKey, bic);
-      return bic;
-    }
-
-    const X = Array.from({ length: this.N }, () => [1]);
-    for (let r = 0; r < this.N; r++) {
-      for (const p of parents) X[r].push(this.data.get(r, p));
-    }
-
-    const kp = k + 1;
-    const XtX = Array.from({ length: kp }, () => new Float64Array(kp));
-    const Xty = new Float64Array(kp);
-    for (let r = 0; r < this.N; r++) {
-      for (let i = 0; i < kp; i++) {
-        Xty[i] += (X[r][i] ?? 0) * y[r];
-        for (let j = 0; j < kp; j++) {
-          XtX[i][j] += (X[r][i] ?? 0) * (X[r][j] ?? 0);
-        }
-      }
-    }
-
-    // Solve normal equations via Cholesky (avoids number[][] conversion overhead)
-    const beta = solveViaCholesky(XtX, Xty, k + 1);
-
-    let rss = 0;
-    for (let r = 0; r < this.N; r++) {
-      let pred = 0;
-      for (let i = 0; i < kp; i++) pred += (beta[i] ?? 0) * (X[r][i] ?? 0);
-      rss += (y[r] - pred) ** 2;
-    }
-
-    const bic = -this.N * Math.log(Math.max(1e-10, rss / this.N)) - penaltyMult * this.penaltyFactor * kp;
-    this.cache.set(cacheKey, bic);
-    return bic;
-  }
 }
 
 // ── BOSS Core ───────────────────────────────────────────────────────

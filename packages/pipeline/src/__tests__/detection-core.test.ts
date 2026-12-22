@@ -211,12 +211,17 @@ describe('SpectralResidualDetector', () => {
 // ── SPOTDetector ─────────────────────────────────────────────────────
 describe('SPOTDetector', () => {
   it('initializes with calibration data', () => {
+    let state = 0x2f6e2b1;
+    const rnd = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
     const spot = new SPOTDetector({ initSize: 50, q: 1e-3 });
-    const data = Array.from({ length: 100 }, () => Math.random() * 10 + 5);
+    const data = Array.from({ length: 100 }, () => rnd() * 10 + 5);
     spot.initialize(data);
     // After initialization, normal values should not trigger
     for (let i = 0; i < 10; i++) {
-      const r = spot.update(5 + Math.random() * 10);
+      const r = spot.update(5 + rnd() * 10);
       expect(r.isAnomalous).toBe(false);
     }
   });

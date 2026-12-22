@@ -111,8 +111,8 @@ export class CausalForest implements CATEstimator {
     const epsilon = Math.max(0.01 * dStd, 1e-8);
     const pseudoOutcomes = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      const dTilde = (D[i] ?? 0) - (mHat[i] ?? 0);
-      const yTilde = (Y[i] ?? 0) - (gHat[i] ?? 0);
+      const dTilde = D[i]! - mHat[i]!;
+      const yTilde = Y[i]! - gHat[i]!;
       // Stabilized ratio: clip extreme pseudo-outcomes to ±5× IQR-equivalent
       const rawRho = Math.abs(dTilde) > epsilon ? yTilde / dTilde : 0;
       pseudoOutcomes[i] = Math.max(-50, Math.min(50, rawRho));
@@ -162,13 +162,10 @@ export class CausalForest implements CATEstimator {
 
       // Predict from each tree and average
       let sum = 0;
-      let count = 0;
       for (const tree of this._trees) {
-        const tau = this._predictTree(tree, x);
-        sum += tau;
-        count++;
+        sum += this._predictTree(tree, x);
       }
-      result[i] = count > 0 ? sum / count : 0;
+      result[i] = sum / this._trees.length;
     }
 
     return result;
@@ -232,7 +229,7 @@ export class CausalForest implements CATEstimator {
   /** @deprecated Use effect() for single point */
   predictOne(x: number[]): number {
     const mat = new Matrix([x]);
-    return this.effect(mat)[0] ?? 0;
+    return this.effect(mat)[0]!;
   }
 
   /** @deprecated Use ate() instead */
@@ -273,7 +270,7 @@ export class CausalForest implements CATEstimator {
         for (let k = j + 1; k < p; k++)
           XtX[k]![j] = XtX[j]![k]!;
 
-      const aug = XtX.map((row, i2) => [...row, Xty[i2] ?? 0]);
+      const aug = XtX.map((row, i2) => [...row, Xty[i2]!]);
       for (let col = 0; col < p; col++) {
         let pivot = col;
         for (let r = col + 1; r < p; r++)
@@ -288,7 +285,7 @@ export class CausalForest implements CATEstimator {
           for (let j2 = col; j2 <= p; j2++) aug[r]![j2]! -= f * aug[col]![j2]!;
         }
       }
-      return aug.map(row => row[p] ?? 0);
+      return aug.map(row => row[p]!);
     };
 
     const betaY = solveCoef(Y);
@@ -296,12 +293,12 @@ export class CausalForest implements CATEstimator {
 
     const gHat = design.map(row => {
       let sum = 0;
-      for (let j = 0; j < row.length; j++) sum += (betaY[j] ?? 0) * (row[j] ?? 0);
+      for (let j = 0; j < row.length; j++) sum += betaY[j]! * row[j]!;
       return sum;
     });
     const mHat = design.map(row => {
       let sum = 0;
-      for (let j = 0; j < row.length; j++) sum += (betaD[j] ?? 0) * (row[j] ?? 0);
+      for (let j = 0; j < row.length; j++) sum += betaD[j]! * row[j]!;
       return sum;
     });
 
@@ -352,16 +349,15 @@ export class CausalForest implements CATEstimator {
       for (const f of featPool) {
         // Sort indices by feature value
         const sorted = [...indices].sort((a, b) => {
-          const va = this._storedX[a]?.[f] ?? 0;
-          const vb = this._storedX[b]?.[f] ?? 0;
+          const va = this._storedX[a]![f]!;
+          const vb = this._storedX[b]![f]!;
           return va - vb;
         });
 
         // Try each potential split point
         for (let s = this._config.minNodeSize; s < n2 - this._config.minNodeSize; s++) {
-          if (sorted[s] === undefined || sorted[s-1] === undefined) continue;
-          const va = this._storedX[sorted[s]!]?.[f] ?? 0;
-          const vb = this._storedX[sorted[s-1]!]?.[f] ?? 0;
+          const va = this._storedX[sorted[s]!]![f]!;
+          const vb = this._storedX[sorted[s-1]!]![f]!;
           if (va === vb) continue;
 
           const left = new Set(sorted.slice(0, s));
@@ -397,7 +393,7 @@ export class CausalForest implements CATEstimator {
       const leftIdx: number[] = [];
       const rightIdx: number[] = [];
       for (const i of indices) {
-        const val = this._storedX[i]?.[bestFeature] ?? 0;
+        const val = this._storedX[i]![bestFeature]!;
         if (val <= bestThreshold) leftIdx.push(i);
         else rightIdx.push(i);
       }
@@ -429,7 +425,7 @@ export class CausalForest implements CATEstimator {
       const x = this._storedX[estIdx]!;
       while (nodes[nodeIdx]!.left !== -1) {
         const node = nodes[nodeIdx]!;
-        if ((x[node.splitFeature] ?? 0) <= node.splitThreshold) {
+        if (x[node.splitFeature]! <= node.splitThreshold) {
           nodeIdx = node.left;
         } else {
           nodeIdx = node.right;
@@ -444,7 +440,7 @@ export class CausalForest implements CATEstimator {
     let nodeIdx = 0;
     while (tree[nodeIdx]!.left !== -1) {
       const node = tree[nodeIdx]!;
-      if ((x[node.splitFeature] ?? 0) <= node.splitThreshold) {
+      if (x[node.splitFeature]! <= node.splitThreshold) {
         nodeIdx = node.left;
       } else {
         nodeIdx = node.right;
@@ -495,9 +491,3 @@ export interface FeatureImportance {
   feature: number;
   importance: number;
 }
-
-// Fix: getResult with optional parameter
-(CausalForest.prototype as any).getResultCompat = function(_X?: any): CausalForestResult {
-  const ate = this.ate();
-  return { ate: ate.estimate, se: ate.se, predictions: [], featureImportance: [] };
-};

@@ -1,5 +1,34 @@
 # Changelog
 
+## [Unreleased]
+
+### Root Cause Analysis Accuracy (RCAEval RE1)
+- **RobustScorer v1.2.1**: relative dispersion floor (`minScaleFraction`, default 0.08) stops near-zero IQR/MAD baselines from inflating z-scores
+- **RE1 benchmark (375 cases)**: AC@1 92.5% / Avg@5 0.969 (oracle), AC@1 93.1% / Avg@5 0.971 (CUSUM detect); cpu/disk/mem 100%, delay 92.0%, loss 70.7%
+- **CIRCA 1.2.0**: zero-variance handling, multi-metric API, verbose auditing, stable confidence, immutable node API
+
+### Causal Discovery & Inference Fixes
+- **GES**: removed unreachable PDAG/neighbour machinery; honest DAG-space greedy search with cycle checks
+- **GFCI / FCI orientation**: R0 v-structure adjacency guard now checks both edge directions
+- **FASK**: deterministic seeded subsampling (`FASKConfig.seed`) replaces `Math.random()`
+- **Do-calculus ID algorithm**: correct hedge detection via c-component containment
+- **GCM / meta-learners / DR estimators**: full cross-product terms in OLS/IRLS normal equations
+- **MVPC, GES turning phase, PCMCI+, GFCI FAS, ICA-LiNGAM, spot, tsicd, timino, lingam**: numerical and structural bug fixes
+
+### Test Coverage & Quality Gates
+- **pipeline**: 98.6% statements / 95.5% branches / 99.2% functions / 99.2% lines; thresholds raised to 95/95/95/95
+- **core, storage-embed, storage-browser, visual**: 95/95/95/95 thresholds met; storage-remote branches 96.4%
+- **Determinism**: seeded PRNGs replace `Math.random()` across tests and FASK
+
+### LLM / Embedding Provider Layer
+- **Pluggable providers**: DeepSeek, Zhipu GLM, and any OpenAI-compatible endpoint with weak/strong tiers, metering, caching, retries, and embedding support
+- **Docs**: new `docs/guide/llm-providers.md`; updated architecture, RCA reference, user guide, and RCAEval quality section
+
+### CI & Release Hygiene
+- **GitHub Actions**: upgraded checkout@v7, setup-node@v7, upload-artifact@v7, download-artifact@8, cache@v6, setup-pnpm@v6
+- **RCA100 workflow**: fails fast when benchmark data is unavailable instead of running on synthetic data
+- **Packaging**: `files` whitelist (dist + README) for all publishable packages
+
 ## [1.1.0] — 2026-07-26
 
 ### Type Safety (I1)

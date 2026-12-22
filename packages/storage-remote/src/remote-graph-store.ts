@@ -38,8 +38,7 @@ interface Neo4jDriverModule {
 }
 
 interface Neo4jErrorStatic {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-  isRetryable: (e: unknown) => boolean;
+  isRetryableError: (e: unknown) => boolean;
 }
 
 function loadNeo4j(): Neo4jDriverModule {
@@ -248,7 +247,7 @@ export class RemoteGraphStore implements IGraphStore {
   // ── Retry logic ─────────────────────────────────────────────────────
 
   private async retry<T>(fn: () => Promise<T>, op: string): Promise<T> {
-    const { isRetryable } = loadNeo4jError();
+    const { isRetryableError } = loadNeo4jError();
     const max = this.config.maxRetries ?? 3;
     const base = this.config.retryBaseMs ?? 100;
     let attempt = 0;
@@ -261,7 +260,7 @@ export class RemoteGraphStore implements IGraphStore {
         attempt++;
         const errCode = (e != null && typeof e === 'object') ? (e as ErrWithCode).code : undefined;
         const retryable =
-          (e instanceof Error && errCode !== undefined && isRetryable(e)) ||
+          (e instanceof Error && errCode !== undefined && isRetryableError(e)) ||
           errCode === 'ECONNREFUSED' ||
           errCode === 'ECONNRESET' ||
           errCode === 'ETIMEDOUT';

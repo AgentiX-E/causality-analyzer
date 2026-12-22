@@ -19,7 +19,10 @@
 import { Matrix } from 'ml-matrix';
 import { pcAlgorithm } from '../graph/pc.js';
 import { HeuristicPathRCA } from '../analyze/rca.js';
-import { BOCDDetector } from '../detect/bocd.js';
+import { RobustScorer, defaultServiceExtractor } from '../analyze/robust-scorer.js';
+import type { RobustScoreOptions, RobustScoreResult, RobustScorerConfig } from '../analyze/robust-scorer.js';
+import { createLLMProvider, toProviderConfig } from '../llm/provider.js';
+import type { LLMProvider, ModelTier } from '../llm/provider.js';
 import type { CausalGraph } from '../graph/causal-graph.js';
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -30,7 +33,30 @@ export type AnomalyDetector = 'mad' | 'zscore';
 /** RCA ranking method */
 export type RCAMethod = 'heuristic-path';
 
+export interface DiagnoseV3Options {
+  /** Metric column names matching `fullMetrics` columns (enables multi-metric scoring). */
+  metricNames?: readonly string[];
+  /** Explicit normal/incident split index; overrides changepoint detection. */
+  splitIndex?: number;
+  /** Detect the split with robust CUSUM when `splitIndex` is omitted (default: true). */
+  detectSplit?: boolean;
+  /** Multiplier applied to root services of the discovered graph (default: 1.0, disabled). */
+  graphBoost?: number;
+  /** Services scoring at or above this value are reported as anomalous (default: 1.0). */
+  anomalyScoreThreshold?: number;
+  /** Skip PC discovery and return an empty graph. */
+  skipGraph?: boolean;
+  /** Overrides forwarded to the internal RobustScorer. */
+  scorerConfig?: Partial<RobustScorerConfig>;
+}
+
 export interface RCAgentConfig {
+  /** Injected LLM provider; takes precedence over apiKey/model/baseUrl. */
+  provider?: LLMProvider;
+  /** Model capability tier used when no provider/model is given (default: weak). */
+  tier?: ModelTier;
+  /** Request a reasoning model when tier is not explicitly strong. */
+  reasoning?: boolean;
   /** LLM API key (read from env, never in code) */
   apiKey?: string;
   /** LLM model name (default: deepseek-chat) */
@@ -161,11 +187,14 @@ function madAnomalyDetection(
 // ── Agent ─────────────────────────────────────────────────────────────
 
 export class RCAgent {
-  readonly config: Required<Omit<RCAgentConfig, 'pcAlpha'>> & { pcAlpha: number | null };
+  readonly config: Required<Omit<RCAgentConfig, 'pcAlpha' | 'provider'>> & { pcAlpha: number | null };
+  private readonly _provider: LLMProvider;
   private _lastDiscoveredGraph: CausalGraph | null = null;
 
   constructor(config: RCAgentConfig = {}) {
     this.config = {
+      tier: config.tier ?? (config.reasoning ? 'strong' : 'weak'),
+      reasoning: config.reasoning ?? false,
       apiKey: config.apiKey ?? (typeof process !== 'undefined' ? process.env['DEEPSEEK_API_KEY'] ?? '' : ''),
       model: config.model ?? 'deepseek-chat',
       baseUrl: config.baseUrl ?? 'https://api.deepseek.com',
@@ -175,6 +204,18 @@ export class RCAgent {
       pcAlpha: config.pcAlpha ?? null,
       multiFault: config.multiFault ?? false,
     };
+    const providerConfig = toProviderConfig({
+      apiKey: config.apiKey,
+      model: config.model,
+      baseUrl: config.baseUrl,
+    });
+    providerConfig.tier = this.config.tier;
+    this._provider = config.provider ?? createLLMProvider(providerConfig);
+  }
+
+  /** The LLM provider used for reasoning (injected or auto-configured). */
+  get llmProvider(): LLMProvider {
+    return this._provider;
   }
 
   /**
@@ -363,7 +404,7 @@ Output strictly as JSON (no markdown, no extra text):
   }
 
   private async callLLM(prompt: string): Promise<string> {
-    if (!this.config.apiKey) {
+    if (!this._provider.isConfigured) {
       return JSON.stringify({
         root_cause_component: 'LLM_UNAVAILABLE',
         root_cause_reason: 'No API key configured',
@@ -371,32 +412,17 @@ Output strictly as JSON (no markdown, no extra text):
     }
 
     try {
-      const response = await fetch(`${this.config.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.config.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: this.config.model,
-          messages: [
-            { role: 'system', content: 'You output only valid JSON. No markdown, no explanation.' },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.0,
-          max_tokens: 300,
-        }),
+      const response = await this._provider.chat({
+        messages: [
+          { role: 'system', content: 'You output only valid JSON. No markdown, no explanation.' },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.0,
+        maxTokens: 300,
+        reasoning: this.config.reasoning,
+        json: true,
       });
-
-      if (!response.ok) {
-        return JSON.stringify({
-          root_cause_component: 'API_ERROR',
-          root_cause_reason: `HTTP ${response.status}`,
-        });
-      }
-
-      const json = await response.json() as { choices: Array<{ message: { content: string } }> };
-      return json.choices[0]?.message?.content ?? '{}';
+      return response.content;
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'unknown';
       return JSON.stringify({
@@ -425,28 +451,32 @@ Output strictly as JSON (no markdown, no extra text):
     }
   }
 
-  // ── Step 6: BARO-style Diagnosis (v3, Multivariate BOCPD) ────────
+  // ── Step 6: Robust Multi-Metric Diagnosis (v3) ──────────────────
 
   /**
-   * BARO-style diagnosis with multivariate changepoint detection.
+   * Robust multi-metric diagnosis (v3).
    *
-   * When fullMetrics (all latency+error columns) is provided:
-   *   Uses MultivariateBOCPD for joint changepoint detection across all
-   *   metrics simultaneously, capturing covariance structure changes.
+   * Scores every metric column with {@link RobustScorer} — robust median
+   * shift divided by the normal-window IQR (MAD/std fallback), log1p
+   * compressed and summed per service — then ranks services. This replaces
+   * the earlier max-deviation scorer whose isolated-spike sensitivity and
+   * hardcoded `Math.min` changepoint merge degraded ranking accuracy.
    *
-   * Falls back to CUSUM on service-aggregated data when fullMetrics absent.
+   * The split between normal and incident windows is, in order of precedence:
+   *   1. `options.splitIndex` when provided (e.g. benchmark `inject_time`),
+   *   2. a robust column-wise CUSUM onset when `options.detectSplit !== false`,
+   *   3. the matrix midpoint.
    *
-   * After changepoint: IQR robust scoring per service (BARO RobustScorer).
-   * PC graph boost: root services in discovered graph get +20% score.
-   *
-   * @param data — per-service aggregated Matrix (rows=time, cols=services)
+   * @param data — per-service Matrix (rows = time, columns = services)
    * @param serviceNames — service column labels
-   * @param fullMetrics — optional all metric columns for multivariate BOCPD
+   * @param fullMetrics — optional all-metric Matrix (rows = time)
+   * @param options — metric names, split control, graph boost, scorer config
    */
   diagnoseV3(
     data: Matrix,
     serviceNames: string[],
     fullMetrics?: Matrix,
+    options: DiagnoseV3Options = {},
   ): RCADiagnosis {
     const n = data.rows;
     const d = serviceNames.length;
@@ -454,85 +484,126 @@ Output strictly as JSON (no markdown, no extra text):
       return { graph: { nodes: [], edges: [] }, ranking: [], anomalousServices: [] };
     }
 
-    // Step 1: Fast CUSUM on ALL latency+error columns for common changepoint
-    let commonCP = Math.floor(n / 2); // fallback: midpoint
-
-    if (fullMetrics && fullMetrics.columns >= 3 && fullMetrics.rows >= 30) {
-      // CUSUM on all metric columns: O(n·d), fast
-      const cusumDetector = new BOCDDetector({ threshold: 5.0, driftParam: 0.5 });
-      const allColNames = Array.from({ length: fullMetrics.columns }, (_, i) => `m${i}`);
-      const cusumResults = cusumDetector.detectAllColumns(fullMetrics, allColNames);
-      for (const r of cusumResults) {
-        if (r.changepoint.detected && r.magnitudeShift > 1.0) {
-          commonCP = Math.min(commonCP, r.changepoint.mostLikelyIndex);
-        }
-      }
+    const customConfig = options.scorerConfig ?? {};
+    let result: RobustScoreResult;
+    if (fullMetrics && options.metricNames && options.metricNames.length > 0) {
+      const scorer = new RobustScorer({
+        ...customConfig,
+        serviceExtractor: customConfig.serviceExtractor
+          ?? ((column: string) => defaultServiceExtractor(column)),
+      });
+      result = scorer.scoreMatrix(fullMetrics, options.metricNames, this.scoreOptions(options));
     } else {
-      // Fallback: CUSUM on per-service aggregated data
-      const cusumDetector = new BOCDDetector({ threshold: 5.0, driftParam: 0.5 });
-      const cusumResults = cusumDetector.detectAllColumns(data, serviceNames);
-      for (const r of cusumResults) {
-        if (r.changepoint.detected && r.magnitudeShift > 1.0) {
-          commonCP = Math.min(commonCP, r.changepoint.mostLikelyIndex);
-        }
-      }
+      // Per-service matrix: column labels already are service names.
+      const scorer = new RobustScorer({
+        ...customConfig,
+        serviceExtractor: customConfig.serviceExtractor
+          ?? ((column: string) => (column.length > 0 ? column : null)),
+      });
+      result = scorer.scoreMatrix(data, serviceNames, this.scoreOptions(options));
     }
 
-    // Step 2: IQR robust scoring per service (BARO RobustScorer)
-    const ranking: RCARankEntry[] = [];
-    const anomalousServices: string[] = [];
+    const graph = options.skipGraph ? null : this.discover(data, serviceNames);
+    return this.buildDiagnosis(result, serviceNames, graph, options);
+  }
 
-    for (let j = 0; j < d; j++) {
-      const col: number[] = [];
-      for (let i = 0; i < n; i++) col.push(data.get(i, j));
-      if (col.length < 10) continue;
-
-      const normalSlice = col.slice(0, Math.max(1, commonCP));
-      const anomalSlice = col.slice(commonCP);
-
-      const sorted = [...normalSlice].sort((a, b) => a - b);
-      const mid = sorted.length;
-      const median = mid % 2 === 1
-        ? sorted[Math.floor(mid / 2)]!
-        : (sorted[mid / 2 - 1]! + sorted[mid / 2]!) / 2;
-      const q1 = sorted[Math.floor(mid * 0.25)]!;
-      const q3 = sorted[Math.floor(mid * 0.75)]!;
-      const iqr = Math.max(Math.abs(q3 - q1), 1e-10);
-
-      // BARO-style: max robust z-score in anomalous period
-      let maxZ = 0;
-      for (const v of anomalSlice) {
-        const z = Math.abs(v - median) / iqr;
-        if (z > maxZ) maxZ = z;
-      }
-
-      const svc = serviceNames[j]!;
-      ranking.push({ component: svc, score: maxZ, isRoot: false });
-
-      if (maxZ > 2.0) anomalousServices.push(svc);
+  /**
+   * Diagnose directly from a raw multi-metric matrix and its column names.
+   *
+   * Unlike {@link diagnoseV3}, no per-service matrix is required: service
+   * names are derived from metric columns (see `defaultServiceExtractor`),
+   * and every metric family contributes to its service's score.
+   *
+   * @param fullMetrics — rows = time, columns = metric series
+   * @param metricNames — metric column names
+   * @param options — split control, scorer overrides, graph boost
+   */
+  diagnoseMetrics(
+    fullMetrics: Matrix,
+    metricNames: readonly string[],
+    options: DiagnoseV3Options = {},
+  ): RCADiagnosis {
+    if (fullMetrics.rows < 2 || metricNames.length === 0) {
+      return { graph: { nodes: [], edges: [] }, ranking: [], anomalousServices: [] };
     }
 
-    // Step 3: PC graph boost (root services +20%)
-    const graph = this.discover(data, serviceNames);
-    for (const r of ranking) {
-      if (graph.parents(r.component).length === 0) {
-        r.score *= 1.2;
-        r.isRoot = true;
-      }
-    }
+    const customConfig = options.scorerConfig ?? {};
+    const scorer = new RobustScorer({
+      ...customConfig,
+      serviceExtractor: customConfig.serviceExtractor
+        ?? ((column: string) => defaultServiceExtractor(column)),
+    });
+    const result = scorer.scoreMatrix(fullMetrics, metricNames, this.scoreOptions(options));
+    const services = result.ranking.map(r => r.service);
+    const graph = options.skipGraph
+      ? null
+      : this.discover(this.serviceMatrix(fullMetrics, metricNames), services);
+    return this.buildDiagnosis(result, services, graph, options);
+  }
 
-    ranking.sort((a, b) => b.score - a.score);
+  /** Assemble the public diagnosis shape from scorer output. */
+  private buildDiagnosis(
+    result: RobustScoreResult,
+    serviceNames: string[],
+    graph: CausalGraph | null,
+    options: DiagnoseV3Options,
+  ): RCADiagnosis {
+    const graphBoost = options.graphBoost ?? 1.0;
+    const anomalyThreshold = options.anomalyScoreThreshold ?? 1.0;
+    const ranking: RCARankEntry[] = result.ranking.map(entry => {
+      const isRoot = graph ? graph.parents(entry.service).length === 0 : false;
+      const score = isRoot && graphBoost !== 1 ? entry.score * graphBoost : entry.score;
+      return { component: entry.service, score, isRoot };
+    });
+    ranking.sort((a, b) => b.score - a.score || a.component.localeCompare(b.component));
 
     return {
       graph: {
-        nodes: serviceNames.map(s => ({ name: s })),
-        edges: graph.edges.map(e => ({
-          source: e.source, target: e.target, weight: e.weight ?? 1.0,
-        })),
+        nodes: serviceNames.map(name => ({ name })),
+        edges: graph
+          ? graph.edges.map(e => ({
+              source: e.source,
+              target: e.target,
+              weight: e.weight ?? 1.0,
+            }))
+          : [],
       },
       ranking,
-      anomalousServices,
+      anomalousServices: ranking.filter(r => r.score >= anomalyThreshold).map(r => r.component),
     };
+  }
+
+  /** Build RobustScorer options from diagnose options. */
+  private scoreOptions(options: DiagnoseV3Options): Partial<RobustScoreOptions> {
+    const scoreOptions: Partial<RobustScoreOptions> = { detectSplit: options.detectSplit !== false };
+    if (options.splitIndex !== undefined) scoreOptions.splitIndex = options.splitIndex;
+    return scoreOptions;
+  }
+
+  /** Aggregate metric columns into per-service mean series for graph discovery. */
+  private serviceMatrix(fullMetrics: Matrix, metricNames: readonly string[]): Matrix {
+    const cols = Math.min(metricNames.length, fullMetrics.columns);
+    const groups = new Map<string, number[]>();
+    for (let j = 0; j < cols; j++) {
+      const service = defaultServiceExtractor(metricNames[j]!);
+      if (!service) continue;
+      const list = groups.get(service);
+      if (list) list.push(j);
+      else groups.set(service, [j]);
+    }
+    const services = [...groups.keys()].sort();
+    const values: number[][] = [];
+    for (let i = 0; i < fullMetrics.rows; i++) {
+      const row: number[] = [];
+      for (const service of services) {
+        const indexes = groups.get(service)!;
+        let sum = 0;
+        for (const j of indexes) sum += fullMetrics.get(i, j);
+        row.push(sum / indexes.length);
+      }
+      values.push(row);
+    }
+    return new Matrix(values.length > 0 ? values : [[0]]);
   }
 }
 

@@ -33,6 +33,8 @@ export interface FASKConfig {
   skewThreshold?: number;
   /** Number of sampling iterations for skewness estimation (default 5) */
   skewIterations?: number;
+  /** Seed for the deterministic subsampling PRNG (default 42) */
+  seed?: number;
 }
 
 // ── Public API ──────────────────────────────────────────────────────
@@ -47,6 +49,7 @@ export function faskAlgorithm(
   const maxDegree = config.maxDegree ?? -1;
   const skewThreshold = config.skewThreshold ?? 0.05;
   const skewIter = config.skewIterations ?? 5;
+  const seed = config.seed ?? 42;
   const n = nodeNames.length;
   const N = data.rows;
 
@@ -65,8 +68,10 @@ export function faskAlgorithm(
 
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++)
-      if (fisherZTest(dataArr, i, j, []) > alpha)
+      if (fisherZTest(dataArr, i, j, []) > alpha) {
         g.removeEdge(nodeNames[i], nodeNames[j]);
+        g.removeEdge(nodeNames[j], nodeNames[i]);
+      }
 
   let depth = 1;
   const maxDepth = maxDegree === -1 ? n : maxDegree;
@@ -103,8 +108,8 @@ export function faskAlgorithm(
       if (!g.hasEdge(nodeNames[i], nodeNames[j]) || !g.hasEdge(nodeNames[j], nodeNames[i]))
         continue;
 
-      const skewIJ = computeResidualSkewness(data, i, j, skewIter);
-      const skewJI = computeResidualSkewness(data, j, i, skewIter);
+      const skewIJ = computeResidualSkewness(data, i, j, skewIter, seed);
+      const skewJI = computeResidualSkewness(data, j, i, skewIter, seed);
 
       const absIJ = Math.abs(skewIJ);
       const absJI = Math.abs(skewJI);
@@ -154,19 +159,22 @@ export function faskAlgorithm(
  */
 function computeResidualSkewness(
   data: Matrix, source: number, target: number,
-  iterations: number,
+  iterations: number, seed: number,
 ): number {
   const N = data.rows;
   if (N < 10) return 0;
 
   let totalSkew = 0;
+  // Deterministic Park-Miller style LCG so repeated runs are reproducible.
+  let state = (seed * 2654435761) >>> 0;
 
   for (let iter = 0; iter < iterations; iter++) {
     // Subsample 80% of data for robustness
     const subsampleSize = Math.floor(N * 0.8);
     const indices: number[] = [];
     for (let i = 0; i < subsampleSize; i++) {
-      indices.push(Math.floor(Math.random() * N));
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      indices.push(state % N);
     }
 
     // Linear regression: target = β × source + intercept

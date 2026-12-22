@@ -77,7 +77,7 @@ function residual(xi: Float64Array, xj: Float64Array): Float64Array {
   const n = xi.length;
   const cov = covariance(xi, xj);
   const varXj = variance(xj);
-  const b = cov / varXj;
+  const b = varXj > 1e-10 ? cov / varXj : 0;
   const result = new Float64Array(n) as unknown as Float64Array;
   for (let i = 0; i < n; i++) result[i] = xi[i] - b * xj[i];
   return result;

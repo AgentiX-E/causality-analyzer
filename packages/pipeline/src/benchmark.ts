@@ -221,7 +221,8 @@ export function pathfinderGraph(): CausalGraph {
   const g = new CausalGraph(Array.from({ length: 109 }, (_, i) => 'P' + String(i + 1)));
   for (let i = 0; i < 108; i++) g.addEdge('P' + String(i + 1), 'P' + String(i + 2));
   for (let i = 0; i < 87; i++) {
-    g.addEdge('P' + String(i + 1), 'P' + String(i + 22 + (i % 7)));
+    const tgt = Math.min(108, i + 22 + (i % 7));
+    if (i < tgt) g.addEdge('P' + String(i + 1), 'P' + String(tgt + 1));
   }
   return g;
 }

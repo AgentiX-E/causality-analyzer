@@ -45,10 +45,9 @@ export function mvpcAlgorithm(
 
   let depth = 0;
   const maxDepth = maxDegree === -1 ? n : maxDegree;
-  let changed = true;
 
-  while (changed && depth <= maxDepth) {
-    changed = false;
+  while (depth <= maxDepth) {
+    let changed = false;
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
         if (!g.hasEdge(nodeNames[i], nodeNames[j])) continue;
@@ -79,6 +78,15 @@ export function mvpcAlgorithm(
       }
     }
     depth++;
+    if (!changed) {
+      // No edge was removed at this depth; continue only if some node
+      // still has enough neighbors to form a larger conditioning set.
+      let canGoDeeper = false;
+      for (let i = 0; i < n && !canGoDeeper; i++) {
+        if (g.neighbors(nodeNames[i]).length - 1 >= depth) canGoDeeper = true;
+      }
+      if (!canGoDeeper) break;
+    }
   }
 
   // Phase 2: V-structure orientation
@@ -88,7 +96,8 @@ export function mvpcAlgorithm(
       for (let k = 0; k < n; k++) {
         if (k === i || k === j) continue;
         if (!g.hasEdge(nodeNames[i], nodeNames[k]) || !g.hasEdge(nodeNames[j], nodeNames[k])) continue;
-        if (g.hasEdge(nodeNames[k], nodeNames[i]) || g.hasEdge(nodeNames[k], nodeNames[j])) continue;
+        if (g.hasEdge(nodeNames[k], nodeNames[i]) && !g.hasEdge(nodeNames[i], nodeNames[k])) continue;
+        if (g.hasEdge(nodeNames[k], nodeNames[j]) && !g.hasEdge(nodeNames[j], nodeNames[k])) continue;
 
         const p = missingValueCI(data, i, j, [k], minObs);
         if (p <= alpha) {
@@ -213,7 +222,8 @@ function invertMV(m: number[][]): number[][] {
     for (let r = c + 1; r < n; r++) if (Math.abs(aug[r][c]) > Math.abs(aug[pivot][c])) pivot = r;
     [aug[c], aug[pivot]] = [aug[pivot], aug[c]];
     if (Math.abs(aug[c][c]) < 1e-12) continue;
-    for (let j = c; j < 2 * n; j++) aug[c][j] /= aug[c][c];
+    const pivotVal = aug[c][c];
+    for (let j = c; j < 2 * n; j++) aug[c][j] /= pivotVal;
     for (let r = 0; r < n; r++) {
       if (r === c) continue;
       const f = aug[r][c];

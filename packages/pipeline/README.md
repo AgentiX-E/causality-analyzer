@@ -72,21 +72,22 @@ const parents = targetedDiscovery(data, ['Latency'], nodeNames);
 ### 3. Root Cause Analysis
 
 ```typescript
-import { CausalGraph, BayesianRCA, HTRCA, CIRCAPipeline } from '@agentix-e/causality-analyzer-pipeline';
+import { CausalGraph, HeuristicPathRCA, HTRCA, CIRCAPipeline } from '@agentix-e/causality-analyzer-pipeline';
 
-// Bayesian Network RCA
-const rca = new BayesianRCA();
-rca.train(graph, anomalousNodes, data);
-const result = rca.findRootCauses(['CPU', 'Latency']);
+// Heuristic path RCA (lightweight root ranking on a known graph)
+const pathRca = new HeuristicPathRCA();
+pathRca.train(graph, new Set(['CPU', 'Latency']), data);
+const result = pathRca.findRootCauses(['CPU', 'Latency']);
 
 // Hypothesis Testing RCA (regression residuals)
 const ht = new HTRCA();
-ht.train(graph, data);
-const htResult = ht.findRootCauses(['CPU', 'Latency'], data);
+ht.train(graph, normalData);
+const htResult = ht.findRootCauses(['CPU', 'Latency'], incidentData);
 
-// CIRCA Pipeline (KDD 2022)
-const circa = new CIRCAPipeline(graph);
-const circaResult = circa.analyze(anomalyData, ['CPU', 'Latency']);
+// CIRCA Pipeline (KDD 2022): train on normal rows, analyze incident rows
+const circa = new CIRCAPipeline({ aggregator: 'max', residualScale: 'mad' });
+circa.train(graph, normalData);              // columns follow graph.nodes order
+const circaResult = circa.analyze(incidentData, ['CPU', 'Latency']);
 ```
 
 ### 4. Causal Effect Estimation
@@ -154,7 +155,7 @@ const shapleyRCA = shapleyAttribute(scm, anomalousObservation, 5);
 | `graph/causal-graph` | `CausalGraph` (DAG/PDAG/CPDAG) |
 | `graph/pc` | `pcAlgorithm`, `fisherZTest` |
 | `graph/advanced-discovery` | `fciAlgorithm`, `growShrink`, `targetedDiscovery` |
-| `analyze/rca` | `BayesianRCA`, `RandomWalkRCA`, `HTRCA`, `FPGrowthRCA` |
+| `analyze/rca` | `HeuristicPathRCA`, `RandomWalkRCA`, `HTRCA`, `FPGrowthRCA` |
 | `analyze/circa` | `RHTScorer`, `DAScorer`, `CIRCAPipeline` |
 | `infer/causal-inference` | `CausalAnalysis`, `identifyBackdoor`, `identifyFrontdoor`, `refutePlaceboTreatment`, `refuteBootstrap` |
 | `infer/effect-estimation` | `adjustBackdoor`, `estimateFrontdoor`, `estimateIV`, `estimatePSMatching`, `estimateDoublyRobust` |

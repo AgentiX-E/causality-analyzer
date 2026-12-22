@@ -12,8 +12,8 @@ interface OverGraphNode {
 }
 
 interface OverGraphEdge {
-  src: number;
-  tgt: number;
+  from: number;
+  to: number;
   label: string;
 }
 
@@ -80,7 +80,7 @@ export class EmbedGraphStore implements IGraphStore {
   private _loadGraphByLabel(label: string): CausalGraph | null {
     const result = this.g.getNodesByLabels(label);
     const graphNodes: string[] = [];
-    const nodeMap = new Map<string, number>();
+    const nameById = new Map<number, string>();
     for (const n of result) {
       const k: string = n.key;
       if (!k) continue;
@@ -88,25 +88,23 @@ export class EmbedGraphStore implements IGraphStore {
       if (sep === -1) continue;
       const name = k.slice(sep + 1);
       graphNodes.push(name);
-      nodeMap.set(name, n.id);
+      nameById.set(n.id, name);
     }
     if (graphNodes.length === 0) return null;
 
     const edges: Array<{ source: string; target: string; weight: number; directed: boolean }> = [];
     const edgeLabels = this.g.listEdgeLabels();
     for (const el of edgeLabels) {
-      if (!el.label.includes('DEPENDS_ON')) continue;
+      // Edge labels are global across all graph versions; only DEPENDS_ON_* edges
+      // belong to a causal graph, and endpoints must be nodes of this version.
+      if (!el.label.startsWith('DEPENDS_ON_')) continue;
+      const directed = el.label === 'DEPENDS_ON_dir';
       const es = this.g.getEdgesByLabel(el.label);
       for (const e of es) {
-        if (!nodeMap.has(String(e.src)) && !nodeMap.has(String(e.tgt))) continue;
-        const sn = graphNodes.find(n => nodeMap.get(n) === e.src);
-        const tn = graphNodes.find(n => nodeMap.get(n) === e.tgt);
-        if (sn && tn) edges.push({
-          source: sn,
-          target: tn,
-          weight: 1,
-          directed: el.label.includes('dir'),
-        });
+        const sn = nameById.get(e.from);
+        const tn = nameById.get(e.to);
+        if (sn === undefined || tn === undefined) continue;
+        edges.push({ source: sn, target: tn, weight: 1, directed });
       }
     }
     return { nodes: graphNodes, edges };

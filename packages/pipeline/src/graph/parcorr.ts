@@ -148,7 +148,7 @@ function olsResiduals(
   }
   for (let ci = 0; ci < k; ci++) {
     for (let cj = ci + 1; cj < k; cj++) {
-      xtx[cj][ci] = xtx[ci][cj]!;
+      xtx[ci][cj] = xtx[cj][ci]!;
     }
   }
 

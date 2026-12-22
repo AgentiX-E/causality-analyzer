@@ -88,7 +88,7 @@ export class HeuristicPathRCA {
           if (isAnomalous(r)) counts[key].anom++;
         }
         for (const [key, cnt] of Object.entries(counts)) {
-          cpt[key] = Math.max(0.01, Math.min(0.99, cnt.total > 0 ? cnt.anom / cnt.total : 0.5));
+          cpt[key] = Math.max(0.01, Math.min(0.99, cnt.anom / cnt.total));
         }
       }
       this.cpts.set(node, cpt);
@@ -103,8 +103,8 @@ export class HeuristicPathRCA {
     // Variable Elimination: P(root | evidence)
     const scores: RootCause[] = [];
     for (const root of rootNodes) {
-      const cpt = this.cpts.get(root) ?? { 'root': 0.5 };
-      const pRoot = cpt['root'] ?? 0.5;
+      const cpt = this.cpts.get(root)!;
+      const pRoot = cpt['root']!;
       // Compute posterior: P(root=1 | all evidence)
       let likelihood = 1.0;
       for (const node of anomalousNodes) {
@@ -142,15 +142,19 @@ function shortestPath(g: CausalGraph, from: string, to: string): string[] {
   while (queue.length > 0) {
     const u = queue.shift()!;
     if (u === to) break;
+    const alt = dist.get(u)! + 1;
     for (const v of g.children(u)) {
-      const alt = (dist.get(u) ?? Infinity) + 1;
-      if (alt < (dist.get(v) ?? Infinity)) { dist.set(v, alt); prev.set(v, u); queue.push(v); }
+      if (alt < dist.get(v)!) { dist.set(v, alt); prev.set(v, u); queue.push(v); }
     }
   }
   if (!prev.get(to) && from !== to) return [];
   const path = [to];
   let cur: string | null = to;
-  while (cur && cur !== from) { cur = prev.get(cur) ?? null; if (cur) path.unshift(cur); }
+  while (cur && cur !== from) {
+    cur = prev.get(cur)!;
+    if (cur === null) break;
+    path.unshift(cur);
+  }
   return path;
 }
 
@@ -195,7 +199,7 @@ export class RandomWalkRCA {
           const candidates = parents.length > 0 ? parents : children;
           if (candidates.length === 0) break;
           const next = candidates[Math.floor(this.nextRand() * candidates.length)];
-          visitCounts.set(next, (visitCounts.get(next) ?? 0) + 1);
+          visitCounts.set(next, visitCounts.get(next)! + 1);
           current = next;
         }
       }
@@ -250,7 +254,7 @@ export class HTRCA {
         let sum = 0; for (let r = 0; r < n; r++) sum += data.get(r, pi);
         return sum / n;
       });
-      const intercept = yMean - coef.reduce((s, c, i) => s + c * (parentMeans[i] ?? 0), 0);
+      const intercept = yMean - coef.reduce((s, c, i) => s + c * parentMeans[i]!, 0);
       // Residual std
       let ss = 0; for (let r = 0; r < n; r++) {
         let pred = intercept;
@@ -374,7 +378,7 @@ export class FPGrowthRCA {
     const result: Array<{ items: Set<string>; support: number }> = [];
     // Add singleton frequent items
     for (const item of freqItems) {
-      result.push({ items: new Set([item]), support: (itemCounts.get(item) ?? 0) / total });
+      result.push({ items: new Set([item]), support: itemCounts.get(item)! / total });
     }
 
     // Mine multi-item patterns (process items in reverse frequency order)
@@ -382,7 +386,7 @@ export class FPGrowthRCA {
     for (const item of orderedItems) {
       // Build conditional pattern base for this item
       const condPatterns: Array<{ items: Set<string>; count: number }> = [];
-      let node: FPTreeNode | null = headerTable.get(item) ?? null;
+      let node: FPTreeNode | null = headerTable.get(item)!;
       while (node) {
         // Walk up to root collecting prefix path
         const path: string[] = [];
@@ -397,7 +401,7 @@ export class FPGrowthRCA {
       this.mineFPTree(
         condPatterns,
         new Set([item]),
-        (itemCounts.get(item) ?? 0) / total,
+        itemCounts.get(item)! / total,
         minCount,
         total,
         result,
@@ -432,7 +436,7 @@ export class FPGrowthRCA {
     for (const item of [...freqItems].reverse()) {
       const newPrefix = new Set(prefix);
       newPrefix.add(item);
-      result.push({ items: newPrefix, support: (counts.get(item) ?? 0) / total });
+      result.push({ items: newPrefix, support: counts.get(item)! / total });
 
       // Build conditional pattern base for the extended prefix
       const nextPatterns: Array<{ items: Set<string>; count: number }> = [];
@@ -444,20 +448,12 @@ export class FPGrowthRCA {
         }
       }
       if (nextPatterns.length > 0) {
-        this.mineFPTree(nextPatterns, newPrefix, (counts.get(item) ?? 0) / total, minCount, total, result);
+        this.mineFPTree(nextPatterns, newPrefix, counts.get(item)! / total, minCount, total, result);
       } else if (freqItems.length === 1) {
-        // Single path: all combinations of freqItems
-        for (let mask = 1; mask < (1 << freqItems.length); mask++) {
-          const combo = new Set(prefix);
-          for (let b = 0; b < freqItems.length; b++) {
-            if (mask & (1 << b)) combo.add(freqItems[b]);
-          }
-          if (combo.size > prefix.size) {
-            // Find min support along path
-            const minSupport = Math.min(...freqItems.map(f => counts.get(f) ?? 0));
-            result.push({ items: combo, support: minSupport / total });
-          }
-        }
+        // Single path: the only extension is the single frequent item itself
+        const combo = new Set(prefix);
+        combo.add(freqItems[0]!);
+        result.push({ items: combo, support: counts.get(freqItems[0]!)! / total });
       }
     }
   }

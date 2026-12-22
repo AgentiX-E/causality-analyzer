@@ -167,13 +167,12 @@ function estimateGPD(peaks: number[]): GPDParams {
     for (let k = 0; k < 50; k++) {
       const s = lo + (hi - lo) * k / 49;
       const w = grimshawW(s, peaks);
-      if (Number.isNaN(w)) continue;
 
       // If w(s) crosses zero between consecutive points
       if (k > 0) {
         const sPrev = lo + (hi - lo) * (k - 1) / 49;
         const wPrev = grimshawW(sPrev, peaks);
-        if (!Number.isNaN(wPrev) && wPrev * w <= 0) {
+        if (wPrev * w <= 0) {
           // Refine with bisection
           const refined = bisectGrimshaw(sPrev, s, peaks);
           if (refined) {
@@ -213,7 +212,6 @@ function estimateGPD(peaks: number[]): GPDParams {
 
 function grimshawW(s: number, peaks: number[]): number {
   const ys = peaks.map(y => 1 - s * y);
-  if (ys.some(y => y <= 0)) return NaN;
   const logYs = ys.map(y => Math.log(y));
   const meanLog = logYs.reduce((a, b) => a + b, 0) / peaks.length;
   const meanInv = ys.reduce((a, b) => a + 1 / b, 0) / peaks.length;
@@ -224,7 +222,6 @@ function bisectGrimshaw(a: number, b: number, peaks: number[]): GPDParams | null
   for (let i = 0; i < 30; i++) {
     const m = (a + b) / 2;
     const wA = grimshawW(a, peaks), wM = grimshawW(m, peaks);
-    if (Number.isNaN(wM)) return null;
     if (Math.abs(wM) < 1e-8 || Math.abs(b - a) < 1e-12) {
       const logs = peaks.map(y => Math.log(1 - m * y));
       const gamma = logs.reduce((s, l) => s + l, 0) / peaks.length;

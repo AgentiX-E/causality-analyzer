@@ -262,115 +262,46 @@ function fullID(
   }
 
   // -- Line 5: Single c-component S = V \ X ------------------------
-  // When C(G \ X) has a single c-component S = V \ X, we must check
-  // the **hedge criterion** (Shpitser & Pearl 2006, §6, Theorem 4).
-  //
-  // The hedge detection in step 5 uses the c-components of the FULL
-  // graph G (including X) restricted to S = V \ X.  This differs from
-  // C(G \ X) computed in step 4, which only considers bidirected paths
-  // among V \ X nodes.  The full graph's c-component structure reveals
-  // whether S decomposes into sub-components that form a hedge.
-  //
-  // Intuition: if the full graph's c-components split S into multiple
-  // groups, then the treatment X is partially confounded with some
-  // subsets of S but not others, creating a hedge that prevents
-  // identifiability.
+  // C(G \ X) = {S}.  Because removing X only deletes edges, every
+  // c-component of G \ X is contained in a c-component of G, so S sits
+  // inside a unique full-graph c-component F.  If F is strictly larger
+  // than S (F \ S ⊆ X or connected through X), the pair (F, S) is a
+  // hedge and the effect is provably unidentifiable (Shpitser & Pearl
+  // 2006, Theorem 4).  Otherwise S is itself a c-component of G and the
+  // effect is identifiable via the c-factor expression (line 5a).
   const S = new Set(vMinusX);
   const fullCComps = findCComponents(graph, [...allNodes]);
-
-  // Precompute S nodes sorted for output formatting.
   const sNodesSorted = [...S].sort();
 
-  // Restrict each full-graph c-component to S.  If multiple full
-  // c-components have non-empty intersection with S, check for
-  // proper subset nesting to confirm hedge structure.
-  const restrictedComponents: Set<string>[] = [];
-  for (const comp of fullCComps) {
-    const intersection = [...comp].filter((n) => S.has(n)).sort();
-    if (intersection.length > 0) {
-      restrictedComponents.push(new Set(intersection));
-    }
-  }
+  const containing = fullCComps.find((comp) => sNodesSorted.some((n) => comp.has(n)));
+  const hedge = containing !== undefined && containing.size > S.size;
 
-  if (restrictedComponents.length > 1) {
-    // Verify hedge structure: at least one restricted component must be
-    // a PROPER subset of another.  Mere decomposition into multiple
-    // c-components is necessary but not sufficient for a hedge.
-    // Hedge criterion (Shpitser & Pearl 2006, Theorem 4):
-    //   ∃ F, F' such that F' ⊂ F, both are c-components, and X ∩ F' = ∅.
-    let hedgeFound = false;
-    for (let a = 0; a < restrictedComponents.length && !hedgeFound; a++) {
-      for (let b = 0; b < restrictedComponents.length && !hedgeFound; b++) {
-        if (a === b) continue;
-        const Fa = restrictedComponents[a];
-        const Fb = restrictedComponents[b];
-        // Check Fb ⊂ Fa (proper subset, not equal)
-        if (Fb.size < Fa.size && [...Fb].every(n => Fa.has(n))) {
-          hedgeFound = true;
-        }
-      }
-    }
-
-      if (!hedgeFound) {
-      // Multiple c-components intersect S but none is a proper subset
-      // of another — no hedge.  Fall through to Line 5a.
-      return {
-        identifiable: true,
-        expressionType: 'id_algorithm',
-        adjustmentSet: sNodesSorted,
-        explanation:
-          `Effect identifiable — single c-component after restriction to ` +
-          `S = {${sNodesSorted.join(', ')}}.  ` +
-          `Full c-components intersect S in ${restrictedComponents.length} ` +
-          `non-nested structures (no hedge). ` +
-          `Expression via Algorithm 2 (EdgeMinCut) from Shpitser & Pearl (2006).`,
-      };
-    }
-
-    // HEDGE DETECTED — the causal effect is provably not identifiable
-    // from observational data.
-    //
-    // The outer c-component S from C(G \ X) decomposes when viewed
-    // through the full graph's c-component lens.  The multiple
-    // intersecting c-components form a hedge structure (F, F') where:
-    //   - F = S (outer c-component from G \ X)
-    //   - F' = one of the restricted sub-components
-    //   - F' ⊂ F and X \ F' ≠ ∅ (treatment nodes are outside F')
-    //   - Both are c-components in their respective induced subgraphs
-    //
-    // The hedge prevents expressing P(Y|do(X)) solely in terms of
-    // the observational distribution P(V).
-    const compDescriptions = restrictedComponents.map(
-      (c) => `{${[...c].sort().join(', ')}}`,
-    );
+  if (hedge) {
+    const extra = [...containing!].filter((n) => !S.has(n)).sort();
     return {
       identifiable: false,
       expressionType: 'not_identifiable',
       adjustmentSet: [],
       explanation:
         `Hedge detected — P(Y|do(X)) is not identifiable. ` +
-        `Full c-components of G restricted to S = {${[...S].sort().join(', ')}} ` +
-        `decompose into ${restrictedComponents.length} sub-structures ` +
-        `[${compDescriptions.join(', ')}]. ` +
-        'The presence of nested c-components (a hedge) makes the causal ' +
+        `The c-component S = {${sNodesSorted.join(', ')}} of G \ X is a proper subset of ` +
+        `the c-component {${[...containing!].sort().join(', ')}} of G ` +
+        `(extra nodes: {${extra.join(', ')}}). ` +
+        'The nested c-components (F, F\') form a hedge, making the causal ' +
         'effect provably unidentifiable from observational data ' +
         '(Shpitser & Pearl 2006, Theorem 4, Corollary 3).',
     };
   }
 
-  // -- Line 5a: Identifiable via edge-min-cut expression -----------
-  // Single c-component with no further decomposition means the
-  // effect is identifiable.  The expression can be derived via
-  // Algorithm 2 (EdgeMinCut) from the paper.
-
+  // -- Line 5a: Identifiable via c-factor expression ----------------
   return {
     identifiable: true,
     expressionType: 'id_algorithm',
     adjustmentSet: [],
     explanation:
       `Identified via full ID algorithm (Shpitser & Pearl 2006): ` +
-      `single c-component {${sNodesSorted.join(', ')}} ` +
-      '— effect identifiable via edge-min-cut expression',
+      `S = {${sNodesSorted.join(', ')}} is a c-component of G ` +
+      '— effect identifiable via the c-factor expression',
   };
 }
 

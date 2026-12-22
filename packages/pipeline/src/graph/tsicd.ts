@@ -74,9 +74,9 @@ export function tsIcdAlgorithm(
   const effectiveT = T - maxLag;
   const expanded = new Matrix(effectiveT, d * (maxLag + 1));
 
-  for (let j = 0; j < d; j++) {
-    for (let lag = 0; lag <= maxLag; lag++) {
-      const colIdx = j * (maxLag + 1) + lag;
+  for (let lag = 0; lag <= maxLag; lag++) {
+    for (let j = 0; j < d; j++) {
+      const colIdx = lag * d + j;
       expandedNames.push(lag === 0 ? nodeNames[j] : `${nodeNames[j]}(t-${lag})`);
       for (let t = 0; t < effectiveT; t++) {
         expanded.set(t, colIdx, data[t + maxLag - lag]?.[j] ?? NaN);
@@ -103,7 +103,7 @@ export function tsIcdAlgorithm(
   for (let i = 0; i < d; i++) {
     for (let j = 0; j < d; j++) {
       for (let lag = 1; lag <= maxLag; lag++) {
-        const lagIdx = j * (maxLag + 1) + lag;
+        const lagIdx = lag * d + j;
         adj.add(`${i}-${lagIdx}`);
       }
     }
@@ -186,7 +186,7 @@ export function tsIcdAlgorithm(
   for (let i = 0; i < d; i++) {
     for (let j = 0; j < d; j++) {
       for (let lag = 1; lag <= maxLag; lag++) {
-        const lagIdx = j * (maxLag + 1) + lag;
+        const lagIdx = lag * d + j;
         const key = `${i}-${lagIdx}`;
         if (!adj.has(key)) continue;
 
@@ -283,7 +283,8 @@ function invert2D(m: number[][]): number[][] {
     for (let r = c + 1; r < n; r++) if (Math.abs(aug[r][c]) > Math.abs(aug[pivot][c])) pivot = r;
     [aug[c], aug[pivot]] = [aug[pivot], aug[c]];
     if (Math.abs(aug[c][c]) < 1e-12) continue;
-    for (let j = c; j < 2 * n; j++) aug[c][j] /= aug[c][c];
+    const pv = aug[c][c];
+    for (let j = c; j < 2 * n; j++) aug[c][j] /= pv;
     for (let r = 0; r < n; r++) {
       if (r === c) continue;
       const f = aug[r][c];

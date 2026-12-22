@@ -85,7 +85,8 @@ function solveOLS2(XtX: Float64Array[], Xty: Float64Array, n: number): Float64Ar
       if (Math.abs(aug[row][col]) > Math.abs(aug[pivot][col])) pivot = row;
     if (Math.abs(aug[pivot][col]) < 1e-14) continue;
     [aug[col], aug[pivot]] = [aug[pivot], aug[col]];
-    for (let j = col; j <= n; j++) aug[col][j] /= aug[col][col];
+    const pv = aug[col][col];
+    for (let j = col; j <= n; j++) aug[col][j] /= pv;
     for (let row = 0; row < n; row++) {
       if (row === col) continue;
       const f = aug[row][col];

@@ -330,15 +330,6 @@ function uniqueColumns(tasks: DistributedCITask[]): number[] {
   return [...cols].sort((a, b) => a - b);
 }
 
-function extractIndices(comboSet: Set<number> | number[], candidates: number[]): number[] {
-  if (comboSet instanceof Set) {
-    return [...comboSet].map(c => candidates[c]).sort((a, b) => a - b);
-  }
-  // comboSet is actually an array of indices from combinations()
-  const arr = comboSet;
-  return arr.map(c => candidates[c]).sort((a, b) => a - b);
-}
-
 /**
  * Standard normal cumulative distribution function.
  * Abramowitz & Stegun 7.1.26 approximation (max error < 1.5×10⁻⁷).

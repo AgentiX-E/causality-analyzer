@@ -191,7 +191,7 @@ export function generateVARTimeSeries(
         if (t - tau >= 0) {
           const matrix = coeffMatrices[lag];
           for (let src = 0; src < d; src++) {
-            val += (data[t - tau][src] ?? 0) * (matrix[src][vi] ?? 0);
+            val += data[t - tau]![src]! * matrix[src]![vi]!;
           }
         }
       }
@@ -203,15 +203,15 @@ export function generateVARTimeSeries(
     if (contemporaneousCoeffs) {
       for (let tgt = 0; tgt < d; tgt++) {
         for (let src = 0; src < tgt; src++) {
-          row[tgt] += row[src] * (contemporaneousCoeffs[src][tgt] ?? 0);
+          row[tgt]! += row[src]! * contemporaneousCoeffs[src]![tgt]!;
         }
       }
     }
 
     // Add noise (Box-Muller transform for Gaussian)
     for (let vi = 0; vi < d; vi++) {
-      const u1 = rng() || 1e-10;
-      const u2 = rng() || 1e-10;
+      const u1 = Math.max(1e-10, rng());
+      const u2 = Math.max(1e-10, rng());
       const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
       row[vi] += z * stds[vi];
     }
@@ -323,7 +323,7 @@ export function generateNonlinearVARTimeSeries(
         if (t - tau >= 0) {
           const matrix = coeffMatrices[lag];
           for (let src = 0; src < d; src++) {
-            const contrib = (data[t - tau][src] ?? 0) * (matrix[src][vi] ?? 0);
+            const contrib = data[t - tau]![src]! * matrix[src]![vi]!;
             linearPart += contrib * (1 - nonlinearityStrength);
             nonlinearPart += applyNonlinearity(contrib) * nonlinearityStrength;
           }
@@ -337,15 +337,15 @@ export function generateNonlinearVARTimeSeries(
     if (contemporaneousCoeffs) {
       for (let tgt = 0; tgt < d; tgt++) {
         for (let src = 0; src < tgt; src++) {
-          row[tgt] += row[src] * (contemporaneousCoeffs[src][tgt] ?? 0);
+          row[tgt]! += row[src]! * contemporaneousCoeffs[src]![tgt]!;
         }
       }
     }
 
     // Noise
     for (let vi = 0; vi < d; vi++) {
-      const u1 = rng() || 1e-10;
-      const u2 = rng() || 1e-10;
+      const u1 = Math.max(1e-10, rng());
+      const u2 = Math.max(1e-10, rng());
       const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
       row[vi] += z * stds[vi];
     }
@@ -453,8 +453,8 @@ export function generateSCMTimeSeries(
     for (let vi = 0; vi < d; vi++) {
       const name = nodeNames[vi];
       const baseVal = nameValues.get(name)![t];
-      const u1 = rng() || 1e-10;
-      const u2 = rng() || 1e-10;
+      const u1 = Math.max(1e-10, rng());
+      const u2 = Math.max(1e-10, rng());
       const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
       const noisyVal = baseVal + z * stds[vi];
       nameValues.get(name)![t] = noisyVal;

@@ -36,7 +36,7 @@ function solveOLS(X: number[][], y: number[]): number[] {
   for (let j = 0; j < d; j++)
     for (let k = j + 1; k < d; k++)
       XtX[k]![j]! = XtX[j]![k]!;
-  const aug = XtX.map((row, i) => [...row, Xty[i] ?? 0]);
+  const aug = XtX.map((row, i) => [...row, Xty[i]!]);
   for (let col = 0; col < d; col++) {
     let pivot = col;
     for (let r = col + 1; r < d; r++)
@@ -56,7 +56,7 @@ function solveOLS(X: number[][], y: number[]): number[] {
 
 function predictOLS(beta: number[], x: number[]): number {
   let y = 0;
-  for (let j = 0; j < beta.length; j++) y += (beta[j] ?? 0) * (x[j] ?? 0);
+  for (let j = 0; j < beta.length; j++) y += beta[j]! * x[j]!;
   return y;
 }
 
@@ -318,7 +318,7 @@ export function polynomialModel(degree: number = 2): NuisanceModel {
       return X.map(row => {
         const poly = polyFeatures(row);
         let y = 0;
-        for (let j = 0; j < beta.length; j++) y += (beta[j] ?? 0) * (poly[j] ?? 0);
+        for (let j = 0; j < beta.length; j++) y += beta[j]! * (poly[j] ?? 0);
         return y;
       });
     },
@@ -332,7 +332,7 @@ export function testHeterogeneity(
   // Simple heterogeneity test: split by median of predicted CATE
   const { cateFn } = doubleMLCATE(X, y, t);
   const cates = X.map(row => cateFn(row));
-  const median = cates.sort((a, b) => a - b)[Math.floor(cates.length / 2)] ?? 0;
+  const median = cates.sort((a, b) => a - b)[Math.floor(cates.length / 2)]!;
 
   const high = cates.filter(c => c > median);
   const low = cates.filter(c => c <= median);

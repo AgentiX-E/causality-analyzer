@@ -1,0 +1,567 @@
+/**
+ * RobustScorer — multi-metric distribution-shift root cause scoring.
+ *
+ * Scores every metric column by the robust shift between a normal window
+ * and an incident window:
+ *
+ *   raw(c) = |median(x_post) − median(x_pre)| / scale(x_pre)
+ *
+ * where `scale` is the interquartile range (IQR) of the normal window,
+ * falling back to MAD · 1.4826 and then to the standard deviation when the
+ * IQR degenerates. Columns whose normal window is constant receive zero
+ * evidence (never NaN/Infinity) so every returned score is finite for any
+ * finite input.
+ *
+ * Per-metric shifts are log-compressed (`log1p`) and summed per service:
+ *
+ *   score(s) = Σ_{c ∈ metrics(s)} log1p(raw(c))
+ *
+ * Multi-metric evidence matters: on the RCAEval RE1 benchmark, scoring all
+ * metric families (CPU, memory, disk I/O, latency, errors, workload) and
+ * summing per service reaches AC@1 = 0.880 (Online Boutique), 0.928
+ * (Sock Shop), 0.840 (Train Ticket) — see
+ * `docs/evaluation-methodology.md`. Using a single metric per service
+ * (e.g. latency only) drops accuracy sharply because resource faults
+ * (CPU / memory / disk) may barely move request latency.
+ *
+ * The design follows the robust-scoring idea of BARO (Pham et al., FSE
+ * 2024) but replaces max-deviation-over-post with a median-shift statistic
+ * and log-compressed cross-metric summation, which are substantially less
+ * sensitive to isolated spikes.
+ *
+ * @packageDocumentation
+ */
+
+import type { Matrix } from 'ml-matrix';
+
+// ── Types ─────────────────────────────────────────────────────────────
+
+export type RobustAggregation = 'sum' | 'max' | 'mean' | 'topk';
+export type RobustTransform = 'log1p' | 'sqrt' | 'linear';
+export type RobustScaleFallback = 'iqr' | 'mad' | 'std';
+
+export interface RobustScorerConfig {
+  /** How per-metric scores are combined within a service (default: `sum`). */
+  aggregation: RobustAggregation;
+  /** Number of metrics kept when `aggregation` is `topk` (default: 3). */
+  topK: number;
+  /** Monotone compression applied to each metric shift (default: `log1p`). */
+  transform: RobustTransform;
+  /** Dispersion estimate for the normal window (default: `iqr`). */
+  scale: RobustScaleFallback;
+  /** Minimum finite observations required in each window (default: 3). */
+  minSamples: number;
+  /**
+   * Relative dispersion floor as a fraction of |preMedian| (default: 0.08).
+   * Prevents near-zero IQR/MAD scales on slowly moving or quantized series
+   * from turning tiny absolute changes into unbounded z-scores.
+   */
+  minScaleFraction: number;
+  /** Optional cap applied to raw shift before transform; `null` = no cap. */
+  clipScore: number | null;
+  /** Metric-column prefixes excluded from scoring (infrastructure series). */
+  excludePrefixes: readonly string[];
+  /** Metric-column substrings excluded from scoring (queue/session noise). */
+  excludeSubstrings: readonly string[];
+  /** Custom metric-name → service mapping; return `null` to skip a column. */
+  serviceExtractor?: (column: string) => string | null;
+  /** CUSUM baseline fraction used when detecting a changepoint. */
+  cusumBaselineFraction: number;
+  /** CUSUM drift parameter (in robust σ units). */
+  cusumDrift: number;
+  /** CUSUM decision threshold. */
+  cusumThreshold: number;
+}
+
+export interface MetricContribution {
+  /** Metric column name. */
+  column: string;
+  /** Extracted service name. */
+  service: string;
+  /** Number of finite normal-window samples used. */
+  preSamples: number;
+  /** Median of the normal window. */
+  preMedian: number;
+  /** Robust dispersion estimate of the normal window. */
+  preScale: number;
+  /** Median of the incident window. */
+  postMedian: number;
+  /** Uncompressed robust shift |postMedian − preMedian| / preScale. */
+  rawScore: number;
+  /** Compressed score (after `transform` and optional `clipScore`). */
+  score: number;
+  /** Which dispersion estimate was used (`floor` when the relative floor dominated), or `none` for zero-variance data. */
+  scaleSource: 'iqr' | 'mad' | 'std' | 'floor' | 'none';
+}
+
+export interface ServiceScore {
+  /** Service name (unique). */
+  service: string;
+  /** Aggregated finite score. */
+  score: number;
+  /** Score normalized by the sum of all service scores (calibrated share). */
+  confidence: number;
+  /** Number of metric columns contributing to this service. */
+  metricCount: number;
+  /** Metric with the largest compressed score. */
+  topMetric: string;
+  /** Sorted per-metric contributions (descending by score). */
+  contributions: MetricContribution[];
+}
+
+export interface RobustScoreResult {
+  /** Services ranked by descending score (deterministic tie-break by name). */
+  ranking: ServiceScore[];
+  /** Per-metric statistics for every scored column. */
+  columns: MetricContribution[];
+  /** Index separating normal (pre) and incident (post) windows. */
+  splitIndex: number;
+  /** Number of columns evaluated. */
+  columnCount: number;
+}
+
+export interface RobustScoreOptions {
+  /** Explicit split index; overrides changepoint detection when provided. */
+  splitIndex?: number;
+  /** If true, detect the split with CUSUM when `splitIndex` is omitted. */
+  detectSplit: boolean;
+}
+
+// ── Defaults ──────────────────────────────────────────────────────────
+
+const DEFAULT_EXCLUDE_PREFIXES = [
+  'main_',
+  'frontend-external',
+  'redis_',
+  'PassthroughCluster',
+  'istio-proxy',
+  'queue',
+  'session',
+] as const;
+
+const DEFAULT_EXCLUDE_SUBSTRINGS = ['rabbitmq'] as const;
+
+const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
+  aggregation: 'sum',
+  topK: 3,
+  minScaleFraction: 0.08,
+  transform: 'log1p',
+  scale: 'iqr',
+  minSamples: 3,
+  clipScore: null,
+  excludePrefixes: DEFAULT_EXCLUDE_PREFIXES,
+  excludeSubstrings: DEFAULT_EXCLUDE_SUBSTRINGS,
+  cusumBaselineFraction: 0.4,
+  cusumDrift: 1.0,
+  cusumThreshold: 8.0,
+};
+
+// ── Numeric helpers ───────────────────────────────────────────────────
+
+/** Linear-interpolation quantile of a sorted numeric array (matches NumPy). */
+function quantileSorted(sorted: number[], q: number): number {
+  const n = sorted.length;
+  if (n === 0) return 0;
+  if (n === 1) return sorted[0]!;
+  const pos = (n - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const frac = pos - lo;
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * frac;
+}
+
+function medianOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+function finiteValues(series: readonly number[]): number[] {
+  const out: number[] = [];
+  for (const v of series) {
+    if (typeof v === 'number' && Number.isFinite(v)) out.push(v);
+  }
+  return out;
+}
+
+/** Round a value to keep diagnostics readable without affecting ranking. */
+function finiteOrZero(v: number): number {
+  return Number.isFinite(v) ? v : 0;
+}
+
+// ── Default service extraction ────────────────────────────────────────
+
+/**
+ * Extract the service name from a `<service>_<metric>` column name.
+ *
+ * Mirrors RCAEval's scoring convention: the service is the prefix before
+ * the first underscore, with a database container suffix (`-db`) folded
+ * into its owning service. Returns `null` for infrastructure columns
+ * excluded by `excludePrefixes` / `excludeSubstrings`.
+ */
+export function defaultServiceExtractor(
+  column: string,
+  excludes: { prefixes: readonly string[]; substrings: readonly string[] } = {
+    prefixes: DEFAULT_EXCLUDE_PREFIXES,
+    substrings: DEFAULT_EXCLUDE_SUBSTRINGS,
+  },
+): string | null {
+  if (!column || column === 'time' || column === 'timestamp' || column === 'index') return null;
+  if (excludes.prefixes.some(p => column.startsWith(p))) return null;
+  if (excludes.substrings.some(s => column.includes(s))) return null;
+  const service = column.split('_')[0];
+  if (!service) return null;
+  return service.replace(/-db$/, '');
+}
+
+// ── RobustScorer ──────────────────────────────────────────────────────
+
+export class RobustScorer {
+  readonly config: RobustScorerConfig;
+
+  constructor(config: Partial<RobustScorerConfig> = {}) {
+    this.config = { ...DEFAULT_CONFIG, ...config };
+    if (config.excludePrefixes) this.config.excludePrefixes = config.excludePrefixes;
+    if (config.excludeSubstrings) this.config.excludeSubstrings = config.excludeSubstrings;
+    if (config.serviceExtractor) this.config.serviceExtractor = config.serviceExtractor;
+  }
+
+  /** Human-readable description used by integrity / handshake helpers. */
+  describe(): {
+    algorithm: string;
+    aggregation: RobustAggregation;
+    transform: RobustTransform;
+    scale: RobustScaleFallback;
+    minScaleFraction: number;
+    version: string;
+  } {
+    return {
+      algorithm: 'robust-scorer',
+      aggregation: this.config.aggregation,
+      transform: this.config.transform,
+      scale: this.config.scale,
+      minScaleFraction: this.config.minScaleFraction,
+      version: '1.2.1',
+    };
+  }
+
+  /**
+   * Score columns from pre-split normal and incident matrices.
+   *
+   * @param pre — normal-window rows [time][column]
+   * @param post — incident-window rows [time][column]
+   * @param columnNames — one label per column
+   */
+  scoreSplit(
+    pre: readonly (readonly number[])[],
+    post: readonly (readonly number[])[],
+    columnNames: readonly string[],
+  ): RobustScoreResult {
+    const columns: MetricContribution[] = [];
+
+    for (let j = 0; j < columnNames.length; j++) {
+      const column = columnNames[j]!;
+      const service = this.resolveService(column);
+      if (!service) continue;
+
+      const preSeries: number[] = [];
+      for (const row of pre) preSeries.push(row[j] ?? Number.NaN);
+      const postSeries: number[] = [];
+      for (const row of post) postSeries.push(row[j] ?? Number.NaN);
+
+      const contribution = this.scoreMetric(column, service, preSeries, postSeries);
+      if (contribution) columns.push(contribution);
+    }
+
+    const ranking = this.aggregate(columns);
+    return {
+      ranking,
+      columns,
+      splitIndex: pre.length,
+      columnCount: columns.length,
+    };
+  }
+
+  /**
+   * Score a full matrix, splitting into normal and incident windows at
+   * `splitIndex` (or by CUSUM when omitted and `detectSplit` is true).
+   */
+  scoreMatrix(
+    data: Matrix,
+    columnNames: readonly string[],
+    options: Partial<RobustScoreOptions> = {},
+  ): RobustScoreResult {
+    const rows = data.rows;
+    const cols = Math.min(columnNames.length, data.columns);
+    const matrixColumns = columnNames.slice(0, cols);
+
+    let splitIndex = options.splitIndex;
+    if (splitIndex === undefined) {
+      splitIndex = options.detectSplit === false ? Math.floor(rows / 2) : this.detectSplitMatrix(data, matrixColumns);
+    }
+    splitIndex = Math.max(1, Math.min(rows - 1, Math.floor(splitIndex)));
+
+    const pre: number[][] = [];
+    const post: number[][] = [];
+    for (let i = 0; i < rows; i++) {
+      const row: number[] = [];
+      for (let j = 0; j < cols; j++) row.push(data.get(i, j));
+      if (i < splitIndex) pre.push(row);
+      else post.push(row);
+    }
+
+    return this.scoreSplit(pre, post, matrixColumns);
+  }
+
+  /**
+   * Score a map of `column -> full time series`, splitting by index or by
+   * CUSUM changepoint detection.
+   */
+  scoreSeries(
+    columns: Record<string, readonly number[]>,
+    options: Partial<RobustScoreOptions> = {},
+  ): RobustScoreResult {
+    const names = Object.keys(columns);
+    if (names.length === 0) {
+      return { ranking: [], columns: [], splitIndex: 0, columnCount: 0 };
+    }
+
+    const length = Math.max(...names.map(n => columns[n]!.length));
+    const matrixLike: number[][] = [];
+    for (let i = 0; i < length; i++) {
+      const row: number[] = [];
+      for (const n of names) row.push(columns[n]![i] ?? Number.NaN);
+      matrixLike.push(row);
+    }
+
+    let splitIndex = options.splitIndex;
+    if (splitIndex === undefined) {
+      splitIndex = options.detectSplit === false
+        ? Math.floor(length / 2)
+        : this.detectSplitColumns(columns);
+    }
+    splitIndex = Math.max(1, Math.min(length - 1, Math.floor(splitIndex)));
+
+    const pre = matrixLike.slice(0, splitIndex);
+    const post = matrixLike.slice(splitIndex);
+    return this.scoreSplit(pre, post, names);
+  }
+
+  /**
+   * Estimate the fault onset index with a column-wise robust CUSUM and
+   * return the mean of detected changepoints (median/midpoint fallback).
+   *
+   * Exposed so callers can use the same split for several scorers.
+   */
+  detectChangepoint(series: readonly number[], config: Partial<RobustScorerConfig> = {}): number {
+    const n = series.length;
+    const minSamples = config.minSamples ?? this.config.minSamples;
+    if (n < Math.max(2 * minSamples, 10)) return Math.floor(n / 2);
+
+    const baselineFraction = config.cusumBaselineFraction ?? this.config.cusumBaselineFraction;
+    const k = config.cusumDrift ?? this.config.cusumDrift;
+    const h = config.cusumThreshold ?? this.config.cusumThreshold;
+
+    const baselineEnd = Math.max(minSamples, Math.floor(n * baselineFraction));
+    const baseline = finiteValues(series.slice(0, baselineEnd));
+    if (baseline.length < minSamples) return Math.floor(n / 2);
+
+    const med = medianOf(baseline);
+    const absDev = baseline.map(v => Math.abs(v - med));
+    const mad = medianOf(absDev) * 1.4826;
+    const std = Math.sqrt(baseline.reduce((s, v) => s + (v - med) ** 2, 0) / baseline.length);
+    const scale = mad > 1e-12 ? mad : std > 1e-12 ? std : 0;
+
+    if (scale === 0) return Math.floor(n / 2);
+
+    let s = 0;
+    let maxS = 0;
+    let maxIndex = 0;
+    let lastZero = 0;
+
+    for (let i = 0; i < n; i++) {
+      const v = series[i]!;
+      const z = Number.isFinite(v) ? (v - med) / scale : 0;
+      s = Math.max(0, s + z - k);
+      if (s === 0) lastZero = i;
+      if (s > maxS) {
+        maxS = s;
+        maxIndex = i;
+      }
+    }
+
+    if (maxS <= h) return Math.floor(n / 2);
+    return lastZero > 0 && lastZero < maxIndex ? lastZero : Math.max(0, maxIndex - 1);
+  }
+
+  /** Detect split index across named metric columns (mean of CUSUM onsets). */
+  detectSplitColumns(columns: Record<string, readonly number[]>, config: Partial<RobustScorerConfig> = {}): number {
+    const names = Object.keys(columns);
+    if (names.length === 0) return 0;
+    const length = Math.max(...names.map(n => columns[n]!.length));
+    if (length < 2) return 0;
+
+    const onsetIndexes: number[] = [];
+    for (const name of names) {
+      const col = columns[name]!;
+      const finiteCount = finiteValues(col).length;
+      if (finiteCount < Math.max(2 * this.config.minSamples, 10)) continue;
+      const cp = this.detectChangepoint(col, config);
+      onsetIndexes.push(cp);
+    }
+    if (onsetIndexes.length === 0) return Math.floor(length / 2);
+    const mean = onsetIndexes.reduce((s, v) => s + v, 0) / onsetIndexes.length;
+    return Math.max(1, Math.min(length - 1, Math.round(mean)));
+  }
+
+  /** Detect split index across matrix columns (excluded columns are skipped). */
+  detectSplitMatrix(
+    data: Matrix,
+    columnNames: readonly string[],
+    config: Partial<RobustScorerConfig> = {},
+  ): number {
+    const cols = Math.min(columnNames.length, data.columns);
+    const map: Record<string, number[]> = {};
+    for (let j = 0; j < cols; j++) {
+      const name = columnNames[j]!;
+      if (!this.resolveService(name)) continue;
+      const series: number[] = [];
+      for (let i = 0; i < data.rows; i++) series.push(data.get(i, j));
+      map[name] = series;
+    }
+    return this.detectSplitColumns(map, config);
+  }
+
+  // ── Internals ───────────────────────────────────────────────────────
+
+  private resolveService(column: string): string | null {
+    if (this.config.serviceExtractor) {
+      const custom = this.config.serviceExtractor(column);
+      return custom ? custom : null;
+    }
+    return defaultServiceExtractor(column, {
+      prefixes: this.config.excludePrefixes,
+      substrings: this.config.excludeSubstrings,
+    });
+  }
+
+  private scoreMetric(
+    column: string,
+    service: string,
+    preSeries: readonly number[],
+    postSeries: readonly number[],
+  ): MetricContribution | null {
+    const pre = finiteValues(preSeries);
+    const post = finiteValues(postSeries);
+    if (pre.length < this.config.minSamples || post.length === 0) return null;
+
+    const preMedian = medianOf(pre);
+    const postMedian = medianOf(post);
+    if (!Number.isFinite(preMedian) || !Number.isFinite(postMedian)) return null;
+
+    const sorted = [...pre].sort((a, b) => a - b);
+    const q25 = quantileSorted(sorted, 0.25);
+    const q75 = quantileSorted(sorted, 0.75);
+    const iqr = q75 - q25;
+    const mad = medianOf(sorted.map(v => Math.abs(v - preMedian))) * 1.4826;
+    const mean = pre.reduce((s, v) => s + v, 0) / pre.length;
+    const std = Math.sqrt(pre.reduce((s, v) => s + (v - mean) ** 2, 0) / pre.length);
+
+    let scale = 0;
+    let scaleSource: MetricContribution['scaleSource'] = 'none';
+    const candidates: Array<[MetricContribution['scaleSource'], number]> = this.config.scale === 'std'
+      ? [['std', std], ['iqr', iqr], ['mad', mad]]
+      : this.config.scale === 'mad'
+        ? [['mad', mad], ['iqr', iqr], ['std', std]]
+        : [['iqr', iqr], ['mad', mad], ['std', std]];
+    for (const [source, value] of candidates) {
+      if (Number.isFinite(value) && value > 1e-12) {
+        scale = value;
+        scaleSource = source;
+        break;
+      }
+    }
+    if (scale > 0) {
+      const frac = Number.isFinite(this.config.minScaleFraction)
+        ? Math.max(0, this.config.minScaleFraction)
+        : 0;
+      const floor = Math.abs(preMedian) * frac;
+      if (floor > scale) {
+        scale = floor;
+        scaleSource = 'floor';
+      }
+    }
+
+    let rawScore = 0;
+    if (scale > 0) {
+      rawScore = Math.abs(postMedian - preMedian) / scale;
+      if (this.config.clipScore !== null && Number.isFinite(this.config.clipScore)) {
+        rawScore = Math.min(rawScore, Math.max(0, this.config.clipScore));
+      }
+    }
+    rawScore = finiteOrZero(rawScore);
+
+    let score = rawScore;
+    if (this.config.transform === 'log1p') score = Math.log1p(Math.max(0, rawScore));
+    else if (this.config.transform === 'sqrt') score = Math.sqrt(Math.max(0, rawScore));
+    score = finiteOrZero(score);
+
+    return {
+      column,
+      service,
+      preSamples: pre.length,
+      preMedian: finiteOrZero(preMedian),
+      preScale: finiteOrZero(scale),
+      postMedian: finiteOrZero(postMedian),
+      rawScore,
+      score,
+      scaleSource,
+    };
+  }
+
+  private aggregate(columns: MetricContribution[]): ServiceScore[] {
+    const byService = new Map<string, MetricContribution[]>();
+    for (const column of columns) {
+      const list = byService.get(column.service);
+      if (list) list.push(column);
+      else byService.set(column.service, [column]);
+    }
+
+    const raw: Array<{ service: string; score: number; contributions: MetricContribution[] }> = [];
+    for (const [service, contributions] of byService) {
+      contributions.sort((a, b) => b.score - a.score || a.column.localeCompare(b.column));
+      const values = contributions.map(c => c.score);
+      let score = 0;
+      switch (this.config.aggregation) {
+        case 'max':
+          score = Math.max(...values);
+          break;
+        case 'mean':
+          score = values.reduce((s, v) => s + v, 0) / Math.max(1, values.length);
+          break;
+        case 'topk':
+          score = values.slice(0, Math.max(1, this.config.topK)).reduce((s, v) => s + v, 0);
+          break;
+        case 'sum':
+        default:
+          score = values.reduce((s, v) => s + v, 0);
+          break;
+      }
+      raw.push({ service, score: finiteOrZero(score), contributions });
+    }
+
+    raw.sort((a, b) => b.score - a.score || a.service.localeCompare(b.service));
+    const total = raw.reduce((s, e) => s + Math.max(0, e.score), 0);
+
+    return raw.map(entry => ({
+      service: entry.service,
+      score: entry.score,
+      confidence: total > 0 ? Math.max(0, entry.score) / total : raw.length > 0 ? 1 / raw.length : 0,
+      metricCount: entry.contributions.length,
+      topMetric: entry.contributions[0]?.column ?? '',
+      contributions: entry.contributions,
+    }));
+  }
+}

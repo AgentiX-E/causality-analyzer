@@ -27,5 +27,9 @@
   },
   "publishConfig": {
     "provenance": true
-  }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ]
 }

@@ -164,6 +164,7 @@ export function pcmciPlusAlgorithm(
     for (const cand of candidates) {
       const result = ciTest(augData, cand.colIdx, j, [], ciBackend, ciParams);
       cand.pValue = result.pValue;
+      if (result.pValue < alpha) cand.accepted = true;
       if (onCITest) {
         onCITest(
           nodeNames[cand.varIdx], nodeNames[j], cand.lag,

@@ -1,84 +1,62 @@
 /**
  * LLM-powered Causal Analysis Natural Language Explainer.
  *
- * Uses DeepSeek API to generate human-readable explanations for
+ * Uses any configured {@link LLMProvider} (DeepSeek, Zhipu GLM, or a
+ * custom injected provider) to generate human-readable explanations for
  * causal analysis results (RCA, effect estimation, sensitivity).
- * Falls back gracefully to templated explanations when the LLM
- * is unavailable or an API key is not configured.
+ * Falls back gracefully to templated explanations when the LLM is
+ * unavailable or an API key is not configured.
  *
- * API Key: Configured via DEEPSEEK_API_KEY environment variable.
- * Never hardcoded — .env is gitignored.
+ * API keys are read from environment variables only (never hardcoded).
  *
  * @packageDocumentation
  */
 import type { RCAResult } from '@agentix-e/causality-analyzer-core';
 import { explainRCA as templateExplainRCA } from '../explainer.js';
+import { resolveLLMProvider } from '../llm/provider.js';
+import type { LLMProvider } from '../llm/provider.js';
 import type {
   RCAExplanation,
   SensitivityExplanation,
   EstimateExplanation,
 } from '../explainer.js';
 
-const DEEPSEEK_API_BASE = 'https://api.deepseek.com/v1';
-const DEFAULT_TIMEOUT_MS = 15000;
-const MAX_RETRIES = 2;
 const MAX_TOKENS = 1024;
 
-interface LLMResponse {
-  choices: Array<{ message: { content: string } }>;
+/** Options shared by every LLM explainer entry point. */
+export interface LLMExplainerOptions {
+  /** Injected provider; defaults to environment-configured provider. */
+  provider?: LLMProvider;
+  /** Override request timeout in milliseconds. */
+  timeoutMs?: number;
 }
 
+const EXPLAINER_SYSTEM_PROMPT =
+  'You are an expert in causal inference and root cause analysis. Explain results concisely, accurately, and in plain language. Include confidence levels, potential caveats, and actionable recommendations.';
+
 /**
- * Call DeepSeek API with timeout and retry logic.
+ * Call the configured provider with timeout and retry handling.
+ * Returns null when the provider is unavailable or all attempts fail.
  */
-async function callDeepSeek(
+async function callLLM(
   prompt: string,
-  apiKey: string,
-  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  options: LLMExplainerOptions = {},
 ): Promise<string | null> {
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await fetch(`${DEEPSEEK_API_BASE}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: 'deepseek-chat',
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are an expert in causal inference and root cause analysis. Explain results concisely, accurately, and in plain language. Include confidence levels, potential caveats, and actionable recommendations.',
-            },
-            { role: 'user', content: prompt },
-          ],
-          max_tokens: MAX_TOKENS,
-          temperature: 0.3,
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
-
-      if (!response.ok) {
-        if (attempt < MAX_RETRIES) continue;
-        return null;
-      }
-
-      const data = (await response.json()) as LLMResponse;
-      return data.choices[0]?.message?.content ?? null;
-    } catch {
-      clearTimeout(timeout);
-      if (attempt < MAX_RETRIES) continue;
-      return null;
-    }
+  const provider = options.provider ?? resolveLLMProvider(undefined, {});
+  if (!provider.isConfigured) return null;
+  try {
+    const response = await provider.chat({
+      messages: [
+        { role: 'system', content: EXPLAINER_SYSTEM_PROMPT },
+        { role: 'user', content: prompt },
+      ],
+      maxTokens: MAX_TOKENS,
+      temperature: 0.3,
+    });
+    return response.content;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /**
@@ -167,15 +145,15 @@ export async function explainRCAWithLLM(
   result: RCAResult,
   method: string,
   nodeCount?: number,
+  options: LLMExplainerOptions = {},
 ): Promise<RCAExplanation> {
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-
-  if (!apiKey || result.rootCauses.length === 0) {
+  const provider = options.provider ?? resolveLLMProvider(undefined, {});
+  if (!provider.isConfigured || result.rootCauses.length === 0) {
     return templateExplainRCA(result, method, nodeCount);
   }
 
   const prompt = buildRCAPrompt(result, method, nodeCount);
-  const llmResponse = await callDeepSeek(prompt, apiKey);
+  const llmResponse = await callLLM(prompt, options);
 
   if (!llmResponse) {
     return templateExplainRCA(result, method, nodeCount);
@@ -205,10 +183,10 @@ export async function explainSensitivityWithLLM(
   partialR2: number,
   robustnessValue: number,
   estimate: number,
+  options: LLMExplainerOptions = {},
 ): Promise<SensitivityExplanation> {
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-
-  if (!apiKey) {
+  const provider = options.provider ?? resolveLLMProvider(undefined, {});
+  if (!provider.isConfigured) {
     return {
       summary: `E-value = ${eValue.toFixed(3)}; Robustness = ${robustnessValue.toFixed(3)}`,
       interpretation: getSensitivityInterpretation(eValue, robustnessValue),
@@ -220,7 +198,7 @@ export async function explainSensitivityWithLLM(
   }
 
   const prompt = buildSensitivityPrompt(eValue, partialR2, robustnessValue, estimate);
-  const llmResponse = await callDeepSeek(prompt, apiKey);
+  const llmResponse = await callLLM(prompt, options);
 
   if (!llmResponse) {
     return {
@@ -251,10 +229,10 @@ export async function explainEstimateWithLLM(
   ate: number,
   se: number,
   adjustmentSet: string[],
+  options: LLMExplainerOptions = {},
 ): Promise<EstimateExplanation> {
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-
-  if (!apiKey) {
+  const provider = options.provider ?? resolveLLMProvider(undefined, {});
+  if (!provider.isConfigured) {
     const sigStr = Math.abs(ate / Math.max(se, 1e-10)) > 1.96 ? 'significant' : 'not significant';
     return {
       summary: `ATE = ${ate.toFixed(4)} (SE=${se.toFixed(4)}, ${sigStr})`,
@@ -264,7 +242,7 @@ export async function explainEstimateWithLLM(
   }
 
   const prompt = buildEstimatePrompt(method, ate, se, adjustmentSet);
-  const llmResponse = await callDeepSeek(prompt, apiKey);
+  const llmResponse = await callLLM(prompt, options);
 
   if (!llmResponse) {
     const sigStr = Math.abs(ate / Math.max(se, 1e-10)) > 1.96 ? 'significant' : 'not significant';
