@@ -285,8 +285,8 @@ optionally available for extremely spiky signals.
 import { RobustScorer } from '@agentix-e/causality-analyzer-pipeline';
 
 const scorer = new RobustScorer({ transform: 'linear', aggregation: 'sum', minScaleFraction: 0.08 });
-const result = scorer.score(metricFrames, splitTimeMs);
-console.log(scorer.describe());       // version + config fingerprint
+const result = scorer.scoreMatrix(data, columnNames, { splitIndex });
+console.log(scorer.describe());       // version + config fingerprint (1.3.0)
 console.log(result.ranking.slice(0, 3));
 ```
 

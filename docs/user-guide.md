@@ -1107,6 +1107,46 @@ const fusion = new FusionAnalyzer({
 const result = fusion.analyze(data, graph, anomalousNodes);
 ```
 
+### 5.7 Multi-Source Scoring (Metric + Trace) and Optional LLM Adjudication
+
+For RCAEval-style incident data with metrics plus traces, `MultiSourceScorer`
+keeps a confident metric ranking and only overrides it when two conditions
+hold: the metric top-1/top-2 relative margin is below `ambiguousMargin`
+(default 0.5), and one service shows an isolated worst-case span-duration
+spike (post/pre ratio >= `minTraceRatio`, default 2; relative margin >=
+`minTraceMargin`, default 0.4). Raw spans can be compressed to per-minute
+buckets to bound memory.
+
+```typescript
+import {
+  RobustScorer,
+  MultiSourceScorer,
+  bucketTraceSpans,
+  LLMServiceAdjudicator,
+  createLLMProvider,
+} from '@agentix-e/causality-analyzer-pipeline';
+
+const scorer = new RobustScorer();               // linear default since 1.3.0
+const metric = scorer.scoreMatrix(data, columnNames, { splitIndex });
+
+const buckets = bucketTraceSpans(spans, 60_000);
+const fused = new MultiSourceScorer().score(metric.ranking, buckets, splitTimeMs);
+// fused.ranking, fused.source, fused.overridden, fused.reason
+
+// Optional: ask an LLM to break ties among low-margin candidates.
+// Prompts contain candidate metadata only; any failure falls back to top-1.
+const adjudicator = new LLMServiceAdjudicator({
+  provider: createLLMProvider({ provider: 'zhipu', tier: 'strong' }),
+});
+if (adjudicator.isConfigured) {
+  const decision = await adjudicator.adjudicate({ candidates, system: 'TrainTicket' });
+  // decision.service, decision.usedFallback, decision.usage
+}
+```
+
+See [Root Cause Analysis Reference](reference/root-cause-analysis.md) for the
+full gate parameters and adjudication contract.
+
 ---
 
 ## 6. Bayesian Networks
