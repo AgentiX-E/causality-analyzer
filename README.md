@@ -28,7 +28,7 @@
 | Streaming | ✗ | ✗ | **Sliding window OnlinePC + drift detection** |
 | Model Serialization | ✗ | ✗ | **CausalGraph + SCM + FFNMechanism JSON** |
 | Graph Similarity | ✗ | ✗ | **Causal structural fingerprint + Cosine** |
-| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(1746) + Playwright E2E + Neo4j** |
+| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4304) + Playwright E2E + Neo4j** |
 
 ## Quick Start
 
@@ -150,7 +150,7 @@ docker compose up -d  # pipeline + PostgreSQL + Neo4j
 ```bash
 pnpm install
 pnpm run --filter @agentix-e/causality-analyzer-core build
-pnpm -r test       # 1746 tests (292 core + 1233 pipeline + 33 embed + 20 browser + 52 remote + 112 visual)
+pnpm -r test       # 4304 tests (426 core + 3587 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
 pnpm -r lint       # ESLint, 6 packages, 0 errors
 ```
 

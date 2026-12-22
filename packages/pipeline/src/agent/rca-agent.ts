@@ -21,6 +21,8 @@ import { pcAlgorithm } from '../graph/pc.js';
 import { HeuristicPathRCA } from '../analyze/rca.js';
 import { RobustScorer, defaultServiceExtractor } from '../analyze/robust-scorer.js';
 import type { RobustScoreOptions, RobustScoreResult, RobustScorerConfig } from '../analyze/robust-scorer.js';
+import { MultiSourceScorer } from '../analyze/multi-source.js';
+import type { MultiSourceConfig, MultiSourceResult, TraceBuckets } from '../analyze/multi-source.js';
 import { createLLMProvider, toProviderConfig } from '../llm/provider.js';
 import type { LLMProvider, ModelTier } from '../llm/provider.js';
 import type { CausalGraph } from '../graph/causal-graph.js';
@@ -48,6 +50,15 @@ export interface DiagnoseV3Options {
   skipGraph?: boolean;
   /** Overrides forwarded to the internal RobustScorer. */
   scorerConfig?: Partial<RobustScorerConfig>;
+  /** Optional trace worst-case latency buckets for metric + trace fusion. */
+  traceBuckets?: TraceBuckets | null;
+  /**
+   * Split timestamp in epoch milliseconds used by {@link MultiSourceScorer}.
+   * Fusion is applied only when both `traceBuckets` and `splitTimeMs` are set.
+   */
+  splitTimeMs?: number;
+  /** Overrides forwarded to the internal {@link MultiSourceScorer}. */
+  multiSourceConfig?: Partial<MultiSourceConfig>;
 }
 
 export interface RCAgentConfig {
@@ -96,10 +107,21 @@ export interface RCARankEntry {
   isRoot: boolean;
 }
 
+/** Compact trace-fusion outcome attached to a diagnosis when traces are used. */
+export interface MultiSourceSummary {
+  overridden: boolean;
+  source: 'metric' | 'trace' | 'none';
+  metricTop: string;
+  traceTop: string | null;
+  reason: string;
+}
+
 export interface RCADiagnosis {
   graph: CausalGraphResult;
   ranking: RCARankEntry[];
   anomalousServices: string[];
+  /** Present only when metric + trace fusion was applied. */
+  multiSource?: MultiSourceSummary;
 }
 
 export interface RCAPrediction {
@@ -503,8 +525,9 @@ Output strictly as JSON (no markdown, no extra text):
       result = scorer.scoreMatrix(data, serviceNames, this.scoreOptions(options));
     }
 
+    const fused = this.fuseTraces(result, options);
     const graph = options.skipGraph ? null : this.discover(data, serviceNames);
-    return this.buildDiagnosis(result, serviceNames, graph, options);
+    return this.buildDiagnosis(result, serviceNames, graph, options, fused);
   }
 
   /**
@@ -535,10 +558,22 @@ Output strictly as JSON (no markdown, no extra text):
     });
     const result = scorer.scoreMatrix(fullMetrics, metricNames, this.scoreOptions(options));
     const services = result.ranking.map(r => r.service);
+    const fused = this.fuseTraces(result, options);
     const graph = options.skipGraph
       ? null
       : this.discover(this.serviceMatrix(fullMetrics, metricNames), services);
-    return this.buildDiagnosis(result, services, graph, options);
+    return this.buildDiagnosis(result, services, graph, options, fused);
+  }
+
+  /** Apply optional metric + trace fusion when both trace evidence and a split time are given. */
+  private fuseTraces(result: RobustScoreResult, options: DiagnoseV3Options): MultiSourceResult | undefined {
+    if (!options.traceBuckets || options.splitTimeMs === undefined) return undefined;
+    const multi = new MultiSourceScorer(options.multiSourceConfig);
+    return multi.score(
+      result.ranking.map(r => ({ service: r.service, score: r.score })),
+      options.traceBuckets,
+      options.splitTimeMs,
+    );
   }
 
   /** Assemble the public diagnosis shape from scorer output. */
@@ -547,6 +582,7 @@ Output strictly as JSON (no markdown, no extra text):
     serviceNames: string[],
     graph: CausalGraph | null,
     options: DiagnoseV3Options,
+    fused?: MultiSourceResult,
   ): RCADiagnosis {
     const graphBoost = options.graphBoost ?? 1.0;
     const anomalyThreshold = options.anomalyScoreThreshold ?? 1.0;
@@ -556,8 +592,12 @@ Output strictly as JSON (no markdown, no extra text):
       return { component: entry.service, score, isRoot };
     });
     ranking.sort((a, b) => b.score - a.score || a.component.localeCompare(b.component));
+    if (fused) {
+      const order = new Map(fused.ranking.map((service, index) => [service, index]));
+      ranking.sort((a, b) => order.get(a.component)! - order.get(b.component)!);
+    }
 
-    return {
+    const diagnosis: RCADiagnosis = {
       graph: {
         nodes: serviceNames.map(name => ({ name })),
         edges: graph
@@ -571,6 +611,16 @@ Output strictly as JSON (no markdown, no extra text):
       ranking,
       anomalousServices: ranking.filter(r => r.score >= anomalyThreshold).map(r => r.component),
     };
+    if (fused) {
+      diagnosis.multiSource = {
+        overridden: fused.overridden,
+        source: fused.source,
+        metricTop: fused.metricTop,
+        traceTop: fused.traceTop,
+        reason: fused.reason,
+      };
+    }
+    return diagnosis;
   }
 
   /** Build RobustScorer options from diagnose options. */

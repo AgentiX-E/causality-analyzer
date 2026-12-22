@@ -330,6 +330,24 @@ console.log(fused.ranking, fused.source, fused.overridden, fused.reason);
 `source` (`metric` / `trace` / `none`), the margins used by the gate, all
 `traceShifts`, and a human-readable `reason` for audits.
 
+The same fusion is available through the high-level agent API by passing both
+`traceBuckets` and `splitTimeMs`:
+
+```typescript
+const diagnosis = agent.diagnoseMetrics(data, columnNames, {
+  splitIndex,
+  skipGraph: true,
+  traceBuckets: buckets,
+  splitTimeMs,
+  multiSourceConfig: { ambiguousMargin: 0.5 },
+});
+console.log(diagnosis.ranking[0], diagnosis.multiSource);
+```
+
+`diagnosis.multiSource` (`overridden`, `source`, `metricTop`, `traceTop`,
+`reason`) is present whenever fusion ran, so callers can audit whether the
+top-1 came from metrics or traces.
+
 ---
 
 ## LLM Service Adjudication

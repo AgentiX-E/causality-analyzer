@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { Matrix } from 'ml-matrix';
+import { RCAgent } from '../agent/rca-agent.js';
 import {
   MultiSourceScorer,
   bucketTraceSpans,
@@ -273,5 +275,97 @@ describe('MultiSourceScorer', () => {
     expect(out.overridden).toBe(true);
     expect(out.ranking[0]).toBe('root');
     expect(out.ranking).toContain('victim');
+  });
+});
+
+// ── RCAgent metric + trace fusion ─────────────────────────────────────
+
+describe('RCAgent multi-source fusion', () => {
+  function shiftMatrix(): number[][] {
+    const rows: number[][] = [];
+    for (let i = 0; i < 20; i++) {
+      const post = i >= 10;
+      rows.push([
+        post ? 10 + (i % 2) : 1 + (i % 2),
+        post ? 9 + (i % 2) : 1 + (i % 2),
+      ]);
+    }
+    return rows;
+  }
+
+  function spikeBuckets(): TraceBuckets {
+    const cut = 20 * 60_000;
+    return {
+      a: [[cut - 60_000, 100, 10], [cut, 100, 10]],
+      b: [[cut - 60_000, 10, 10], [cut, 100, 10]],
+    };
+  }
+
+  it('overrides a low-margin metric ranking with decisive trace evidence', () => {
+    const agent = new RCAgent();
+    const base = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+    });
+    expect(base.ranking[0]!.component).toBe('a');
+    expect(base.multiSource).toBeUndefined();
+
+    const fused = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+      traceBuckets: spikeBuckets(),
+      splitTimeMs: 20 * 60_000,
+    });
+    expect(fused.ranking[0]!.component).toBe('b');
+    expect(fused.multiSource).toEqual({
+      overridden: true,
+      source: 'trace',
+      metricTop: 'a',
+      traceTop: 'b',
+      reason: expect.stringContaining('trace override') as string,
+    });
+  });
+
+  it('keeps the metric ranking when traces are absent or splitTimeMs is missing', () => {
+    const agent = new RCAgent();
+    const noSplit = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+      traceBuckets: spikeBuckets(),
+    });
+    expect(noSplit.ranking[0]!.component).toBe('a');
+    expect(noSplit.multiSource).toBeUndefined();
+
+    const noTraces = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+      splitTimeMs: 20 * 60_000,
+    });
+    expect(noTraces.multiSource).toBeUndefined();
+  });
+
+  it('respects multiSourceConfig and supports diagnoseMetrics fusion', () => {
+    const agent = new RCAgent();
+    const rows = shiftMatrix();
+    const columns = ['a_cpu', 'b_cpu'];
+    const blocked = agent.diagnoseMetrics(new Matrix(rows), columns, {
+      splitIndex: 10,
+      skipGraph: true,
+      traceBuckets: spikeBuckets(),
+      splitTimeMs: 20 * 60_000,
+      multiSourceConfig: { ambiguousMargin: 0 },
+    });
+    expect(blocked.ranking[0]!.component).toBe('a');
+    expect(blocked.multiSource!.overridden).toBe(false);
+    expect(blocked.multiSource!.source).toBe('metric');
+
+    const fused = agent.diagnoseMetrics(new Matrix(rows), columns, {
+      splitIndex: 10,
+      skipGraph: true,
+      traceBuckets: spikeBuckets(),
+      splitTimeMs: 20 * 60_000,
+    });
+    expect(fused.ranking[0]!.component).toBe('b');
+    expect(fused.multiSource!.overridden).toBe(true);
   });
 });

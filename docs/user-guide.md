@@ -1124,6 +1124,7 @@ import {
   bucketTraceSpans,
   LLMServiceAdjudicator,
   createLLMProvider,
+  RCAgent,
 } from '@agentix-e/causality-analyzer-pipeline';
 
 const scorer = new RobustScorer();               // linear default since 1.3.0
@@ -1132,6 +1133,15 @@ const metric = scorer.scoreMatrix(data, columnNames, { splitIndex });
 const buckets = bucketTraceSpans(spans, 60_000);
 const fused = new MultiSourceScorer().score(metric.ranking, buckets, splitTimeMs);
 // fused.ranking, fused.source, fused.overridden, fused.reason
+
+// The same fusion is available from the high-level agent API:
+const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
+  splitIndex,
+  skipGraph: true,
+  traceBuckets: buckets,
+  splitTimeMs,
+});
+// diagnosis.multiSource?.overridden / .source / .reason
 
 // Optional: ask an LLM to break ties among low-margin candidates.
 // Prompts contain candidate metadata only; any failure falls back to top-1.

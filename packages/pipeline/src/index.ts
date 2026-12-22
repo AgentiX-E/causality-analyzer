@@ -72,7 +72,7 @@ export type {
 export { RCAgent } from './agent/rca-agent.js';
 export type {
   RCAgentConfig, DiagnoseV3Options, AnomalyDetector, RCAMethod,
-  CausalGraphResult, RCARankEntry, RCADiagnosis, RCAPrediction,
+  CausalGraphResult, RCARankEntry, RCADiagnosis, RCAPrediction, MultiSourceSummary,
 } from './agent/rca-agent.js';
 export { LLMServiceAdjudicator, buildAdjudicationMessages } from './agent/llm-adjudicator.js';
 export type {
