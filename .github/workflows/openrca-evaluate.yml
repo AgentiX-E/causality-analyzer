@@ -36,7 +36,7 @@ jobs:
 
       # ── Download telecom-early predictions ──
       - name: Download telecom-early predictions
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           github_token: ${{ secrets.OPENRCA_PAT }}
           repo: AgentiX-E/openrca-telecom-dates-early
@@ -47,7 +47,7 @@ jobs:
 
       # ── Download telecom-late predictions ──
       - name: Download telecom-late predictions
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           github_token: ${{ secrets.OPENRCA_PAT }}
           repo: AgentiX-E/openrca-telecom-dates-late
@@ -58,7 +58,7 @@ jobs:
 
       # ── Download bank-early predictions ──
       - name: Download bank-early predictions
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           github_token: ${{ secrets.OPENRCA_PAT }}
           repo: AgentiX-E/openrca-bank-dates-early
@@ -69,7 +69,7 @@ jobs:
 
       # ── Download bank-late predictions ──
       - name: Download bank-late predictions
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           github_token: ${{ secrets.OPENRCA_PAT }}
           repo: AgentiX-E/openrca-bank-dates-late
@@ -80,7 +80,7 @@ jobs:
 
       # ── Download market-cb1 predictions ──
       - name: Download market-cb1 predictions
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           github_token: ${{ secrets.OPENRCA_PAT }}
           repo: AgentiX-E/openrca-market-cloudbed-1
@@ -91,7 +91,7 @@ jobs:
 
       # ── Download market-cb2 predictions ──
       - name: Download market-cb2 predictions
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           github_token: ${{ secrets.OPENRCA_PAT }}
           repo: AgentiX-E/openrca-market-cloudbed-2
