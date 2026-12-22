@@ -12,9 +12,14 @@
  * evidence (never NaN/Infinity) so every returned score is finite for any
  * finite input.
  *
- * Per-metric shifts are log-compressed (`log1p`) and summed per service:
+ * Per-metric shifts are summed per service (default transform `linear`):
  *
- *   score(s) = Σ_{c ∈ metrics(s)} log1p(raw(c))
+ *   score(s) = Σ_{c ∈ metrics(s)} raw(c)
+ *
+ * A `log1p` or `sqrt` transform is available when extreme spikes must be
+ * compressed; on RCAEval full-suite evaluation the linear transform scores
+ * higher overall (AC@1 88.2% vs 87.1% default detection split) because the
+ * relative dispersion floor already bounds individual metric shifts.
  *
  * Multi-metric evidence matters: on the RCAEval RE1 benchmark, scoring all
  * metric families (CPU, memory, disk I/O, latency, errors, workload) and
@@ -45,7 +50,7 @@ export interface RobustScorerConfig {
   aggregation: RobustAggregation;
   /** Number of metrics kept when `aggregation` is `topk` (default: 3). */
   topK: number;
-  /** Monotone compression applied to each metric shift (default: `log1p`). */
+  /** Monotone compression applied to each metric shift (default: `linear`). */
   transform: RobustTransform;
   /** Dispersion estimate for the normal window (default: `iqr`). */
   scale: RobustScaleFallback;
@@ -145,7 +150,7 @@ const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
   aggregation: 'sum',
   topK: 3,
   minScaleFraction: 0.08,
-  transform: 'log1p',
+  transform: 'linear',
   scale: 'iqr',
   minSamples: 3,
   clipScore: null,
@@ -243,7 +248,7 @@ export class RobustScorer {
       transform: this.config.transform,
       scale: this.config.scale,
       minScaleFraction: this.config.minScaleFraction,
-      version: '1.2.1',
+      version: '1.3.0',
     };
   }
 

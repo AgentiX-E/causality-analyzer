@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+/**
+ * RCAEval Multi-Source Benchmark Runner (metric + trace fusion).
+ *
+ * Runs RobustScorer on the metric matrix, converts trace spans into compact
+ * per-minute worst-case duration buckets (via scripts/export-rcaeval-traces.py),
+ * and fuses both rankings with {@link MultiSourceScorer}. Reports official
+ * service-level metrics (AC@k, Avg@5) for the metric-only baseline and the
+ * fused ranking, plus override diagnostics.
+ *
+ * Usage:
+ *   tsx benchmark/run-rcaeval-multisource.ts <datasetDir> [options]
+ *     --cases <file>     cases parquet relative to datasetDir (default: cases_all.parquet)
+ *     --suite <name>     suite filter: RE1 | RE2 | RE3 (default: RE3)
+ *     --split <mode>     oracle (inject_time) | detect (CUSUM) (default: detect)
+ *     --traces <file>    trace bucket JSON from export-rcaeval-traces.py
+ *     --cache <dir>      binary metric cache directory (default: <datasetDir>/../rcaeval-cache)
+ *     --out <dir>        report output directory (default: benchmark-results)
+ *
+ * @packageDocumentation
+ */
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { RobustScorer } from '../src/analyze/robust-scorer.js';
+import { MultiSourceScorer } from '../src/analyze/multi-source.js';
+import type { TraceBuckets } from '../src/analyze/multi-source.js';
+
+interface MsRunnerOptions {
+  datasetDir: string;
+  casesFile: string;
+  suite: string;
+  split: 'oracle' | 'detect';
+  tracesFile: string;
+  cacheDir: string;
+  outDir: string;
+}
+
+function parseArgs(argv: string[]): MsRunnerOptions {
+  const datasetDir = argv[0] ?? 'benchmark-data/rcaeval';
+  const flag = (name: string, fallback: string): string => {
+    const i = argv.indexOf(`--${name}`);
+    return i >= 0 && argv[i + 1] ? argv[i + 1]! : fallback;
+  };
+  return {
+    datasetDir,
+    casesFile: flag('cases', 'cases_all.parquet'),
+    suite: flag('suite', 'RE3'),
+    split: flag('split', 'detect') === 'oracle' ? 'oracle' : 'detect',
+    tracesFile: flag('traces', ''),
+    cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
+    outDir: flag('out', 'benchmark-results'),
+  };
+}
+
+interface CaseEntry {
+  caseId: string;
+  dataset: string;
+  suite: string;
+  system: string;
+  rootCauseService: string;
+  fault: string;
+  injectTime: number;
+  nTimesteps: number;
+  faultIndex: number;
+  timeStart?: number;
+  timeStep?: number;
+  metricNames: string[];
+  file: string | null;
+}
+
+function ensureCache(opts: MsRunnerOptions): CaseEntry[] {
+  const indexPath = join(opts.cacheDir, 'index.json');
+  const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
+  const keyPath = join(opts.cacheDir, '.cache-key');
+  const key = `v2:${opts.casesFile}:${opts.suite}:all`;
+  let needsExport = !existsSync(indexPath) || !existsSync(keyPath) ||
+    readFileSync(keyPath, 'utf-8').trim() !== key;
+  if (!needsExport) {
+    const probe = JSON.parse(readFileSync(indexPath, 'utf-8')) as CaseEntry[];
+    needsExport = probe.length > 0 && probe[0]!.timeStart === undefined;
+  }
+  if (needsExport) {
+    mkdirSync(opts.cacheDir, { recursive: true });
+    const args = [scriptPath, 'export_cache', opts.datasetDir, opts.casesFile, opts.cacheDir, opts.suite];
+    execFileSync('python3', args, { stdio: ['ignore', 'inherit', 'inherit'], maxBuffer: 64 * 1024 * 1024 });
+    writeFileSync(keyPath, key);
+  }
+  return JSON.parse(readFileSync(indexPath, 'utf-8')) as CaseEntry[];
+}
+
+function toService(name: string): string {
+  return name.split('_')[0]!.replace(/-db$/, '');
+}
+
+interface MsCaseResult {
+  caseId: string;
+  dataset: string;
+  fault: string;
+  groundTruth: string;
+  metricRanks: string[];
+  fusedRanks: string[];
+  metricRank: number;
+  fusedRank: number;
+  overridden: boolean;
+  source: string;
+  metricMargin: number;
+  traceTop: string | null;
+  traceMargin: number | null;
+  reason: string;
+  splitIndex: number;
+}
+
+interface Stats { n: number; ac1: number; ac3: number; ac5: number; avg5: number }
+
+function rankOf(ranks: string[], gt: string): number {
+  const i = ranks.indexOf(gt);
+  return i >= 0 ? i + 1 : ranks.length + 1;
+}
+
+function summarize(results: MsCaseResult[], key: (r: MsCaseResult) => number): Stats {
+  const n = results.length;
+  if (n === 0) return { n: 0, ac1: 0, ac3: 0, ac5: 0, avg5: 0 };
+  const ac: number[] = [];
+  for (let k = 1; k <= 5; k++) {
+    ac.push(results.filter(r => key(r) <= k).length / n);
+  }
+  return { n, ac1: ac[0]!, ac3: ac[2]!, ac5: ac[4]!, avg5: ac.reduce((s, v) => s + v, 0) / 5 };
+}
+
+function pct(v: number): string {
+  return `${(v * 100).toFixed(1)}%`;
+}
+
+function groupBy(items: MsCaseResult[], key: (r: MsCaseResult) => string): Map<string, MsCaseResult[]> {
+  const map = new Map<string, MsCaseResult[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = map.get(k);
+    if (list) list.push(item);
+    else map.set(k, [item]);
+  }
+  return map;
+}
+
+function renderMarkdown(
+  opts: MsRunnerOptions,
+  results: MsCaseResult[],
+  scorer: MultiSourceScorer,
+  elapsedMs: number,
+): string {
+  const metric = summarize(results, r => r.metricRank);
+  const fused = summarize(results, r => r.fusedRank);
+  const overrides = results.filter(r => r.overridden);
+  const fixed = overrides.filter(r => r.fusedRank === 1 && r.metricRank !== 1);
+  const broke = overrides.filter(r => r.metricRank === 1 && r.fusedRank !== 1);
+  const lines: string[] = [
+    '# RCAEval Multi-Source (Metric + Trace) Benchmark Results',
+    '',
+    `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
+    `> Trace evidence: scripts/export-rcaeval-traces.py (per-minute worst-case duration buckets)`,
+    `> Gate: ${JSON.stringify(scorer.describe())}`,
+    '',
+    '## Overall (service-level)',
+    '',
+    '| Pipeline | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |',
+    '|----------|:---:|:---:|:---:|:---:|:---:|',
+    `| RobustScorer (metric only) | ${metric.n} | ${pct(metric.ac1)} | ${pct(metric.ac3)} | ${pct(metric.ac5)} | ${metric.avg5.toFixed(3)} |`,
+    `| MultiSourceScorer (metric + trace) | ${fused.n} | ${pct(fused.ac1)} | ${pct(fused.ac3)} | ${pct(fused.ac5)} | ${fused.avg5.toFixed(3)} |`,
+    '',
+    '## Trace overrides',
+    '',
+    `- Cases with trace data: ${results.filter(r => r.traceTop !== null).length}/${results.length}`,
+    `- Overrides applied: ${overrides.length} (fixed top-1: ${fixed.length}, broke top-1: ${broke.length})`,
+    '',
+    '## By dataset',
+    '',
+    '| Dataset | Cases | Metric AC@1 | Fused AC@1 | Metric Avg@5 | Fused Avg@5 |',
+    '|---------|:---:|:---:|:---:|:---:|:---:|',
+  ];
+  for (const [name, list] of [...groupBy(results, r => r.dataset).entries()].sort()) {
+    const m = summarize(list, r => r.metricRank);
+    const f = summarize(list, r => r.fusedRank);
+    lines.push(`| ${name} | ${list.length} | ${pct(m.ac1)} | ${pct(f.ac1)} | ${m.avg5.toFixed(3)} | ${f.avg5.toFixed(3)} |`);
+  }
+  lines.push(
+    '',
+    '## By fault type',
+    '',
+    '| Fault | Cases | Metric AC@1 | Fused AC@1 | Metric Avg@5 | Fused Avg@5 |',
+    '|-------|:---:|:---:|:---:|:---:|:---:|',
+  );
+  for (const [name, list] of [...groupBy(results, r => r.fault).entries()].sort()) {
+    const m = summarize(list, r => r.metricRank);
+    const f = summarize(list, r => r.fusedRank);
+    lines.push(`| ${name} | ${list.length} | ${pct(m.ac1)} | ${pct(f.ac1)} | ${m.avg5.toFixed(3)} | ${f.avg5.toFixed(3)} |`);
+  }
+  lines.push('', `Wall time: ${(elapsedMs / 1000).toFixed(1)}s`, '');
+  return lines.join('\n');
+}
+
+function main(): void {
+  const opts = parseArgs(process.argv.slice(2));
+  if (!existsSync(opts.datasetDir)) {
+    console.error(`Dataset directory not found: ${opts.datasetDir}`);
+    process.exit(1);
+  }
+  if (!opts.tracesFile || !existsSync(opts.tracesFile)) {
+    console.error(`Trace bucket file not found: ${opts.tracesFile || '(missing --traces)'}`);
+    process.exit(1);
+  }
+  const traceBuckets = JSON.parse(readFileSync(opts.tracesFile, 'utf-8')) as Record<string, TraceBuckets>;
+  const entries = ensureCache(opts).filter(e => e.file);
+  mkdirSync(opts.outDir, { recursive: true });
+  console.log(`RCAEval multi-source benchmark: ${entries.length} cases (suite=${opts.suite}, split=${opts.split})`);
+
+  const scorer = new RobustScorer();
+  const multi = new MultiSourceScorer();
+  const started = performance.now();
+  const results: MsCaseResult[] = [];
+
+  for (const entry of entries) {
+    const raw = readFileSync(join(opts.cacheDir, entry.file!));
+    const f64 = new Float64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    const nRows = entry.nTimesteps;
+    const nCols = entry.metricNames.length;
+    const rows: number[][] = new Array(nRows);
+    for (let i = 0; i < nRows; i++) {
+      const row = new Array<number>(nCols);
+      const base = i * nCols;
+      for (let j = 0; j < nCols; j++) row[j] = f64[base + j]!;
+      rows[i] = row;
+    }
+    let splitIndex: number;
+    if (opts.split === 'oracle' && entry.faultIndex > 0 && entry.faultIndex < nRows) {
+      splitIndex = entry.faultIndex;
+    } else {
+      const series: Record<string, number[]> = {};
+      for (let j = 0; j < nCols; j++) {
+        const name = entry.metricNames[j]!;
+        const col = new Array<number>(nRows);
+        for (let i = 0; i < nRows; i++) col[i] = rows[i]![j]!;
+        series[name] = col;
+      }
+      splitIndex = scorer.detectSplitColumns(series);
+    }
+    const split = Math.max(1, Math.min(nRows - 1, splitIndex));
+    const metricRes = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames);
+    const metricRanking = metricRes.ranking.map(r => ({ service: r.service, score: r.score }));
+    const metricRanks = metricRanking.map(r => r.service);
+
+    const timeStart = entry.timeStart ?? entry.injectTime;
+    const timeStep = entry.timeStep && entry.timeStep > 0 ? entry.timeStep : 1;
+    const splitTimeMs = (timeStart + split * timeStep) * 1000;
+    const fused = multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs);
+    const gt = toService(entry.rootCauseService);
+
+    results.push({
+      caseId: entry.caseId,
+      dataset: entry.dataset,
+      fault: entry.fault,
+      groundTruth: gt,
+      metricRanks,
+      fusedRanks: fused.ranking,
+      metricRank: rankOf(metricRanks, gt),
+      fusedRank: rankOf(fused.ranking, gt),
+      overridden: fused.overridden,
+      source: fused.source,
+      metricMargin: fused.metricMargin,
+      traceTop: fused.traceTop,
+      traceMargin: fused.traceMargin,
+      reason: fused.reason,
+      splitIndex: split,
+    });
+  }
+
+  const elapsed = performance.now() - started;
+  const metric = summarize(results, r => r.metricRank);
+  const fused = summarize(results, r => r.fusedRank);
+  console.log(
+    `  metric AC@1=${pct(metric.ac1)} Avg@5=${metric.avg5.toFixed(3)} | ` +
+    `fused AC@1=${pct(fused.ac1)} Avg@5=${fused.avg5.toFixed(3)} | ` +
+    `overrides=${results.filter(r => r.overridden).length}`,
+  );
+  const tag = `${opts.suite.toLowerCase()}-${opts.split}`;
+  writeFileSync(
+    join(opts.outDir, `benchmark-rcaeval-multisource-${tag}.json`),
+    JSON.stringify({
+      suite: opts.suite,
+      split: opts.split,
+      config: multi.describe(),
+      metric,
+      fused,
+      elapsedMs: Math.round(elapsed),
+      cases: results,
+    }, null, 2),
+  );
+  writeFileSync(join(opts.outDir, `benchmark-rcaeval-multisource-${tag}.md`), renderMarkdown(opts, results, multi, elapsed));
+  console.log(`Reports: benchmark-rcaeval-multisource-${tag}.{json,md}`);
+}
+
+main();

@@ -300,6 +300,8 @@ def export_cache(dataset_dir, cases_file, out_dir, suite_filter=None, limit=None
             'injectTime': int(row['inject_time']) if pd.notna(row['inject_time']) else 0,
             'nTimesteps': 0,
             'faultIndex': 0,
+            'timeStart': 0.0,
+            'timeStep': 1.0,
             'metricNames': [],
             'file': None,
         }
@@ -316,6 +318,12 @@ def export_cache(dataset_dir, cases_file, out_dir, suite_filter=None, limit=None
         metric_cols = sorted(metric_cols)
         matrix = mdf[metric_cols].ffill().bfill().fillna(0.0).to_numpy(dtype=np.float64)
 
+        if time_col is not None:
+            ts_all = mdf[time_col].to_numpy(dtype=np.float64)
+            if len(ts_all) > 0:
+                entry['timeStart'] = float(ts_all[0])
+                if len(ts_all) > 1 and ts_all[-1] > ts_all[0]:
+                    entry['timeStep'] = float((ts_all[-1] - ts_all[0]) / (len(ts_all) - 1))
         inject_time = entry['injectTime']
         inject_path = os.path.join(case_dir, 'inject_time.txt')
         if os.path.exists(inject_path):

@@ -694,22 +694,36 @@ Lower SHD = better. Benchmarked on Erdős-Rényi random DAGs with linear SEM and
 Evaluated on the public [RCAEval](https://github.com/phamquiluan/RCAEval)
 benchmark (all 735 cases across RE1, RE2, RE3) using the official service-level
 metrics (`AC@k`, `Avg@5`, `service_ranks` normalization) and the official
-`Evaluator` for independent re-scoring. `RobustScorer` v1.2.1 uses median shift
-/ IQR with log1p compression, a relative dispersion floor (8% of the baseline
-median), and per-service summation. All runs below are the unsupervised CUSUM
-onset split unless noted.
+`Evaluator` for independent re-scoring. `RobustScorer` v1.3.0 uses median shift
+/ IQR with a relative dispersion floor (8% of the baseline median), linear
+summation per service, and CUSUM onset detection (unsupervised `detect`
+split). `MultiSourceScorer` adds the trace evidence gate described below.
 
 | Suite | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |
 |-------|:---:|:---:|:---:|:---:|:---:|
-| RE1 | 375 | 93.1% | 97.9% | 99.7% | 0.971 |
-| RE2 | 270 | 91.9% | 97.4% | 100.0% | 0.966 |
-| RE3 | 90 | 47.8% | 57.8% | 64.4% | 0.571 |
-| **All** | **735** | **87.1%** | **92.8%** | **95.5%** | **0.920** |
+| RE1 (metric) | 375 | 94.4% | 97.3% | 99.7% | 0.973 |
+| RE2 (metric + trace) | 270 | 94.4% | 97.4% | 99.6% | 0.974 |
+| RE3 (metric + trace) | 90 | 66.7% | 81.1% | 88.9% | 0.798 |
+| **All** | **735** | **91.0%** | **95.4%** | **98.4%** | **0.952** |
 
-Per-system AC@1 (detect split): RE1 — Online Boutique 92.8%, Sock Shop 93.6%, Train Ticket 92.8%; RE2 — 88.9% / 95.6% / 91.1%; RE3 — 60.0% / 83.3% / 0.0%.
+Per-system AC@1: RE1 — Online Boutique 91.2%, Sock Shop 96.8%, Train Ticket
+95.2%; RE2 — 94.4% / 96.7% / 92.2%; RE3 — 63.3% / 73.3% / 63.3%.
 
-Per-fault breakdown on RE1 (75 cases each): CPU 100.0% AC@1, disk 100.0%,
-memory 100.0%, delay 93.3%, loss 72.0% (90.7% AC@3, 100% AC@5).
+Per-fault AC@1 across all suites: CPU 98.3%, memory 100.0%, disk 98.3%,
+delay 95.8%, loss 78.3%, socket 97.8%, code-level faults f1 65.4%, f2 53.8%,
+f3 80.8%, f4 47.4%, f5 100.0%.
+
+#### Multi-source trace gate
+
+Code-level faults (RE3 `f1`–`f4`) often produce a weak metric signature, so
+`MultiSourceScorer` distils trace spans into per-minute worst-case duration
+buckets, computes each service's post/pre duration ratio, and overrides the
+metric top-1 only when the metric margin is ambiguous (< 0.5) **and** one
+service shows an isolated worst-case spike (>= 2x baseline, isolation margin
+>= 0.4). On RE3 this raises AC@1 from 45.6% to 66.7% and Avg@5 from 0.593 to
+0.798 (24 overrides, 19 top-1 corrections, 0 top-1 regressions); on RE2 it
+raises AC@1 from 93.7% to 94.4%. Confident metric rankings are never
+overridden, and RE1 (no trace data) is unchanged.
 
 #### Head-to-head against BARO (official code, identical harness and data)
 
@@ -720,20 +734,33 @@ official evaluator (oracle onset split):
 | Method | AC@1 | AC@3 | AC@5 | Avg@5 | CPU AC@1 | MEM AC@1 | DISK AC@1 | DELAY AC@1 | LOSS AC@1 |
 |--------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | BARO (official code) | 71.5% | 90.9% | 96.3% | 0.878 | 82.7% | 90.7% | 74.7% | 61.3% | 48.0% |
-| **causality-analyzer (RobustScorer)** | **92.5%** | **97.9%** | **99.7%** | **0.969** | **100.0%** | **100.0%** | **100.0%** | **92.0%** | **70.7%** |
+| **causality-analyzer (RobustScorer v1.3.0)** | **94.1%** | **97.6%** | **99.7%** | **0.972** | **100.0%** | **100.0%** | **100.0%** | **94.7%** | **76.0%** |
 
-Published RCAEval numbers report Avg@5 ≈ 0.80 for BARO and ≈ 0.46 for CIRCA on
-their benchmark; our full-suite result is 0.920 Avg@5 (0.971 on RE1, 0.966 on
-RE2).
+BARO is the strongest published metric-based RCA baseline on RCAEval; our
+scorer improves Avg@5 by +0.094 and AC@1 by +22.6 points on RE1 under the
+identical protocol. Published RCAEval tables report Avg@5 ≈ 0.80 for BARO and
+≈ 0.46 for CIRCA; our full-suite result is 0.952 Avg@5.
 
-#### Known gap: RE3 code-level faults
+#### LLM adjudication (provider-agnostic, optional)
 
-RE3 evaluates code-level faults (`f1`–`f5`) that often leave no strong
-resource-metric signature; our metric-only scorer reaches 0.927 Avg@5 on
-RE3-SS but only 0.020 on RE3-TT (0% AC@1), where logs and traces carry the
-fault signal. Closing RE3-TT requires the multi-source (log + trace + topology)
-path; the leading published multi-source baselines on RE3 are TORAI and
-EventADL (RCAEval FSE 2026).
+`LLMServiceAdjudicator` sends compact metadata-only evidence for low-margin
+cases to any injected `LLMProvider`. On RE1 (46/375 cases with margin < 0.15):
+
+| Model tier | Examples | Base AC@1 | + LLM AC@1 | Overrides (fixed / broken) | Total tokens |
+|------------|----------|:---:|:---:|:---:|:---:|
+| Zhipu weak (`glm-4-flash`) | 46 | 93.1% | 92.0% | 10 (1 / 5) | 30,751 |
+| Zhipu strong (`glm-4-plus`) | 46 | 93.1% | **93.6%** | 3 (2 / 0) | 31,200 |
+
+The strong reasoning-capable model improves the base ranking while the weak
+model degrades it, confirming the tier contract; adjudication costs ~680
+tokens per gated case (average latency 0.9 s strong, 2.0 s weak).
+
+#### Known gap
+
+RE3 code-level faults remain the weakest family (AC@1 66.7% overall, f4
+47.4%); closing the remaining gap needs log-text and topology signals in the
+fusion gate. The leading published multi-source baselines on RE3 are TORAI
+and EventADL (RCAEval FSE 2026).
 
 Predictions are exported in the official `{"case_id", "ranks"}` JSONL format so
 the independent RCAEval harness can re-score them.

@@ -20,7 +20,7 @@
  *      (`scripts/load-rcaeval.py export_cache`): float64 row-major matrices
  *      plus `index.json` with `faultIndex` derived from `inject_time`.
  *   2. Node reads each matrix, scores every metric column with
- *      RobustScorer (median shift / IQR, log1p, per-service sum).
+ *      RobustScorer (median shift / IQR, per-service sum).
  *   3. Official metrics are aggregated per dataset, system, and fault type.
  *   4. `predictions.jsonl` is written in the official RCAEval agent format
  *      so an independent scorer can re-score it.
@@ -95,7 +95,7 @@ function ensureCache(opts: RunnerOptions): CaseEntry[] {
   const indexPath = join(opts.cacheDir, 'index.json');
   const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
   const keyPath = join(opts.cacheDir, '.cache-key');
-  const key = `${opts.casesFile}:${opts.suite}:${opts.limit ?? 'all'}`;
+  const key = `v2:${opts.casesFile}:${opts.suite}:${opts.limit ?? 'all'}`;
   const needsExport = !existsSync(indexPath) || !existsSync(keyPath) ||
     readFileSync(keyPath, 'utf-8').trim() !== key;
   if (needsExport) {
@@ -245,7 +245,7 @@ function renderMarkdown(
     '# RCAEval Real-Data Benchmark Results',
     '',
     `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
-    '> Method: RobustScorer (median shift / IQR, log1p, per-service sum) + official RCAEval service-level metrics',
+    `> Method: RobustScorer (median shift / IQR, ${scorerFingerprint.transform}, per-service ${scorerFingerprint.aggregation}) + official RCAEval service-level metrics`,
     `> Fingerprint: ${JSON.stringify(scorerFingerprint)}`,
     '',
     '## Overall (service-level)',

@@ -457,8 +457,8 @@ Output strictly as JSON (no markdown, no extra text):
    * Robust multi-metric diagnosis (v3).
    *
    * Scores every metric column with {@link RobustScorer} — robust median
-   * shift divided by the normal-window IQR (MAD/std fallback), log1p
-   * compressed and summed per service — then ranks services. This replaces
+   * shift divided by the normal-window IQR (MAD/std fallback), summed
+   * and summed per service — then ranks services. This replaces
    * the earlier max-deviation scorer whose isolated-spike sensitivity and
    * hardcoded `Math.min` changepoint merge degraded ranking accuracy.
    *

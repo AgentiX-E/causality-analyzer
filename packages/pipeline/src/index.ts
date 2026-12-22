@@ -62,6 +62,11 @@ export type {
   RobustScorerConfig, RobustAggregation, RobustTransform, RobustScaleFallback,
   MetricContribution, ServiceScore, RobustScoreResult, RobustScoreOptions,
 } from './analyze/index.js';
+export { MultiSourceScorer, bucketTraceSpans, traceShiftsFromBuckets } from './analyze/index.js';
+export type {
+  TraceSpan, TraceBucket, TraceBuckets, TraceShift, MultiSourceConfig,
+  MetricCandidate, MultiSourceResult,
+} from './analyze/index.js';
 
 // Agent
 export { RCAgent } from './agent/rca-agent.js';

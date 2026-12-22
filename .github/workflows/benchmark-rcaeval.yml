@@ -78,6 +78,27 @@ jobs:
           if [ -n "${LIMIT}" ]; then ARGS="${ARGS} --limit ${LIMIT}"; fi
           npx tsx benchmark/run-rcaeval-real.ts ${ARGS}
 
+      - name: Export trace buckets
+        if: matrix.suite != 'RE1'
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          python3 scripts/export-rcaeval-traces.py \
+            benchmark-data/rcaeval cases.parquet \
+            benchmark-data/rcaeval-traces-${SUITE}.json ${SUITE}
+
+      - name: Run multi-source benchmark (metric + trace fusion)
+        if: matrix.suite != 'RE1'
+        env:
+          SUITE: ${{ matrix.suite }}
+          SPLIT: ${{ github.event.inputs.split || 'detect' }}
+          LIMIT: ${{ github.event.inputs.limit || '' }}
+        run: |
+          cd packages/pipeline
+          ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache"
+          ARGS="${ARGS} --traces ../../benchmark-data/rcaeval-traces-${SUITE}.json --out benchmark-results"
+          npx tsx benchmark/run-rcaeval-multisource.ts ${ARGS}
+
       - name: Upload benchmark results
         if: always()
         uses: actions/upload-artifact@v7
@@ -86,5 +107,7 @@ jobs:
           path: |
             packages/pipeline/benchmark-results/benchmark-rcaeval-real-*.md
             packages/pipeline/benchmark-results/benchmark-rcaeval-real-*.json
+            packages/pipeline/benchmark-results/benchmark-rcaeval-multisource-*.md
+            packages/pipeline/benchmark-results/benchmark-rcaeval-multisource-*.json
             packages/pipeline/benchmark-results/rcaeval-predictions-*.jsonl
           retention-days: 90

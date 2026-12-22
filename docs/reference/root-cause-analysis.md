@@ -267,3 +267,107 @@ console.log(consolidated.rootCauses); // Top-5 across all modalities
 | Require consensus across modalities | `voting` |
 
 [← Back to User Guide](../user-guide.md)
+
+---
+
+## RobustScorer
+
+**Family:** Statistical time-series scoring (metric-only)
+
+Scores every service from the pre/post anomaly split of each metric column:
+median shift normalized by the interquartile range (MAD/std fallback), plus
+a relative dispersion floor (`minScaleFraction = 0.08`) to avoid amplifying
+flat counters. The default aggregation sums the per-column normalized shifts
+and the default transform is `linear` (v1.3.0) — `sqrt` and `log1p` remain
+optionally available for extremely spiky signals.
+
+```typescript
+import { RobustScorer } from '@agentix-e/causality-analyzer-pipeline';
+
+const scorer = new RobustScorer({ transform: 'linear', aggregation: 'sum', minScaleFraction: 0.08 });
+const result = scorer.score(metricFrames, splitTimeMs);
+console.log(scorer.describe());       // version + config fingerprint
+console.log(result.ranking.slice(0, 3));
+```
+
+---
+
+## MultiSourceScorer
+
+**Family:** Metric + trace fusion with conservative gating
+
+Upgrades a metric ranking with trace worst-case latency only when the metric
+decision is ambiguous **and** the trace evidence shows an isolated spike:
+
+| Condition | Default | Meaning |
+|-----------|---------|---------|
+| `ambiguousMargin` | `0.5` | metric top-1/top-2 relative margin must be below this |
+| `minTraceRatio` | `2` | post/pre worst-case span duration ratio must be at least this |
+| `minTraceMargin` | `0.4` | relative margin between the top two trace ratios |
+| `minSamplesPerWindow` | `5` | spans required in both pre and post windows |
+| `bucketMs` | `60000` | bucket width used when compressing raw spans |
+
+Raw spans are compressed per minute before scoring, so peak memory stays
+bounded and callers can stream spans into `bucketTraceSpans`. Confident
+metric rankings are never overridden.
+
+```typescript
+import {
+  MultiSourceScorer,
+  bucketTraceSpans,
+  traceShiftsFromBuckets,
+} from '@agentix-e/causality-analyzer-pipeline';
+
+const buckets = bucketTraceSpans(spans, 60_000);        // TraceBuckets
+const shifts = traceShiftsFromBuckets(buckets, splitTimeMs, 5, 60_000);
+
+const scorer = new MultiSourceScorer({ ambiguousMargin: 0.5, minTraceRatio: 2 });
+const fused = scorer.score(result.ranking, buckets, splitTimeMs);
+console.log(fused.ranking, fused.source, fused.overridden, fused.reason);
+```
+
+`score()` returns the final `ranking`, whether it was `overridden`,
+`source` (`metric` / `trace` / `none`), the margins used by the gate, all
+`traceShifts`, and a human-readable `reason` for audits.
+
+---
+
+## LLM Service Adjudication
+
+**Family:** Optional LLM reranking (provider-agnostic)
+
+`LLMServiceAdjudicator` asks a configured `LLMProvider` to choose among the
+top statistical candidates when the metric margin is small. The prompt only
+contains candidate metadata (service name, score, share, top metric
+contributions) — never raw series or ground-truth labels. Any provider
+failure, non-JSON response or out-of-list choice falls back to the
+statistical top-1 with `usedFallback: true`, so the component can only be as
+harmful as the model output it is allowed to accept.
+
+```typescript
+import { LLMServiceAdjudicator, createLLMProvider } from '@agentix-e/causality-analyzer-pipeline';
+
+const provider = createLLMProvider({ provider: 'zhipu', tier: 'strong', model: 'glm-4-plus' });
+const adjudicator = new LLMServiceAdjudicator({
+  provider,
+  maxCandidates: 5,
+  maxMetricsPerCandidate: 3,
+  maxTokens: 220,
+});
+
+if (adjudicator.isConfigured) {
+  const decision = await adjudicator.adjudicate({
+    candidates,              // top statistical candidates, best first
+    system: 'TrainTicket',
+    faultHint: 'code',
+  });
+  console.log(decision.service, decision.confidence, decision.usedFallback, decision.usage);
+}
+```
+
+`buildAdjudicationMessages(input, maxCandidates, maxMetricsPerCandidate)` is
+exported for prompt inspection and token-budget tests without a network call.
+Providers are pluggable (`deepseek`, `zhipu`, `openai-compatible`) and API
+keys are read from environment variables only.
+
+[← Back to User Guide](../user-guide.md)

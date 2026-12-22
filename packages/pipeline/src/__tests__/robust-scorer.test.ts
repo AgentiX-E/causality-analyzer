@@ -433,7 +433,7 @@ describe('RobustScorer.describe', () => {
       transform: 'sqrt',
       scale: 'mad',
       minScaleFraction: 0.08,
-      version: '1.2.1',
+      version: '1.3.0',
     });
   });
 

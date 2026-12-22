@@ -111,7 +111,7 @@ function ensureCache(opts: LlmRunnerOptions): CaseEntry[] {
   const indexPath = join(opts.cacheDir, 'index.json');
   const scriptPath = join(import.meta.dirname, '..', '..', '..', 'scripts', 'load-rcaeval.py');
   const keyPath = join(opts.cacheDir, '.cache-key');
-  const key = `${opts.casesFile}:${opts.suite}:all`;
+  const key = `v2:${opts.casesFile}:${opts.suite}:all`;
   const needsExport = !existsSync(indexPath) || !existsSync(keyPath) ||
     readFileSync(keyPath, 'utf-8').trim() !== key;
   if (needsExport) {
