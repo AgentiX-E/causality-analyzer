@@ -30,6 +30,19 @@ export interface NeuralMechanismConfig {
   l2Reg?: number;
   /** Convergence tolerance on gradient norm (default: 1e-5) */
   gtol?: number;
+  /** PRNG seed for weight initialization (default: 42, deterministic) */
+  seed?: number;
+}
+
+const DEFAULT_FFN_SEED = 42;
+
+/** Deterministic LCG producing values in [0, 1). */
+function makeRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
 }
 
 /** Trained FFN mechanism: X = FFN(parents) + ε */
@@ -132,6 +145,7 @@ export function trainFFNMechanism(
   const maxIter = config.maxIter ?? 500;
   const l2Reg = config.l2Reg ?? 1e-4;
   const gtol = config.gtol ?? 1e-5;
+  const random = makeRandom(config.seed ?? DEFAULT_FFN_SEED);
 
   // Edge case: no parents — use mean prediction
   if (inputDim === 0) {
@@ -168,7 +182,7 @@ export function trainFFNMechanism(
     const scale = Math.sqrt(2 / (fanIn + fanOut));
     const w = new Float64Array(fanIn * fanOut);
     const b = new Float64Array(fanOut);
-    for (let i = 0; i < w.length; i++) w[i] = (Math.random() * 2 - 1) * scale;
+    for (let i = 0; i < w.length; i++) w[i] = (random() * 2 - 1) * scale;
     weights.push(w);
     biases.push(b);
   }

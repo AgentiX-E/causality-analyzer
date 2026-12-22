@@ -1,0 +1,797 @@
+{
+  "schemaVersion": "1.0.0",
+  "matrixId": "core-probe-matrix",
+  "epoch": 1,
+  "description": "Deterministic labelled probe matrix covering orientation, ranking, structural invariants and fail-closed edge cases.",
+  "rankingK": 2,
+  "thresholds": {
+    "directionAccuracy": {
+      "min": 0.99
+    },
+    "precisionAtK": {
+      "min": 0.99
+    },
+    "recallAtK": {
+      "min": 0.6
+    },
+    "mrr": {
+      "min": 0.99
+    },
+    "ndcgAtK": {
+      "min": 0.99
+    }
+  },
+  "cases": [
+    {
+      "id": "orientation-v-structure-01",
+      "group": "orientation",
+      "description": "Two independent causes X and Y each point into collider Z; PC recovers both directed edges.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "X",
+            "Y",
+            "Z"
+          ],
+          "edges": []
+        },
+        "dataset": {
+          "columns": [
+            "X",
+            "Y",
+            "Z"
+          ],
+          "rows": [
+            [
+              0.194112,
+              -0.40147,
+              -0.142246
+            ],
+            [
+              0.974184,
+              0.344371,
+              1.155182
+            ],
+            [
+              0.739787,
+              0.830653,
+              1.287787
+            ],
+            [
+              0.994746,
+              -0.580732,
+              0.400021
+            ],
+            [
+              0.98552,
+              -0.881932,
+              0.169829
+            ],
+            [
+              -0.939493,
+              -0.856013,
+              -1.512986
+            ],
+            [
+              0.848027,
+              0.619158,
+              1.282673
+            ],
+            [
+              -0.872574,
+              0.236237,
+              -0.596731
+            ],
+            [
+              -0.592203,
+              0.784638,
+              0.051619
+            ],
+            [
+              0.605465,
+              -0.707312,
+              -0.06821
+            ],
+            [
+              0.432977,
+              0.477576,
+              0.808061
+            ],
+            [
+              0.635241,
+              0.671704,
+              1.133331
+            ],
+            [
+              -0.927604,
+              -0.321981,
+              -1.127401
+            ],
+            [
+              0.317709,
+              -0.233845,
+              0.078804
+            ],
+            [
+              0.580372,
+              -0.374222,
+              0.260402
+            ],
+            [
+              0.116173,
+              -0.598873,
+              -0.378342
+            ],
+            [
+              0.14812,
+              -0.169762,
+              -0.022668
+            ],
+            [
+              0.680532,
+              0.201583,
+              0.759072
+            ],
+            [
+              0.434895,
+              0.173738,
+              0.520343
+            ],
+            [
+              0.147461,
+              -0.525283,
+              -0.328887
+            ],
+            [
+              0.182569,
+              0.050134,
+              0.19989
+            ],
+            [
+              -0.409995,
+              -0.09619,
+              -0.487983
+            ],
+            [
+              0.542375,
+              -0.595291,
+              -0.026031
+            ],
+            [
+              0.700352,
+              0.207737,
+              0.808264
+            ],
+            [
+              0.864422,
+              -0.502617,
+              0.373929
+            ],
+            [
+              -0.212967,
+              0.26318,
+              0.036895
+            ],
+            [
+              -0.536739,
+              -0.615906,
+              -0.964057
+            ],
+            [
+              -0.999278,
+              -0.433697,
+              -1.218613
+            ],
+            [
+              0.532658,
+              -0.135812,
+              0.357458
+            ],
+            [
+              0.018557,
+              -0.49216,
+              -0.397789
+            ]
+          ]
+        },
+        "pairs": [
+          {
+            "left": "X",
+            "right": "Z"
+          },
+          {
+            "left": "Y",
+            "right": "Z"
+          }
+        ]
+      },
+      "expected": {
+        "orientations": [
+          {
+            "source": "X",
+            "target": "Z"
+          },
+          {
+            "source": "Y",
+            "target": "Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "orientation-v-structure-02",
+      "group": "orientation",
+      "description": "Second v-structure probe with different variable names and seed.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B",
+            "C"
+          ],
+          "edges": []
+        },
+        "dataset": {
+          "columns": [
+            "A",
+            "B",
+            "C"
+          ],
+          "rows": [
+            [
+              0.637771,
+              0.257322,
+              0.707616
+            ],
+            [
+              -0.907927,
+              -0.113962,
+              -0.822039
+            ],
+            [
+              0.480031,
+              -0.345257,
+              0.132366
+            ],
+            [
+              0.492164,
+              -0.008151,
+              0.389161
+            ],
+            [
+              -0.766905,
+              -0.820718,
+              -1.294322
+            ],
+            [
+              0.873348,
+              -0.188916,
+              0.574774
+            ],
+            [
+              -0.023272,
+              0.505912,
+              0.352323
+            ],
+            [
+              -0.206613,
+              0.464103,
+              0.189089
+            ],
+            [
+              -0.877816,
+              0.709159,
+              -0.206961
+            ],
+            [
+              0.807364,
+              0.982815,
+              1.39833
+            ],
+            [
+              0.473424,
+              0.582447,
+              0.846883
+            ],
+            [
+              0.238619,
+              0.40214,
+              0.536577
+            ],
+            [
+              -0.219436,
+              -0.33391,
+              -0.427328
+            ],
+            [
+              0.811168,
+              -0.765125,
+              0.130669
+            ],
+            [
+              0.98945,
+              0.749717,
+              1.438738
+            ],
+            [
+              0.239879,
+              0.365831,
+              0.452249
+            ],
+            [
+              0.846853,
+              0.100397,
+              0.815976
+            ],
+            [
+              -0.88219,
+              -0.144223,
+              -0.84088
+            ],
+            [
+              -0.493411,
+              0.661077,
+              0.088761
+            ],
+            [
+              -0.95045,
+              -0.308505,
+              -1.016391
+            ],
+            [
+              0.873244,
+              -0.249467,
+              0.518283
+            ],
+            [
+              -0.57216,
+              0.148001,
+              -0.37089
+            ],
+            [
+              0.079054,
+              0.611809,
+              0.545329
+            ],
+            [
+              -0.999736,
+              -0.018365,
+              -0.8517
+            ],
+            [
+              -0.989286,
+              0.846502,
+              -0.244834
+            ],
+            [
+              0.284271,
+              0.866507,
+              0.855612
+            ],
+            [
+              -0.381761,
+              0.397988,
+              0.001512
+            ],
+            [
+              -0.605623,
+              -0.552273,
+              -0.921177
+            ],
+            [
+              0.307525,
+              -0.201966,
+              0.139837
+            ],
+            [
+              -0.920533,
+              0.080352,
+              -0.697256
+            ]
+          ]
+        },
+        "pairs": [
+          {
+            "left": "A",
+            "right": "C"
+          },
+          {
+            "left": "B",
+            "right": "C"
+          }
+        ]
+      },
+      "expected": {
+        "orientations": [
+          {
+            "source": "A",
+            "target": "C"
+          },
+          {
+            "source": "B",
+            "target": "C"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ranking-deviation-01",
+      "group": "ranking",
+      "description": "Ranking probe: the service with the largest baseline-relative deviation must be ranked first; svc-d is a distractor.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "svc-a",
+            "svc-b",
+            "svc-c",
+            "svc-d"
+          ],
+          "edges": []
+        },
+        "dataset": {
+          "columns": [
+            "svc-a",
+            "svc-b",
+            "svc-c",
+            "svc-d"
+          ],
+          "rows": [
+            [
+              10,
+              100,
+              20,
+              5
+            ],
+            [
+              11,
+              98,
+              21,
+              5.4
+            ],
+            [
+              9,
+              102,
+              19,
+              4.6
+            ],
+            [
+              10.5,
+              99,
+              20.5,
+              5.2
+            ],
+            [
+              12,
+              97,
+              23,
+              4.8
+            ],
+            [
+              8,
+              103,
+              18,
+              5.1
+            ],
+            [
+              10.2,
+              100.5,
+              20.2,
+              4.9
+            ],
+            [
+              34,
+              130,
+              92,
+              6.5
+            ]
+          ]
+        },
+        "candidates": [
+          "svc-a",
+          "svc-b",
+          "svc-c",
+          "svc-d"
+        ]
+      },
+      "expected": {
+        "ranking": [
+          "svc-c",
+          "svc-a",
+          "svc-b"
+        ]
+      }
+    },
+    {
+      "id": "invariant-single-node",
+      "group": "invariants",
+      "description": "A graph with one node and no edges satisfies the single-node invariant.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "Only"
+          ],
+          "edges": []
+        }
+      },
+      "expected": {
+        "invariant": {
+          "kind": "single_node"
+        }
+      }
+    },
+    {
+      "id": "invariant-disconnected-components",
+      "group": "invariants",
+      "description": "Two disconnected components satisfy the component-count invariant.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "edges": [
+            {
+              "source": "A",
+              "target": "B"
+            },
+            {
+              "source": "C",
+              "target": "D"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "invariant": {
+          "kind": "component_count",
+          "value": 2
+        }
+      }
+    },
+    {
+      "id": "invariant-no-edges",
+      "group": "invariants",
+      "description": "Multiple isolated nodes satisfy the no-edges invariant.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "P",
+            "Q"
+          ],
+          "edges": []
+        }
+      },
+      "expected": {
+        "invariant": {
+          "kind": "no_edges"
+        }
+      }
+    },
+    {
+      "id": "edge-empty-graph",
+      "group": "edge-cases",
+      "description": "Empty node set fails closed.",
+      "input": {
+        "graph": {
+          "nodes": [],
+          "edges": []
+        }
+      },
+      "expected": {
+        "errorCode": "DEGENERATE_GRAPH"
+      }
+    },
+    {
+      "id": "edge-unknown-node",
+      "group": "edge-cases",
+      "description": "Edge referencing an unknown node fails closed.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B"
+          ],
+          "edges": [
+            {
+              "source": "A",
+              "target": "C"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "errorCode": "UNKNOWN_NODE"
+      }
+    },
+    {
+      "id": "edge-self-loop",
+      "group": "edge-cases",
+      "description": "Self-loop fails closed as a cycle.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A"
+          ],
+          "edges": [
+            {
+              "source": "A",
+              "target": "A"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "errorCode": "CYCLIC_GRAPH"
+      }
+    },
+    {
+      "id": "edge-duplicate-edge",
+      "group": "edge-cases",
+      "description": "Duplicate directed edge fails closed.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B"
+          ],
+          "edges": [
+            {
+              "source": "A",
+              "target": "B"
+            },
+            {
+              "source": "A",
+              "target": "B"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "errorCode": "DUPLICATE_EDGE"
+      }
+    },
+    {
+      "id": "edge-cyclic-graph",
+      "group": "edge-cases",
+      "description": "Directed three-node cycle fails closed.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B",
+            "C"
+          ],
+          "edges": [
+            {
+              "source": "A",
+              "target": "B"
+            },
+            {
+              "source": "B",
+              "target": "C"
+            },
+            {
+              "source": "C",
+              "target": "A"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "errorCode": "CYCLIC_GRAPH"
+      }
+    },
+    {
+      "id": "edge-zero-variance",
+      "group": "edge-cases",
+      "description": "Constant column has zero variance and fails closed.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B"
+          ],
+          "edges": []
+        },
+        "dataset": {
+          "columns": [
+            "A",
+            "B"
+          ],
+          "rows": [
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              5
+            ]
+          ]
+        }
+      },
+      "expected": {
+        "errorCode": "ZERO_VARIANCE"
+      }
+    },
+    {
+      "id": "edge-singular-input",
+      "group": "edge-cases",
+      "description": "Collinear columns produce a singular correlation matrix and fail closed.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B"
+          ],
+          "edges": []
+        },
+        "dataset": {
+          "columns": [
+            "A",
+            "B"
+          ],
+          "rows": [
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              6
+            ],
+            [
+              4,
+              8
+            ],
+            [
+              5,
+              10
+            ]
+          ]
+        }
+      },
+      "expected": {
+        "errorCode": "SINGULAR_INPUT"
+      }
+    },
+    {
+      "id": "edge-empty-dataset",
+      "group": "edge-cases",
+      "description": "Dataset without rows fails closed with ZERO_DENOMINATOR.",
+      "input": {
+        "graph": {
+          "nodes": [
+            "A",
+            "B"
+          ],
+          "edges": []
+        },
+        "dataset": {
+          "columns": [
+            "A",
+            "B"
+          ],
+          "rows": []
+        }
+      },
+      "expected": {
+        "errorCode": "ZERO_DENOMINATOR"
+      }
+    }
+  ]
+}

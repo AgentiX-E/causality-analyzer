@@ -743,6 +743,10 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer discover da
 # CIRCA root cause analysis
 npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer analyze incident.json --slis CPU,Latency
 
+# Deterministic probe evaluation with double-run byte-identical gate
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer evaluate \
+  --artifact evaluation-evidence.json
+
 # HTTP API server (TLS/auth configured through environment variables)
 CAUSALITY_API_TOKEN=... CAUSALITY_TLS_CERT=... CAUSALITY_TLS_KEY=... \
   npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --port 3000
@@ -752,6 +756,16 @@ Architecture: CLI parses arguments → instantiates CausalityServer (or runs the
 requested algorithm in-process) → delegates all logic. TLS/mTLS, bearer token
 authentication and storage connection are configured through environment
 variables (`CAUSALITY_TLS_*`, `CAUSALITY_MTLS_*`, `CAUSALITY_API_TOKEN`).
+
+The `evaluate` command runs `packages/pipeline/src/evaluation/`: a strict zod
+probe-matrix schema (`core-probe-matrix.v1.json`, 14 labelled cases), fail-closed
+numeric/graph guards, pure deterministic metrics (6-decimal half-up rounding,
+lexicographic tie-breaks), a provider-agnostic `CausalEvaluationAdapter`
+contract with a built-in PC reference adapter, canonical-JSON evidence
+artifacts with SHA-256 digests, a double-run determinism gate and an ablation
+protocol that rejects unwired feature flags. All failures carry one of 20
+stable `EvaluationError` codes; see
+[Model Evaluation Reference](reference/model-evaluation.md#deterministic-causal-evaluation-evaluate).
 
 ---
 

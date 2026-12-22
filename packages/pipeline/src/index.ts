@@ -209,3 +209,28 @@ export { CONSTANTS, clamp, safeDiv, safeLog } from './constants.js';
 // ── Benchmark ────────────────────────────────────────────────
 export { runBenchmark, computeSHD, formatBenchmarkTable, asiaGraph, sachsGraph, mBiasGraph, butterflyGraph, childGraph, alarmGraph, randomDAG, generateLinearData } from './benchmark.js';
 export type { BenchmarkResult, AlgorithmResult } from './benchmark.js';
+
+// ── Deterministic Causal Evaluation ──────────────────────────
+export {
+  EVALUATION_ERROR_CODES, EvaluationError, isEvaluationError,
+  canonicalJson, digestOf, sanitizeForDigest, sha256Hex, sortKeysDeep,
+  assertFiniteNumber, validateDatasetNonSingular, validateDatasetNumeric,
+  validateDatasetVariance, validateGraph, validateInputReferences, validateThresholdMap,
+  directionAccuracy, meanReciprocalRank, ndcgAtK, precisionAtK,
+  rankByDescendingScore, recallAtK, roundMetric,
+  ABLATION_REPORT_SCHEMA_VERSION, DEFAULT_RANKING_K, EVIDENCE_SCHEMA_VERSION,
+  PROBE_MATRIX_SCHEMA_VERSION, assertSupportedSchemaVersion, parseProbeMatrix, parseThresholds,
+  REFERENCE_ADAPTER_ID, REFERENCE_ADAPTER_VERSION, ReferenceProbeAdapter, createReferenceAdapter,
+  digestProbeMatrix, evaluateProbeMatrix, generateEvidenceArtifact,
+  runEvaluationWithDoubleRun, serializeEvidence, verifyEvidenceArtifact,
+  runAblationProtocol, serializeAblationReport, getBuiltinProbeMatrix, METRIC_DIMENSIONS,
+} from './evaluation/index.js';
+export type {
+  EvaluationErrorCode, EvaluationErrorOptions, AblationArm, AblationArmReport,
+  AblationProtocolInput, AblationReport, AblationRevertCriteria, FeatureFlagDeclaration,
+  AdapterPrediction, CausalEvaluationAdapter, DoubleRunResult, EvaluationEvidence,
+  EvidenceArtifact, EvidenceCase, EvidenceGroup, EvidenceSummary, ExpectedOrientation,
+  MetricDimension, MetricThreshold, PredictedOrientation, ProbeCase, ProbeDataset,
+  ProbeExpectation, ProbeGraph, ProbeGraphEdge, ProbeInput, ProbeInvariant,
+  ProbeMatrix, ProbePair, ThresholdMap, ThresholdResult, TraceStep,
+} from './evaluation/index.js';

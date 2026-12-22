@@ -28,7 +28,8 @@
 | Streaming | ✗ | ✗ | **Sliding window OnlinePC + drift detection** |
 | Model Serialization | ✗ | ✗ | **CausalGraph + SCM + FFNMechanism JSON** |
 | Graph Similarity | ✗ | ✗ | **Causal structural fingerprint + Cosine** |
-| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4305) + Playwright E2E + Neo4j** |
+| Deterministic Evaluation | ✗ | ✗ | **Versioned probe matrix + evidence artifact + ablation protocol** |
+| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4372) + Playwright E2E + Neo4j** |
 
 ## Quick Start
 
@@ -100,6 +101,14 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --por
 # POST /discover /analyze /estimate
 ```
 
+### Deterministic Evaluation
+
+```bash
+npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer evaluate \
+  --artifact evaluation-evidence.json
+# Accepted: true (14/14 probes passed, digest <sha256>)
+```
+
 ## Feature Map
 
 **Causal Discovery**: PC (stable), FCI (R1-R10), **BOSS** (permutation+GST, NeurIPS 2023), **GFCI** (hybrid PAG), **RFCI** (fast PAG), GES (BIC), LiNGAM (non-Gaussian), NOTEARS (neural+L-BFGS), Grow-Shrink, KCI (kernel), RCD (hybrid BIC), CD-NOD (domain shifts), MVPC (missing values), GRaSP (L1-regularized), TS-ICD (time-series), targeted discovery, OnlinePC (streaming)
@@ -126,6 +135,8 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --por
 
 **Streaming + Drift**: OnlinePC sliding-window discovery, Welford incremental covariance, stability scoring, graph drift detection (SHD-based)
 
+**Deterministic Evaluation**: versioned probe matrix (orientation/ranking/invariants/fail-closed edge cases), 20-code `EvaluationError` taxonomy, 6-decimal metrics, canonical-JSON evidence artifacts, double-run byte-identical gate, provider-agnostic adapter contract, ablation protocol with unwired-flag rejection
+
 **Visualization**: Canvas2D causal DAG (directed edges + arrowheads), uPlot time series, Lit 3 Web Components, screen-reader ARIA support, keyboard navigation
 
 ## Packages
@@ -144,7 +155,7 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer serve --por
 ```bash
 pnpm install
 pnpm run --filter @agentix-e/causality-analyzer-core build
-pnpm -r test       # 4305 tests (426 core + 3588 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
+pnpm -r test       # 4372 tests (426 core + 3655 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
 pnpm -r lint       # ESLint, 6 packages, 0 errors
 ```
 

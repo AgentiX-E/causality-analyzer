@@ -30,6 +30,26 @@ describe('FFNMechanism', () => {
     expect(Math.abs(pred - 5)).toBeLessThan(2.0);
   });
 
+  it('is deterministic for a fixed seed', () => {
+    const n = 60;
+    const inputDim = 2;
+    const X = new Float64Array(n * inputDim);
+    const y = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const x1 = (i % 10) / 10;
+      const x2 = ((i * 3 + 1) % 11) / 11;
+      X[i * inputDim] = x1;
+      X[i * inputDim + 1] = x2;
+      y[i] = 2 * x1 + 3 * x2 + 0.1;
+    }
+    const a = trainFFNMechanism(X, y, n, inputDim, 'Y', { seed: 7, maxIter: 50 });
+    const b = trainFFNMechanism(X, y, n, inputDim, 'Y', { seed: 7, maxIter: 50 });
+    const c = trainFFNMechanism(X, y, n, inputDim, 'Y', { seed: 8, maxIter: 50 });
+    expect(a.forward([0.5, 0.5])).toBe(b.forward([0.5, 0.5]));
+    expect(a.toJSON()).toEqual(b.toJSON());
+    expect(a.toJSON()).not.toEqual(c.toJSON());
+  });
+
   it('handles no-parents case', () => {
     const y = new Float64Array([1, 2, 3, 4, 5]);
     const mech = trainFFNMechanism(new Float64Array(0), y, 5, 0, 'Root');

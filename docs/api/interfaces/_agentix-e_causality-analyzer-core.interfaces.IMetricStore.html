@@ -17,14 +17,14 @@
 <p>Typical backends: better-sqlite3 (embed), PostgreSQL (remote).</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">IMetricStore</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-call-signature" href="#readmetrics-1">readMetrics</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#readmetricss">S</a> <span class="tsd-signature-keyword">extends</span> <a href="../types/_agentix-e_causality-analyzer-core.table.TableSchema.html" class="tsd-signature-type tsd-kind-type-alias">TableSchema</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>        <span class="tsd-kind-parameter">query</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-core.types.MetricQuery.html" class="tsd-signature-type tsd-kind-interface">MetricQuery</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../classes/_agentix-e_causality-analyzer-core.table.ColumnarTable.html" class="tsd-signature-type tsd-kind-class">ColumnarTable</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#readmetricss">S</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#writedetections-1">writeDetections</a><span class="tsd-signature-symbol">(</span><br/>        <span class="tsd-kind-parameter">detections</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-core.types.DetectionResult.html" class="tsd-signature-type tsd-kind-interface">DetectionResult</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>        <span class="tsd-kind-parameter">signal</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">AbortSignal</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="8677">
+<section class="tsd-panel tsd-hierarchy" data-refl="8989">
 <h4>Hierarchy (<a href="../hierarchy.html#@agentix-e/causality-analyzer-core.interfaces.IMetricStore">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">IMetricStore</span>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><a href="_agentix-e_causality-analyzer-core.interfaces.IRelationalStore.html" class="tsd-signature-type tsd-kind-interface">IRelationalStore</a></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/core/src/interfaces/index.ts#L40">packages/core/src/interfaces/index.ts:40</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/core/src/interfaces/index.ts#L40">packages/core/src/interfaces/index.ts:40</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -56,7 +56,7 @@
 <li><span><span class="tsd-kind-parameter">query</span>: <a href="_agentix-e_causality-analyzer-core.types.MetricQuery.html" class="tsd-signature-type tsd-kind-interface">MetricQuery</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../classes/_agentix-e_causality-analyzer-core.table.ColumnarTable.html" class="tsd-signature-type tsd-kind-class">ColumnarTable</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#readmetricss">S</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/core/src/interfaces/index.ts#L42">packages/core/src/interfaces/index.ts:42</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/core/src/interfaces/index.ts#L42">packages/core/src/interfaces/index.ts:42</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="writedetections"><span>write<wbr/>Detections</span><a href="#writedetections" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -72,7 +72,7 @@
 <li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">signal</span>: <span class="tsd-signature-type">AbortSignal</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/core/src/interfaces/index.ts#L45">packages/core/src/interfaces/index.ts:45</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/core/src/interfaces/index.ts#L45">packages/core/src/interfaces/index.ts:45</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

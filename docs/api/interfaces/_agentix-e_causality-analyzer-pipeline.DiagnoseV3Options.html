@@ -13,7 +13,7 @@
 <h1>Interface DiagnoseV3Options</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">DiagnoseV3Options</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#anomalyscorethreshold">anomalyScoreThreshold</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#detectsplit">detectSplit</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#graphboost">graphBoost</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#metricnames">metricNames</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#multisourceconfig">multiSourceConfig</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Partial</span><span class="tsd-signature-symbol">&lt;</span><a href="_agentix-e_causality-analyzer-pipeline.MultiSourceConfig.html" class="tsd-signature-type tsd-kind-interface">MultiSourceConfig</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#scorerconfig">scorerConfig</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Partial</span><span class="tsd-signature-symbol">&lt;</span><a href="_agentix-e_causality-analyzer-pipeline.RobustScorerConfig.html" class="tsd-signature-type tsd-kind-interface">RobustScorerConfig</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#skipgraph">skipGraph</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#splitindex">splitIndex</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#splittimems">splitTimeMs</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#tracebuckets">traceBuckets</a><span class="tsd-signature-symbol">?:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.TraceBuckets.html" class="tsd-signature-type tsd-kind-type-alias">TraceBuckets</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L38">packages/pipeline/src/agent/rca-agent.ts:38</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L38">packages/pipeline/src/agent/rca-agent.ts:38</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -41,56 +41,56 @@
 <div class="tsd-comment tsd-typography"><p>Services scoring at or above this value are reported as anomalous (default: 1.0).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L48">packages/pipeline/src/agent/rca-agent.ts:48</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L48">packages/pipeline/src/agent/rca-agent.ts:48</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="detectsplit"><code class="tsd-tag">Optional</code><span>detect<wbr/>Split</span><a href="#detectsplit" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">detectSplit</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Detect the split with robust CUSUM when <code>splitIndex</code> is omitted (default: true).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L44">packages/pipeline/src/agent/rca-agent.ts:44</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L44">packages/pipeline/src/agent/rca-agent.ts:44</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="graphboost"><code class="tsd-tag">Optional</code><span>graph<wbr/>Boost</span><a href="#graphboost" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">graphBoost</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Multiplier applied to root services of the discovered graph (default: 1.0, disabled).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L46">packages/pipeline/src/agent/rca-agent.ts:46</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L46">packages/pipeline/src/agent/rca-agent.ts:46</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="metricnames"><code class="tsd-tag">Optional</code><span>metric<wbr/>Names</span><a href="#metricnames" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">metricNames</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Metric column names matching <code>fullMetrics</code> columns (enables multi-metric scoring).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L40">packages/pipeline/src/agent/rca-agent.ts:40</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L40">packages/pipeline/src/agent/rca-agent.ts:40</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="multisourceconfig"><code class="tsd-tag">Optional</code><span>multi<wbr/>Source<wbr/>Config</span><a href="#multisourceconfig" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">multiSourceConfig</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Partial</span><span class="tsd-signature-symbol">&lt;</span><a href="_agentix-e_causality-analyzer-pipeline.MultiSourceConfig.html" class="tsd-signature-type tsd-kind-interface">MultiSourceConfig</a><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>Overrides forwarded to the internal <a href="../classes/_agentix-e_causality-analyzer-pipeline.MultiSourceScorer.html" class="tsd-kind-class">MultiSourceScorer</a>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L61">packages/pipeline/src/agent/rca-agent.ts:61</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L61">packages/pipeline/src/agent/rca-agent.ts:61</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="scorerconfig"><code class="tsd-tag">Optional</code><span>scorer<wbr/>Config</span><a href="#scorerconfig" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">scorerConfig</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Partial</span><span class="tsd-signature-symbol">&lt;</span><a href="_agentix-e_causality-analyzer-pipeline.RobustScorerConfig.html" class="tsd-signature-type tsd-kind-interface">RobustScorerConfig</a><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>Overrides forwarded to the internal RobustScorer.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L52">packages/pipeline/src/agent/rca-agent.ts:52</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L52">packages/pipeline/src/agent/rca-agent.ts:52</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="skipgraph"><code class="tsd-tag">Optional</code><span>skip<wbr/>Graph</span><a href="#skipgraph" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">skipGraph</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Skip PC discovery and return an empty graph.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L50">packages/pipeline/src/agent/rca-agent.ts:50</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L50">packages/pipeline/src/agent/rca-agent.ts:50</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="splitindex"><code class="tsd-tag">Optional</code><span>split<wbr/>Index</span><a href="#splitindex" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">splitIndex</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Explicit normal/incident split index; overrides changepoint detection.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L42">packages/pipeline/src/agent/rca-agent.ts:42</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L42">packages/pipeline/src/agent/rca-agent.ts:42</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="splittimems"><code class="tsd-tag">Optional</code><span>split<wbr/>Time<wbr/>Ms</span><a href="#splittimems" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">splitTimeMs</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
@@ -98,14 +98,14 @@
 Fusion is applied only when both <code>traceBuckets</code> and <code>splitTimeMs</code> are set.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L59">packages/pipeline/src/agent/rca-agent.ts:59</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L59">packages/pipeline/src/agent/rca-agent.ts:59</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="tracebuckets"><code class="tsd-tag">Optional</code><span>trace<wbr/>Buckets</span><a href="#tracebuckets" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">traceBuckets</span><span class="tsd-signature-symbol">?:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.TraceBuckets.html" class="tsd-signature-type tsd-kind-type-alias">TraceBuckets</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
 <div class="tsd-comment tsd-typography"><p>Optional trace worst-case latency buckets for metric + trace fusion.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/8de43a99e1670a32119f8edbf362c197d1d4e217/packages/pipeline/src/agent/rca-agent.ts#L54">packages/pipeline/src/agent/rca-agent.ts:54</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/agent/rca-agent.ts#L54">packages/pipeline/src/agent/rca-agent.ts:54</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

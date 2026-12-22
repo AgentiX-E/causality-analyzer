@@ -1437,6 +1437,47 @@ if (result.falsified) {
 }
 ```
 
+### 7.7 Deterministic Causal Evaluation
+
+Score any causal adapter against a versioned probe matrix, enforce per-metric
+thresholds and write a byte-reproducible evidence artifact. Validation and
+numeric failures are fail-closed with typed error codes.
+
+```bash
+# Built-in 14-case probe matrix with the reference adapter
+causal-analyzer evaluate --artifact evaluation-evidence.json
+
+# Custom matrix / thresholds / adapter module
+causal-analyzer evaluate my-matrix.json --artifact out/evidence.json \
+  --thresholds thresholds.json --adapter ./my-adapter.mjs
+```
+
+```typescript
+import {
+  createReferenceAdapter,
+  getBuiltinProbeMatrix,
+  runEvaluationWithDoubleRun,
+  verifyEvidenceArtifact,
+} from '@agentix-e/causality-analyzer-pipeline';
+
+const matrix = getBuiltinProbeMatrix();
+const { json, digest, evidence } = runEvaluationWithDoubleRun(matrix, createReferenceAdapter());
+console.log(`${evidence.summary.passed}/${evidence.summary.total} probes, digest ${digest}`);
+
+// Verify a stored artifact against the matrix; throws EvaluationError on
+// unsupported schema, stale epoch, matrix mismatch or tampered content digest.
+const verified = verifyEvidenceArtifact(json, matrix);
+console.log(`Verified artifact accepted: ${verified.accepted}`);
+```
+
+Metrics (`directionAccuracy`, `precisionAtK`, `recallAtK`, `mrr`, `ndcgAtK`) are
+rounded to 6 decimal places with deterministic lexicographic tie-breaks. The
+CLI exits `0` when accepted and `1` on rejection or `EvaluationError[<CODE>]`.
+Ablation comparisons use `runAblationProtocol`, which rejects unwired feature
+flags with `UNWIRED_FEATURE_FLAG`. See
+[Model Evaluation Reference](reference/model-evaluation.md#deterministic-causal-evaluation-evaluate)
+for the matrix schema, adapter contract, error taxonomy and schema-version rules.
+
 ---
 
 ## 8. Anomaly Detection

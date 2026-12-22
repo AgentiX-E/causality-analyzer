@@ -5,6 +5,7 @@
  * Usage:
  *   causal-analyzer discover <data.json> --nodes CPU,Memory,Latency
  *   causal-analyzer analyze <anomaly.json> --slis CPU,Latency
+ *   causal-analyzer evaluate [matrix.json] --artifact evaluation-evidence.json
  *   causal-analyzer serve --port 3000
  *   causal-analyzer version
  *
@@ -13,13 +14,25 @@
  *
  * @packageDocumentation
  */
-import { readFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { dirname, resolve } from 'path';
+import { pathToFileURL } from 'url';
 import { Matrix } from 'ml-matrix';
 import { CausalGraph } from './graph/causal-graph.js';
 import { pcAlgorithm } from './graph/pc.js';
 import { CIRCAPipeline } from './analyze/circa.js';
 import { CausalityServer } from './server.js';
 import { PACKAGE_VERSION } from './version.js';
+import {
+  createReferenceAdapter,
+  getBuiltinProbeMatrix,
+  isEvaluationError,
+  parseProbeMatrix,
+  parseThresholds,
+  runEvaluationWithDoubleRun,
+  EvaluationError,
+} from './evaluation/index.js';
+import type { CausalEvaluationAdapter } from './evaluation/index.js';
 
 const CLI_VERSION = PACKAGE_VERSION;
 
@@ -28,6 +41,9 @@ interface CliArgs {
   nodes?: string[];
   slis?: string[];
   port?: number;
+  artifact?: string;
+  thresholds?: string;
+  adapter?: string;
 }
 
 function parseArgs(argv: string[]): { cmd: string; args: CliArgs } {
@@ -39,13 +55,16 @@ function parseArgs(argv: string[]): { cmd: string; args: CliArgs } {
     if (a === '--nodes' && i + 1 < argv.length) { args.nodes = argv[++i].split(','); }
     else if (a === '--slis' && i + 1 < argv.length) { args.slis = argv[++i].split(','); }
     else if (a === '--port' && i + 1 < argv.length) { args.port = parseInt(argv[++i], 10); }
+    else if (a === '--artifact' && i + 1 < argv.length) { args.artifact = argv[++i]; }
+    else if (a === '--thresholds' && i + 1 < argv.length) { args.thresholds = argv[++i]; }
+    else if (a === '--adapter' && i + 1 < argv.length) { args.adapter = argv[++i]; }
     else if (!a.startsWith('--')) { args.file = a; }
     i++;
   }
   return { cmd, args };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   if (argv.length === 0) {
     console.log(`Causality Analyzer CLI v${CLI_VERSION}
@@ -53,6 +72,8 @@ function main(): void {
 Commands:
   discover <file.json> --nodes A,B,C    PC causal discovery
   analyze  <file.json> --slis CPU,Lat   CIRCA root cause analysis
+  evaluate [matrix.json] [--artifact evaluation-evidence.json]
+                                       Deterministic probe evaluation + double-run gate
   serve    --port 3000                  REST API server (with Auth)
   version                              Show version
 
@@ -66,6 +87,7 @@ Environment:
   switch (cmd) {
     case 'discover': execDiscover(args); break;
     case 'analyze': execAnalyze(args); break;
+    case 'evaluate': await execEvaluate(args); break;
     case 'serve': execServe(args); break;
     case 'version': console.log(`v${CLI_VERSION}`); break;
     default: console.error(`Unknown command: ${cmd}`); process.exit(1);
@@ -113,6 +135,33 @@ function execAnalyze(args: CliArgs): void {
       (r: { name: string; score: number; rank: number }) =>
         ({ name: r.name, score: r.score, rank: r.rank })),
   }, null, 2));
+}
+
+async function loadAdapterModule(modulePath: string): Promise<CausalEvaluationAdapter> {
+  const loaded = await import(pathToFileURL(resolve(modulePath)).href) as { default?: unknown; adapter?: unknown };
+  const candidate = loaded.default ?? loaded.adapter;
+  if (candidate === undefined) {
+    throw new EvaluationError('ADAPTER_ERROR', `Adapter module ${modulePath} must export default or adapter`);
+  }
+  return candidate as CausalEvaluationAdapter;
+}
+
+async function execEvaluate(args: CliArgs): Promise<void> {
+  const artifactPath = args.artifact ?? 'evaluation-evidence.json';
+  let matrix = args.file
+    ? parseProbeMatrix(JSON.parse(readFileSync(args.file, 'utf-8')) as unknown)
+    : getBuiltinProbeMatrix();
+  if (args.thresholds) {
+    const overrides = parseThresholds(JSON.parse(readFileSync(args.thresholds, 'utf-8')) as unknown);
+    matrix = { ...matrix, thresholds: overrides };
+  }
+  const adapter = args.adapter ? await loadAdapterModule(args.adapter) : createReferenceAdapter();
+  const result = runEvaluationWithDoubleRun(matrix, adapter);
+  mkdirSync(dirname(resolve(artifactPath)), { recursive: true });
+  writeFileSync(artifactPath, result.json, 'utf8');
+  console.log(`Evidence artifact: ${artifactPath}`);
+  console.log(`Accepted: ${result.evidence.accepted} (${result.evidence.summary.passed}/${result.evidence.summary.total} probes passed, digest ${result.digest})`);
+  if (!result.evidence.accepted) process.exit(1);
 }
 
 function execServe(args: CliArgs): void {
@@ -164,4 +213,13 @@ function execServe(args: CliArgs): void {
   });
 }
 
-main();
+main().catch((error: unknown) => {
+  if (isEvaluationError(error)) {
+    console.error(`EvaluationError[${error.code}]: ${error.message}`);
+  } else if (error instanceof Error) {
+    console.error(error.message);
+  } else {
+    console.error(String(error));
+  }
+  process.exit(1);
+});

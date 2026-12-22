@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Deterministic Causal Evaluation (issue #51)
+- **New `evaluation/` bundle** in `pipeline`: 20-code `EvaluationError` taxonomy, canonical JSON + SHA-256 digests, versioned zod probe-matrix schema (`core-probe-matrix.v1.json`, 14 cases: orientation, ranking, invariants, fail-closed edge cases)
+- **Pure metrics**: `directionAccuracy`, `precisionAtK`, `recallAtK`, `meanReciprocalRank`, `ndcgAtK` with 6-decimal half-up rounding and deterministic lexicographic tie-breaks
+- **Fail-closed guards**: non-finite numbers, zero variance, singular correlation matrices, degenerate/cyclic/duplicate-edge graphs, duplicate/incomplete/unknown rankings, invalid thresholds
+- **Provider-agnostic adapters**: `CausalEvaluationAdapter` interface + built-in `ReferenceProbeAdapter` (PC stable orientation, deviation ranking)
+- **Evidence artifacts**: canonical JSON with per-case traces, threshold gate, `verifyEvidenceArtifact` rejecting `UNSUPPORTED_SCHEMA_VERSION` / `STALE_EPOCH` / `DIGEST_MISMATCH`; `runEvaluationWithDoubleRun` rejects non-determinism (`NON_DETERMINISTIC`)
+- **Ablation protocol**: baseline vs candidate via the same matrix, rounded metric deltas, `keep | revert` with reasons, `UNWIRED_FEATURE_FLAG` rejection
+- **CLI**: `causal-analyzer evaluate [matrix.json] --artifact <path> [--thresholds <path>] [--adapter <module>]`; exit `1` on rejection or typed error
+- **Real multi-process tests**: double-run CLI byte identity and mTLS `serve` handshake rejection/acceptance with CA/server/client/rogue certificate fixtures
+- **Coverage**: pipeline 3655 tests, 98.71% statements / 95.88% branches / 99.24% functions / 99.23% lines
+
 ### Root Cause Analysis Accuracy (RCAEval, all 735 cases)
 - **RobustScorer v1.3.0**: default transform switched from `log1p` to `linear`; relative dispersion floor (`minScaleFraction = 0.08`) prevents near-zero IQR/MAD baselines from inflating z-scores
 - **RCAEval results**: RE1 AC@1 94.4% / Avg@5 0.973, RE2 94.4% / 0.974, RE3 66.7% / 0.798, all 735 cases 91.0% / 0.952 (CUSUM detect)
@@ -12,6 +23,7 @@
 - **CIRCA 1.2.0**: zero-variance handling, multi-metric API, verbose auditing, stable confidence, immutable node API
 
 ### Causal Discovery & Inference Fixes
+- **FFNMechanism**: seeded LCG initialization (`NeuralMechanismConfig.seed`, default 42) replaces `Math.random()`, making training reproducible and removing a flaky accuracy test
 - **GES**: removed unreachable PDAG/neighbour machinery; honest DAG-space greedy search with cycle checks
 - **GFCI / FCI orientation**: R0 v-structure adjacency guard now checks both edge directions
 - **FASK**: deterministic seeded subsampling (`FASKConfig.seed`) replaces `Math.random()`
@@ -33,7 +45,7 @@
 - **RCA100 workflow**: fails fast when benchmark data is unavailable instead of running on synthetic data
 - **Packaging**: `files` whitelist (dist + README) for all publishable packages
 - **Removed Docker/Helm support**: deleted `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.js`, `.dockerignore`, CI Docker job, and Neo4j Docker auto-runner; docs describe Node.js server deployment and external Neo4j instances instead
-- **Docs consistency**: refreshed test counts (4305 tests, 6 packages), per-dimension coverage tables, and removed stale claims
+- **Docs consistency**: refreshed test counts (4371 tests, 6 packages), per-dimension coverage tables, and removed stale claims
 
 ## [1.1.0] — 2026-07-26
 
