@@ -453,8 +453,11 @@ export class LLMServiceAdjudicator {
     usage: TokenUsage,
     started: number,
   ): Promise<{ accepted: boolean; usage: TokenUsage; latencyMs: number; error: string }> {
+    const verifyInput: AdjudicationInput = { candidates: [top, match] };
+    if (input.system !== undefined) verifyInput.system = input.system;
+    if (input.faultHint !== undefined) verifyInput.faultHint = input.faultHint;
     const check = buildAdjudicationMessages(
-      { candidates: [top, match], system: input.system, faultHint: input.faultHint },
+      verifyInput,
       Math.min(2, Math.max(1, this.maxCandidates)),
       this.maxMetricsPerCandidate,
     );
