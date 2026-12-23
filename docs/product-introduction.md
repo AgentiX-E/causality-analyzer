@@ -893,7 +893,7 @@ least `codeFaultDownwardLeaderMinRatio` (default `0.75`) times the leader peak
 before overriding a downward-dominated leader. Rejected proposals or malformed
 replies keep the leader with `usedFallback: true`.
 
-Measured against the RobustScorer v1.5.0 baseline with gate `relative margin < 0.5`
+Measured against the RobustScorer v1.6.0 baseline with gate `relative margin < 0.15`
 plus the code-fault symptom-dominance gate (DeepSeek `deepseek-chat` weak vs
 `deepseek-reasoner` strong; accepted overrides that land on an already-wrong
 base case are neither fixed nor broken, and "broken" counts only correct →
@@ -901,39 +901,42 @@ wrong regressions):
 
 | Suite | Split | Tier | Gated | Base AC@1 | + LLM AC@1 | + LLM Avg@5 | Overrides (fixed / broken) | Total tokens |
 |-------|-------|------|:---:|:---:|:---:|:---:|:---:|:---:|
-| RE1 | detect | weak | 27/375 | 98.40% | 98.40% | 0.991 | 0 (0 / 0) | 34,941 |
-| RE1 | detect | strong | 27/375 | 98.40% | 98.40% | 0.991 | 0 (0 / 0) | 52,286 |
-| RE1 | oracle | weak | 24/375 | 98.40% | 98.40% | 0.991 | 0 (0 / 0) | 31,234 |
-| RE1 | oracle | strong | 24/375 | 98.40% | 98.40% | 0.991 | 0 (0 / 0) | 47,412 |
-| RE2 | detect | weak | 27/270 | 96.30% | 96.30% | 0.987 | 0 (0 / 0) | 34,695 |
-| RE2 | detect | strong | 27/270 | 96.30% | 96.30% | 0.987 | 0 (0 / 0) | 57,488 |
-| RE2 | oracle | weak | 26/270 | 96.30% | 96.67% | 0.987 | 1 (1 / 0) | 33,454 |
-| RE2 | oracle | strong | 26/270 | 96.30% | 96.30% | 0.986 | 0 (0 / 0) | 46,828 |
-| RE3 | detect | weak | 75/90 | 42.22% | 48.89% | 0.662 | 10 (6 / 0) | 170,117 |
-| RE3 | detect | strong | 75/90 | 42.22% | **55.56%** | **0.673** | 20 (13 / 1) | 248,716 |
-| RE3 | oracle | weak | 75/90 | 48.89% | 52.22% | 0.731 | 3 (3 / 0) | 169,560 |
-| RE3 | oracle | strong | 75/90 | 48.89% | **58.89%** | **0.742** | 12 (10 / 1) | 231,577 |
+| RE1 | detect | weak | 2/375 | 99.47% | 99.47% | 0.995 | 0 (0 / 0) | 2,599 |
+| RE1 | detect | strong | 2/375 | 99.47% | 99.47% | 0.995 | 0 (0 / 0) | 4,044 |
+| RE1 | oracle | weak | 1/375 | 99.47% | 99.47% | 0.995 | 0 (0 / 0) | 1,299 |
+| RE1 | oracle | strong | 1/375 | 99.47% | 99.47% | 0.995 | 0 (0 / 0) | 2,315 |
+| RE2 | detect | weak | 7/270 | 96.67% | 96.67% | 0.988 | 0 (0 / 0) | 8,971 |
+| RE2 | detect | strong | 7/270 | 96.67% | 96.67% | 0.988 | 0 (0 / 0) | 17,961 |
+| RE2 | oracle | weak | 8/270 | 96.30% | 96.67% | 0.987 | 1 (1 / 0) | 10,248 |
+| RE2 | oracle | strong | 8/270 | 96.30% | 96.30% | 0.987 | 0 (0 / 0) | 18,604 |
+| RE3 | detect | weak | 63/90 | 42.22% | 48.89% | 0.662 | 9 (6 / 0) | 142,546 |
+| RE3 | detect | strong | 63/90 | 42.22% | **54.44%** | **0.671** | 15 (11 / 0) | 204,777 |
+| RE3 | oracle | weak | 65/90 | 48.89% | 52.22% | 0.731 | 3 (3 / 0) | 147,870 |
+| RE3 | oracle | strong | 65/90 | 48.89% | **57.78%** | **0.736** | 9 (8 / 0) | 197,410 |
 
-The topology guards remove every RE1 and RE2 regression: RE1 keeps the
-statistical top in all 4 runs (every proposed override is rejected by the
-topology/direct-evidence guards and recorded as a fallback), and RE2
+The topology and symptom guards remove every RE1 and RE2 regression: RE1
+keeps the statistical top in all 4 runs (the 1–2 gated proposals are rejected
+by the topology/direct-evidence guards and recorded as fallbacks), and RE2
 oracle gains the weak-tier `re2ob_recommendationservice_socket_2` fix while
 strong preserves the base ranking. On RE3 the strong reasoning tier lifts
-detect 42.22% → **55.56%** (+13.3 points, 13 fixes with one remaining break
-`re3ss_front-end_f1_1`) and oracle 48.89% → **58.89%** (+10.0 points, 10 fixes
-with the same single break) versus weak 48.89% / 52.22%; fixes concentrate on
-the downstream `carts` callee (7 cases where the `front-end` error spike is
-propagated) and `ts-auth-service` own-resource evidence (3 cases). Pooled
-detect: weak 673/735, strong **679/735**; pooled oracle: weak 677/735, strong
-**682/735**. The strong reasoning tier therefore beats the weak tier on both
-splits while preserving every correct base decision on RE1/RE2. Reasoning
-calls default to a 1,024-token completion budget (220 for chat models) with a
-single bounded 2x retry (capped at 2,048) on truncated replies, and aggregate
-usage across retries. The propose-and-audit second call accounts for the
-higher strong-tier cost: ~1,300 tokens per gated case for the weak model on
-RE1/RE2, ~2,270 for 10-candidate code-fault cases, and ~2,000–3,300 for the
-strong model. Calls are skipped entirely when the margin gate and
-symptom-dominance gate do not fire.
+detect 42.22% → **54.44%** (+12.2 points, 11 fixes, 0 broken) and oracle
+48.89% → **57.78%** (+8.9 points, 8 fixes, 0 broken) versus weak 48.89% /
+52.22%; the previous single strong-tier break `re3ss_front-end_f1_1` is now
+rejected by the rising-symptom rule, so both tiers report zero broken base
+top-1s. Fixes concentrate on the downstream `carts` callee (6 detect, 6 oracle
+cases where the `front-end` error spike is propagated), `ts-auth-service`
+own-resource evidence (4 detect, 1 oracle) and one `ts-route-service` case.
+Pooled detect: weak 678/735, strong **683/735**; pooled oracle: weak 681/735,
+strong **685/735**. The strong reasoning tier therefore beats the weak tier on
+both splits while preserving every correct base decision on RE1/RE2 and
+introducing no RE3 regressions. Reasoning calls default to a 1,024-token
+completion budget (220 for chat models) with a single bounded 2x retry (capped
+at 2,048) on truncated replies, and aggregate usage across retries. The
+sharper v1.6.0 margin shrinks RE1/RE2 gating to 1–8 cases (1.3k–18.6k tokens
+per run); 63–65 gated RE3 cases consume 142k–205k tokens, all within the
+500k per-run budget. The propose-and-audit second call accounts for the higher
+strong-tier cost (~2,000–3,300 tokens per gated case). Calls are skipped
+entirely when the margin gate and symptom-dominance guard do not fire.
 
 #### Remaining gaps
 
