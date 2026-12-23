@@ -46,6 +46,10 @@ reasoning-capable model (deepseek-reasoner, glm-4-plus). For reasoning models,
 reasoning tokens are exposed through `response.reasoningContent` and billed in
 `response.usage`. Components request stronger reasoning per call with
 `reasoning: true`; explicit `model` values always pin the request.
+`LLMServiceAdjudicator` defaults to 1,024 completion tokens for reasoning
+calls (220 for chat calls) and retries once at up to 2x when a reply is
+truncated (`finish_reason=length`), so reasoning models have room for both
+their hidden trace and the JSON decision.
 
 ## Custom providers
 

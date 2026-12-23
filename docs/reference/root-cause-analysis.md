@@ -449,15 +449,22 @@ failure, non-JSON response or out-of-list choice falls back to the
 statistical top-1 with `usedFallback: true`, so the component can only be as
 harmful as the model output it is allowed to accept.
 
+Completion budgets adapt to model capability: 220 tokens for chat models and
+1,024 tokens when `reasoning` is enabled, because reasoning tokens consume
+the same completion budget. If a reply is truncated (`finishReason ===
+'length'`) and does not contain valid JSON, the adjudicator retries once at
+`min(2048, maxTokens * 2)` and sums usage across both calls. An explicit
+`maxTokens` above 2,048 disables the retry so cost caps stay strict.
+
 ```typescript
 import { LLMServiceAdjudicator, createLLMProvider } from '@agentix-e/causality-analyzer-pipeline';
 
-const provider = createLLMProvider({ provider: 'zhipu', tier: 'strong', model: 'glm-4-plus' });
+const provider = createLLMProvider({ provider: 'deepseek', tier: 'strong' });
 const adjudicator = new LLMServiceAdjudicator({
   provider,
   maxCandidates: 5,
   maxMetricsPerCandidate: 3,
-  maxTokens: 220,
+  reasoning: true,         // defaults to a 1,024-token completion budget
 });
 
 if (adjudicator.isConfigured) {

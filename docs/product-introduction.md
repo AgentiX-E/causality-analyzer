@@ -280,7 +280,7 @@ DoWhy (Microsoft, MIT) is the most popular Python causal inference library. It e
 | Browser Support | No | **Yes (WASM + OPFS)** |
 | HTTP API | No (Flask optional) | **Built-in: 9 endpoints, OpenAPI 3.1** |
 | Security | None | **mTLS + Bearer + AES-256-GCM + audit** |
-| Tests | Proprietary CI | **4432 public tests, CI badge** |
+| Tests | Proprietary CI | **4436 public tests, CI badge** |
 | Visualization | matplotlib/graphviz | **Web Components (Lit 3 + Canvas2D)** |
 
 **Key Advantages over DoWhy:**
@@ -324,7 +324,7 @@ causal-js (Kanaries, Apache 2.0, v1) is the **only other TypeScript causal disco
 | Storage | Runtime facades (not full backends) | **3 production storage tiers** |
 | Visualization | No | **Lit 3 Web Components** |
 | HTTP API | No | **9 endpoints + pluggable storage** |
-| Tests | Undocumented | **4432 tests, CI badge** |
+| Tests | Undocumented | **4436 tests, CI badge** |
 | Graph Types | DAG only | **DAG + CPDAG + PAG + MAG** |
 | Latent Confounders | No (no FCI) | **FCI + GFCI + RFCI** |
 | Time Series | No | **PCMCI + tsFCI + VAR-LiNGAM** |
@@ -800,16 +800,22 @@ identical protocol. Published RCAEval tables report Avg@5 ≈ 0.80 for BARO and
 #### LLM adjudication (provider-agnostic, optional)
 
 `LLMServiceAdjudicator` sends compact metadata-only evidence for low-margin
-cases to any injected `LLMProvider`. On RE1 (46/375 cases with margin < 0.15):
+cases to any injected `LLMProvider`. On RE1 (detect split, 14/375 cases with
+margin < 0.15):
 
-| Model tier | Examples | Base AC@1 | + LLM AC@1 | Overrides (fixed / broken) | Total tokens |
-|------------|----------|:---:|:---:|:---:|:---:|
-| Zhipu weak (`glm-4-flash`) | 46 | 93.1% | 92.0% | 10 (1 / 5) | 30,751 |
-| Zhipu strong (`glm-4-plus`) | 46 | 93.1% | **93.6%** | 3 (2 / 0) | 31,200 |
+| Model tier | Gated | Base AC@1 | + LLM AC@1 | + LLM Avg@5 | Overrides (fixed / broken) | Total tokens |
+|------------|:---:|:---:|:---:|:---:|:---:|:---:|
+| DeepSeek weak (`deepseek-chat`) | 14 | 94.7% | 94.4% | 0.975 | 2 (0 / 1) | 9,436 |
+| DeepSeek strong (`deepseek-reasoner`) | 14 | 94.7% | **94.7%** | **0.977** | 2 (1 / 1) | 16,723 |
 
-The strong reasoning-capable model improves the base ranking while the weak
-model degrades it, confirming the tier contract; adjudication costs ~680
-tokens per gated case (average latency 0.9 s strong, 2.0 s weak).
+The strong reasoning model improves AC@3 (97.9% → 98.1%) and Avg@5 (0.975
+→ 0.977) with zero fallbacks and lifts Avg@5 on the 14-case adjudicated
+subset from 0.714 to 0.757, while the weak model degrades AC@1 to 94.4%.
+Reasoning calls default to a 1,024-token completion budget (220 for chat
+models) with a single bounded 2x retry (capped at 2,048) when a reply is
+truncated by `finish_reason=length`, and aggregate usage across retries.
+Adjudication costs ~674 tokens per gated case for the weak model and ~1,195
+for the strong model (average latency 0.8 s / 3.1 s).
 
 #### Remaining gaps
 
@@ -856,12 +862,12 @@ the independent RCAEval harness can re-score them.
 | Package | Tests | Stmts | Branch | Funcs | Lines |
 |---------|:-----:|:-----:|:------:|:-----:|:-----:|
 | `core` | 426 | 99.65% | 99.05% | 100% | 100% |
-| `pipeline` | 3701 | 98.71% | 95.91% | 99.25% | 99.23% |
+| `pipeline` | 3705 | 98.71% | 95.90% | 99.25% | 99.23% |
 | `storage-embed` | 44 | 100% | 100% | 100% | 100% |
 | `storage-browser` | 25 | 100% | 95.23% | 100% | 100% |
 | `storage-remote` | 78 (+11 integration) | 100% | 96.37% | 100% | 100% |
 | `visual` | 158 | 99.75% | 98.33% | 100% | 100% |
-| **Total** | **4432** | — | — | — | — |
+| **Total** | **4436** | — | — | — | — |
 
 Every package enforces the 95% threshold on statements, branches, functions
 and lines. The 11 skipped `storage-remote` tests are Neo4j integration cases
@@ -872,7 +878,7 @@ All tests run on every commit via GitHub Actions CI. Playwright E2E tests cover 
 ### CI/CD Pipeline
 
 ```
-GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4432)
+GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4436)
                  → Playwright E2E → Neo4j Integration → Coverage Report
                  → Cross-Platform (ubuntu + windows + macos)
                  → CodeQL Security Scan
@@ -912,7 +918,7 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4432)
   (9 endpoints total)
 - **Visual Enhancements** — `WebGLRenderer` batches nodes, edges and
   arrowheads for 500+ node graphs with Canvas2D fallback (`createGraphRenderer`)
-- **Quality gates** — 4432 tests, ≥95% statements/branches/functions/lines in
+- **Quality gates** — 4436 tests, ≥95% statements/branches/functions/lines in
   every package; CLI `causal-analyzer` shippable via npm bin
 - **Runtime scope** — Node.js server and browser/edge deployment; Docker/Helm
   packaging removed
@@ -920,8 +926,7 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4432)
 ### v1.3.0 — Next
 - **npm release** — publish the 1.2.0 package set to npm (pending maintainer
   go-ahead)
-- **RE2 loss tail** — lift loss-family AC@1 beyond 91.1% (41/45) with
-  topology-aware cross-service evidence and calibrated log gates
+- **RE2 loss tail (post-release stretch)** — lift loss-family AC@1 beyond 91.1% (41/45) with topology-aware cross-service evidence and calibrated log gates
 
 ### v2.0.0 — Longer term
 - **Distributed Causal Discovery** — Multi-node parallel algorithm execution

@@ -1191,7 +1191,8 @@ const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
 // Optional: ask an LLM to break ties among low-margin candidates.
 // Prompts contain candidate metadata only; any failure falls back to top-1.
 const adjudicator = new LLMServiceAdjudicator({
-  provider: createLLMProvider({ provider: 'zhipu', tier: 'strong' }),
+  provider: createLLMProvider({ provider: 'deepseek', tier: 'strong' }),
+  reasoning: true,             // 1,024-token default budget for reasoning models
 });
 if (adjudicator.isConfigured) {
   const decision = await adjudicator.adjudicate({ candidates, system: 'TrainTicket' });
@@ -1199,8 +1200,10 @@ if (adjudicator.isConfigured) {
 }
 ```
 
-See [Root Cause Analysis Reference](reference/root-cause-analysis.md) for the
-full gate parameters and adjudication contract.
+Reasoning models default to a 1,024-token completion budget (220 for chat
+models) with a single bounded 2x retry when a reply is truncated by
+`finish_reason=length`; see [Root Cause Analysis Reference](reference/root-cause-analysis.md)
+for the full gate parameters and adjudication contract.
 
 ---
 

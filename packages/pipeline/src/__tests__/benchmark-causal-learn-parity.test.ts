@@ -93,7 +93,7 @@ describe('Causal-Learn External Parity', () => {
 
       it('ca-BOSS produces valid DAG and has SHD in reasonable range', () => {
         if (truth.nodes.length > 5) return; // BOSS is slow on larger graphs
-        const predicted = bossAlgorithm(new Matrix(data), nodeNames, { numStarts: 2, maxIter: 15 });
+        const predicted = bossAlgorithm(new Matrix(data), nodeNames, { numStarts: 2, maxIter: 15, seed: 42 });
         const metrics = computeSHD(predicted, truth);
         expect(predicted.isDAG()).toBe(true);
         // BOSS should perform at least as well as GES on average

@@ -47,7 +47,7 @@ describe('BOSS Algorithm', () => {
     const g = new CausalGraph(['X', 'Y', 'Z']);
     g.addEdge('X', 'Y'); g.addEdge('Y', 'Z');
     const { data } = generateLinearData(g, 300, 42);
-    const result = bossAlgorithm(new Matrix(data), ['X', 'Y', 'Z'], { numStarts: 3 });
+    const result = bossAlgorithm(new Matrix(data), ['X', 'Y', 'Z'], { numStarts: 3, seed: 42 });
     expect(result.isDAG()).toBe(true);
     expect(result.nodes.length).toBe(3);
   });
@@ -56,7 +56,7 @@ describe('BOSS Algorithm', () => {
     const g = new CausalGraph(['X', 'Y', 'Z']);
     g.addEdge('Z', 'X'); g.addEdge('Z', 'Y');
     const { data } = generateLinearData(g, 300, 42);
-    const result = bossAlgorithm(new Matrix(data), ['X', 'Y', 'Z'], { numStarts: 3 });
+    const result = bossAlgorithm(new Matrix(data), ['X', 'Y', 'Z'], { numStarts: 3, seed: 42 });
     expect(result.isDAG()).toBe(true);
   });
 
@@ -65,7 +65,7 @@ describe('BOSS Algorithm', () => {
     const { data, nodeNames } = generateLinearData(truth, 1000, 44);
     const matrix = new Matrix(data);
 
-    const bossDag = bossAlgorithm(matrix, nodeNames, { numStarts: 3, maxIter: 30 });
+    const bossDag = bossAlgorithm(matrix, nodeNames, { numStarts: 3, maxIter: 30, seed: 42 });
     const gesDag = gesAlgorithm(matrix, nodeNames);
 
     const bossShd = computeSHD(bossDag, truth).shd;
@@ -88,7 +88,7 @@ describe('BOSS Algorithm', () => {
   });
 
   it('handles empty data gracefully', () => {
-    const result = bossAlgorithm(new Matrix(5, 2), ['X', 'Y'], { numStarts: 1 });
+    const result = bossAlgorithm(new Matrix(5, 2), ['X', 'Y'], { numStarts: 1, seed: 42 });
     expect(result.nodes).toEqual(['X', 'Y']);
   });
 
@@ -96,7 +96,7 @@ describe('BOSS Algorithm', () => {
     const g = new CausalGraph(['A', 'B']);
     g.addEdge('A', 'B');
     const { data } = generateLinearData(g, 100, 42);
-    const result = bossAlgorithm(new Matrix(data), ['A', 'B'], { numStarts: 2 });
+    const result = bossAlgorithm(new Matrix(data), ['A', 'B'], { numStarts: 2, seed: 42 });
     expect(result.isDAG()).toBe(true);
   });
 
@@ -108,6 +108,7 @@ describe('BOSS Algorithm', () => {
     const result = bossAlgorithm(new Matrix(data), ['A', 'B', 'C', 'D', 'E'], {
       numStarts: 2,
       maxParents: 2,
+      seed: 42,
     });
     expect(result.isDAG()).toBe(true);
     // Each node should have ≤ 2 parents (maxParents=2)
@@ -122,6 +123,7 @@ describe('BOSS Algorithm', () => {
     const { data } = generateLinearData(g, 200, 42);
     const result = bossAlgorithm(new Matrix(data), ['X', 'Y', 'Z'], {
       numStarts: 2,
+      seed: 42,
     }, {
       forbids: [['Z', 'X']],
     });
@@ -139,6 +141,7 @@ describe('BOSS Algorithm', () => {
     const result = bossAlgorithm(new Matrix(data), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], {
       numStarts: 3,
       maxIter: 30,
+      seed: 42,
     });
     const elapsed = Date.now() - start;
     expect(result.isDAG()).toBe(true);
