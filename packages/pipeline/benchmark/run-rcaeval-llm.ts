@@ -166,6 +166,8 @@ interface RankedCase {
   adjudicated: boolean;
   margin: number;
   llmService: string | null;
+  llmConfidence?: number;
+  llmRationale?: string;
   usedFallback: boolean;
   error?: string;
   promptTokens: number;
@@ -253,6 +255,18 @@ function renderReport(opts: LlmRunnerOptions, cases: RankedCase[], model: string
     `- After LLM on subset: AC@1 ${pct(adjFinal.ac1)}, Avg@5 ${adjFinal.avg5.toFixed(3)}`,
     `- Overrides: ${overridden.length} (corrected ${corrected.length}, broken ${broken.length})`,
     `- Fallbacks (API/parse failures): ${failures}`,
+    ...(overridden.length > 0
+      ? [
+        '',
+        '### Overrides',
+        '',
+        ...overridden.map(c =>
+          `- ${c.caseId}: ${c.baseRanks[0]} -> ${c.llmService} ` +
+          `(ground truth ${c.groundTruth}, confidence ${c.llmConfidence?.toFixed(2) ?? 'n/a'}` +
+          `${c.llmRationale ? `; ${c.llmRationale}` : ''})`,
+        ),
+      ]
+      : []),
     '',
     '## Token usage and cost',
     '',
@@ -351,6 +365,8 @@ async function main(): Promise<void> {
 
     let finalRanks = baseRanks;
     let llmService: string | null = null;
+    let llmConfidence: number | undefined;
+    let llmRationale: string | undefined;
     let usedFallback = false;
     let error: string | undefined;
     let promptTokens = 0;
@@ -368,6 +384,9 @@ async function main(): Promise<void> {
           score: c.score,
           rawScore: c.rawScore,
           scaleSource: c.scaleSource,
+          preMedian: c.preMedian,
+          postMedian: c.postMedian,
+          preScale: c.preScale,
         })),
       }));
       const decision = await adjudicator.adjudicate({
@@ -376,6 +395,8 @@ async function main(): Promise<void> {
         faultHint: entry.fault,
       });
       llmService = decision.service;
+      llmConfidence = decision.confidence;
+      llmRationale = decision.rationale;
       usedFallback = decision.usedFallback;
       error = decision.error;
       promptTokens = decision.usage.promptTokens;
@@ -397,6 +418,8 @@ async function main(): Promise<void> {
       adjudicated: shouldAdjudicate,
       margin,
       llmService,
+      llmConfidence,
+      llmRationale,
       usedFallback,
       error,
       promptTokens,

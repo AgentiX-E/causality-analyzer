@@ -100,6 +100,29 @@ describe('buildAdjudicationMessages', () => {
     expect(nan.user).toContain('score=0.00');
   });
 
+  it('renders median transitions when pre/post values are supplied', () => {
+    const out = buildAdjudicationMessages(
+      {
+        candidates: [
+          candidate('a', 4.2, {
+            topMetrics: [
+              { column: 'a_latency-90', score: 2.1, rawScore: 4.2, scaleSource: 'floor', preMedian: 0.0082, postMedian: 0.0954, preScale: 0.00246 },
+              { column: 'a_mem', score: 1.1, rawScore: 2.2, scaleSource: 'iqr', preMedian: 9.1e6, postMedian: 1.19e7 },
+              { column: 'a_cpu', score: 0.1, rawScore: 0.2, scaleSource: 'none', preMedian: Number.NaN, postMedian: 1 },
+            ],
+          }),
+        ],
+      },
+      5,
+      3,
+    );
+    expect(out.user).toContain('a_latency-90 0.0082->0.0954 (raw=4.20, score=2.10, scale=floor)');
+    expect(out.user).toContain('a_mem 9.1e+6->1.2e+7 (raw=2.20, score=1.10, scale=iqr)');
+    expect(out.user).not.toContain('a_cpu NaN');
+    expect(out.user).toContain('a_cpu (raw=0.20, score=0.10, scale=none)');
+    expect(out.user).toContain('median before->after');
+  });
+
   it('treats zero caps as at least one candidate and one metric', () => {
     const out = buildAdjudicationMessages(
       { candidates: [candidate('a', 1), candidate('b', 2)] },

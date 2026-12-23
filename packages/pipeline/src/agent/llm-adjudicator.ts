@@ -36,6 +36,12 @@ export interface AdjudicationCandidate {
     score: number;
     rawScore: number;
     scaleSource: string;
+    /** Median of the normal (pre-incident) window, when available. */
+    preMedian?: number;
+    /** Median of the incident (post-onset) window, when available. */
+    postMedian?: number;
+    /** Dispersion estimate used as the denominator (`0` when unavailable). */
+    preScale?: number;
   }>;
 }
 
@@ -121,6 +127,15 @@ function num(v: number): string {
   return Number.isFinite(v) ? v.toFixed(2) : '0.00';
 }
 
+/** Compact metric-value formatting: 3 significant digits or scientific notation. */
+function compact(v: number): string {
+  if (!Number.isFinite(v)) return '0';
+  const abs = Math.abs(v);
+  if (abs === 0) return '0';
+  if (abs >= 1e5 || abs < 1e-3) return v.toExponential(1);
+  return String(Number(v.toPrecision(3)));
+}
+
 /**
  * Build the (system, user) prompt pair for an adjudication input.
  *
@@ -145,7 +160,14 @@ export function buildAdjudicationMessages(
   shown.forEach((c, i) => {
     const metrics = c.topMetrics
       .slice(0, Math.max(1, maxMetricsPerCandidate))
-      .map(m => `${m.column} (raw=${num(m.rawScore)}, score=${num(m.score)}, scale=${m.scaleSource})`)
+      .map(m => {
+        const transition =
+          typeof m.preMedian === 'number' && typeof m.postMedian === 'number' &&
+          Number.isFinite(m.preMedian) && Number.isFinite(m.postMedian)
+            ? ` ${compact(m.preMedian)}->${compact(m.postMedian)}`
+            : '';
+        return `${m.column}${transition} (raw=${num(m.rawScore)}, score=${num(m.score)}, scale=${m.scaleSource})`;
+      })
       .join('; ');
     lines.push(
       `${i + 1}. ${c.service} score=${num(c.score)} share=${num(c.confidence)}` +
@@ -156,8 +178,10 @@ export function buildAdjudicationMessages(
     '',
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
-    '- A service whose own resource metrics (cpu, mem, diskio) shift strongly is a stronger root cause than a service that only shows propagated latency or errors.',
-    '- Prefer the service that best explains the other anomalous candidates rather than a downstream victim.',
+    '- Metric values show the median before->after the incident onset.',
+    '- Propagated latency retries can inflate an upstream caller far more than the root itself: prefer a service whose own metric shift is coherent across families (for example latency percentiles rising together, or resource pressure such as cpu/mem/diskio) over one showing a single-metric or tail-only jump.',
+    '- Prefer the service that best explains the other anomalous candidates rather than a victim whose only signal is latency.',
+    '- Report high confidence (>= 0.7) only when the evidence clearly separates the candidates; otherwise report 0.5.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
 
