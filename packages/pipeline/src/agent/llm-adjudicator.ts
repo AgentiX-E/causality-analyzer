@@ -179,9 +179,8 @@ export function buildAdjudicationMessages(
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
     '- Metric values show the median before->after the incident onset.',
-    '- Propagated latency retries can inflate an upstream caller far more than the root itself: prefer a service whose own metric shift is coherent across families (for example latency percentiles rising together, or resource pressure such as cpu/mem/diskio) over one showing a single-metric or tail-only jump.',
-    '- Prefer the service that best explains the other anomalous candidates rather than a victim whose only signal is latency.',
-    '- Report high confidence (>= 0.7) only when the evidence clearly separates the candidates; otherwise report 0.5.',
+    '- A service whose own resource metrics (cpu, mem, diskio) shift strongly is a stronger root cause than a service that only shows propagated latency or errors.',
+    '- Prefer the service that best explains the other anomalous candidates rather than a downstream victim.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
 

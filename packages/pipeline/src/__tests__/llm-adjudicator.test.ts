@@ -109,15 +109,19 @@ describe('buildAdjudicationMessages', () => {
               { column: 'a_latency-90', score: 2.1, rawScore: 4.2, scaleSource: 'floor', preMedian: 0.0082, postMedian: 0.0954, preScale: 0.00246 },
               { column: 'a_mem', score: 1.1, rawScore: 2.2, scaleSource: 'iqr', preMedian: 9.1e6, postMedian: 1.19e7 },
               { column: 'a_cpu', score: 0.1, rawScore: 0.2, scaleSource: 'none', preMedian: Number.NaN, postMedian: 1 },
+              { column: 'a_latency-50', score: 9.6, rawScore: 9.6, scaleSource: 'floor', preMedian: 0.00042, postMedian: 0.00164 },
+              { column: 'a_error', score: 0, rawScore: 0, scaleSource: 'none', preMedian: 0, postMedian: 0 },
             ],
           }),
         ],
       },
       5,
-      3,
+      5,
     );
     expect(out.user).toContain('a_latency-90 0.0082->0.0954 (raw=4.20, score=2.10, scale=floor)');
     expect(out.user).toContain('a_mem 9.1e+6->1.2e+7 (raw=2.20, score=1.10, scale=iqr)');
+    expect(out.user).toContain('a_latency-50 4.2e-4->0.00164 (raw=9.60, score=9.60, scale=floor)');
+    expect(out.user).toContain('a_error 0->0 (raw=0.00, score=0.00, scale=none)');
     expect(out.user).not.toContain('a_cpu NaN');
     expect(out.user).toContain('a_cpu (raw=0.20, score=0.10, scale=none)');
     expect(out.user).toContain('median before->after');
