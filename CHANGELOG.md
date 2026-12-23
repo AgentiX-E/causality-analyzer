@@ -46,7 +46,7 @@
 ### CI & Release Hygiene
 - **Pages deployment**: `pages-deploy.yml` targets the `main` branch allowed by the `github-pages` environment; new `pages-sync.yml` mirrors `master` docs/benchmark changes to `main` and dispatches the deploy workflow
 - **Benchmark workflow**: exports per-case logs, trace buckets and call-topology edges (gRPC paths or `parentSpanID` fallback) and passes `--logs` / `--edges` to the multi-source runner for RE2/RE3
-- **Dependency security**: refreshed lockfile (vitest/coverage 4.1.12, vite 8.4.5, happy-dom 21.0.4, zod 4.6.7) and pnpm workspace overrides (cross-spawn 7.1.2, brace-expansion 5.1.6, minimatch 10.2.6, moment 2.31.0, source-map-js 1.3.0, markdown-it 14.3.4) with `linkWorkspacePackages: true`; clears Dependabot advisories
+- **Dependency security**: refreshed lockfile (vitest/coverage 4.1.12, vite 8.4.5, happy-dom 21.0.4, zod 4.6.7) and pnpm workspace overrides (cross-spawn 7.1.2, brace-expansion 5.1.6, minimatch 11.0.22 (typedoc pinned to 10.2.6), moment 2.31.0, source-map-js 1.3.0, markdown-it 14.3.4) with `linkWorkspacePackages: true`; clears Dependabot advisories
 - **GitHub Actions**: upgraded checkout@v7, setup-node@v7, upload-artifact@v7, download-artifact@8, cache@v6, setup-pnpm@v6
 - **RCA100 workflow**: fails fast when benchmark data is unavailable instead of running on synthetic data
 - **Packaging**: `files` whitelist (dist + README) for all publishable packages
