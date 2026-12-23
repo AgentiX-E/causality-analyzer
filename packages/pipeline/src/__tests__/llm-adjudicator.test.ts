@@ -70,7 +70,7 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('a_cpu (raw=4.20, score=2.10, scale=iqr)');
     expect(out.user).toContain('a_mem (raw=2.20, score=1.10, scale=floor)');
     expect(out.user).toContain('2. b score=3.10 share=0.50');
-    expect(out.user).toContain('Keep candidate 1 unless');
+    expect(out.user).toContain('Candidate 1 is the statistical prior');
     expect(out.user).toContain('loss or delay faults');
     expect(out.user).toContain('cpu, mem or diskio faults');
     expect(out.user).toContain('Do not assume a call direction');
@@ -180,7 +180,6 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('3. plain score=3.00 share=0.50 | metrics:');
     expect(out.user).not.toContain('plain | metrics: plain | latency');
     expect(out.user).toContain('Callers inherit callee latency');
-    expect(out.user).toContain('never override candidate 1 for that reason alone');
   });
 
   it('treats zero caps as at least one candidate and one metric', () => {
@@ -550,6 +549,38 @@ describe('LLMServiceAdjudicator', () => {
     expect(confirm.requests[1]!.messages[1]!.content).toContain('statistical leader is a');
     expect(confirm.requests[1]!.messages[1]!.content).toContain('proposed overriding it with b');
     expect(confirm.requests[1]!.maxTokens).toBe(1024);
+  });
+
+  it('retries a truncated verification verdict once at a bounded larger cap', async () => {
+    const provider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (!user.includes('Verification:')) {
+        return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 80);
+      }
+      if (req.maxTokens === 1024) {
+        return {
+          content: '{"service":"b","co',
+          model: 'model',
+          provider: 'stub',
+          usage: { promptTokens: 60, completionTokens: 40, totalTokens: 100 },
+          finishReason: 'length',
+        };
+      }
+      return reply(JSON.stringify({ service: 'b', confidence: 0.9, reason: 'confirmed' }), 120);
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }] }),
+      ],
+    });
+    expect(decision.service).toBe('b');
+    expect(decision.usedFallback).toBe(false);
+    // first pass 80 + truncated verification 100 + retried verification 120
+    expect(decision.usage.totalTokens).toBe(300);
+    expect(provider.requests).toHaveLength(3);
+    expect(provider.requests[1]!.maxTokens).toBe(1024);
+    expect(provider.requests[2]!.maxTokens).toBe(2048);
   });
 
   it('rejects a reasoning override when verification chooses the leader or fails', async () => {

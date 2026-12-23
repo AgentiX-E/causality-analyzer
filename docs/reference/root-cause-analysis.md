@@ -495,8 +495,9 @@ Overrides must also clear an evidence-dominance check: the chosen
 candidate's strongest single-metric `rawScore` must be at least
 `minEvidenceRatio` (default `1`) times the statistical leader's, otherwise
 the proposal is rejected and the leader is kept (`usedFallback: true`). The
-prompt itself is fault-aware and conservative: candidates default to rank 1,
-overrides cannot be justified by a guessed call direction, network faults
+prompt itself is fault-aware: candidate 1 is framed as a statistical prior
+rather than ground truth, overrides cannot be justified by a guessed call
+direction, network faults
 (`loss`, `delay`) weight latency/error evidence over resource counters, and
 resource faults (`cpu`, `mem`, `diskio`) weight the matching own-resource
 metric.
@@ -505,13 +506,14 @@ Latency candidates can carry a `CandidateLatencyEvidence` summary (median
 normal-window baseline, baseline percentile, p50/p90 medians with absolute
 deltas, and a `broad`-vs-`tail` pattern) so the model sees that a caller
 inherits callee latency: a larger relative raw score on a high-baseline caller
-is not by itself direct-injection evidence, and the prompt explicitly forbids
-overriding candidate 1 for that reason alone. The peak-raw guard remains the
+is not by itself direct-injection evidence, and the prompt explicitly warns
+against that inference. The peak-raw guard remains the
 only acceptance gate. When `reasoning: true` (the strong tier), any accepted
 override additionally runs a second confirmation call that shows the
 statistical leader and the proposed candidate side by side; the override is
 kept only when the model explicitly re-selects the proposed service, otherwise
-the leader is restored with `usedFallback: true`. This bounds the risk and
+the leader is restored with `usedFallback: true`. A truncated verification
+verdict retries once at `min(2048, maxTokens * 2)`. This bounds the risk and
 token cost of reasoning-tier overrides to the small set of gate-triggered
 candidates that already clear the guard.
 

@@ -235,11 +235,11 @@ export function buildAdjudicationMessages(
     '',
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
-    '- Metric values show the median before->after the incident onset.',
-    '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
+    '- Candidate 1 is the statistical prior, not ground truth: choose the candidate with the strongest direct evidence for the stated fault.',
+    '- Metric values show the median before->after the incident onset; raw is the relative robust shift and d= is the absolute change.',
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
-    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger latency change or a higher baseline does not by itself make a candidate the root cause, so never override candidate 1 for that reason alone.',
+    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause.',
     '- Do not assume a call direction you cannot verify from the candidate list.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
@@ -467,19 +467,27 @@ export class LLMServiceAdjudicator {
       `Confirm the override only if ${match.service} shows clearly stronger direct evidence; ` +
       `otherwise keep ${top.service}.`;
     try {
-      const verdict = await this.provider.chat({
+      const request = {
         messages: [
-          { role: 'system', content: check.system },
-          { role: 'user', content: user },
+          { role: 'system' as const, content: check.system },
+          { role: 'user' as const, content: user },
         ],
         temperature: this.temperature,
         reasoning: true,
         json: true,
-        maxTokens,
-      });
-      const nextUsage = addUsage(usage, verdict.usage);
+      };
+      let verdict = await this.provider.chat({ ...request, maxTokens });
+      let nextUsage = addUsage(usage, verdict.usage);
+      let parsed = extractJsonObject(verdict.content);
+      // Reasoning tokens share the completion budget, so a verdict can be
+      // truncated before its JSON closes; retry once at a bounded larger cap.
+      if (!parsed && verdict.finishReason === 'length' && maxTokens < MAX_RETRY_MAX_TOKENS) {
+        const retryMax = Math.min(MAX_RETRY_MAX_TOKENS, maxTokens * 2);
+        verdict = await this.provider.chat({ ...request, maxTokens: retryMax });
+        nextUsage = addUsage(nextUsage, verdict.usage);
+        parsed = extractJsonObject(verdict.content);
+      }
       const latencyMs = performance.now() - started;
-      const parsed = extractJsonObject(verdict.content);
       const chosen = parsed && typeof parsed.service === 'string' ? parsed.service.trim().toLowerCase() : '';
       if (chosen !== match.service.toLowerCase()) {
         return {
