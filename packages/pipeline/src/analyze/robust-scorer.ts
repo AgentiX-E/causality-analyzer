@@ -14,7 +14,13 @@
  *
  * Per-metric shifts are summed per service (default transform `linear`):
  *
- *   score(s) = Σ_{c ∈ metrics(s)} raw(c)
+ *   score(s) = Σ_{c ∈ metrics(s)} raw(c) · weight(c)
+ *
+ * where `weight(c)` is `negativeShiftWeight` (default 0.5) when the post
+ * median is lower than the pre median and `1` otherwise. Downward shifts
+ * usually reflect traffic or workload side-effects of an upstream fault;
+ * discounting them keeps upward resource and latency stress dominant while
+ * still preserving partial evidence from decreases.
  *
  * A `log1p` or `sqrt` transform is available when extreme spikes must be
  * compressed; on RCAEval full-suite evaluation the linear transform scores
@@ -62,6 +68,14 @@ export interface RobustScorerConfig {
    * from turning tiny absolute changes into unbounded z-scores.
    */
   minScaleFraction: number;
+  /**
+   * Weight applied to shifts whose incident median is below the normal median
+   * (default: 0.5, clamped to [0, 1]). Downward resource/workload shifts are
+   * often traffic side-effects of an upstream fault, while rising resource and
+   * latency shifts are direct stress signatures, so decreases receive
+   * conservative weight.
+   */
+  negativeShiftWeight: number;
   /** Optional cap applied to raw shift before transform; `null` = no cap. */
   clipScore: number | null;
   /** Metric-column prefixes excluded from scoring (infrastructure series). */
@@ -150,6 +164,7 @@ const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
   aggregation: 'sum',
   topK: 3,
   minScaleFraction: 0.08,
+  negativeShiftWeight: 0.5,
   transform: 'linear',
   scale: 'iqr',
   minSamples: 3,
@@ -228,6 +243,10 @@ export class RobustScorer {
 
   constructor(config: Partial<RobustScorerConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
+    const weight = this.config.negativeShiftWeight;
+    this.config.negativeShiftWeight = Number.isFinite(weight)
+      ? Math.min(1, Math.max(0, weight))
+      : DEFAULT_CONFIG.negativeShiftWeight;
     if (config.excludePrefixes) this.config.excludePrefixes = config.excludePrefixes;
     if (config.excludeSubstrings) this.config.excludeSubstrings = config.excludeSubstrings;
     if (config.serviceExtractor) this.config.serviceExtractor = config.serviceExtractor;
@@ -240,6 +259,7 @@ export class RobustScorer {
     transform: RobustTransform;
     scale: RobustScaleFallback;
     minScaleFraction: number;
+    negativeShiftWeight: number;
     version: string;
   } {
     return {
@@ -248,6 +268,7 @@ export class RobustScorer {
       transform: this.config.transform,
       scale: this.config.scale,
       minScaleFraction: this.config.minScaleFraction,
+      negativeShiftWeight: this.config.negativeShiftWeight,
       version: '1.3.0',
     };
   }
@@ -511,6 +532,7 @@ export class RobustScorer {
     let score = rawScore;
     if (this.config.transform === 'log1p') score = Math.log1p(Math.max(0, rawScore));
     else if (this.config.transform === 'sqrt') score = Math.sqrt(Math.max(0, rawScore));
+    if (postMedian < preMedian) score *= this.config.negativeShiftWeight;
     score = finiteOrZero(score);
 
     return {

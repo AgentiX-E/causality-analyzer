@@ -6,6 +6,7 @@ import {
   bucketTraceSpans,
   traceShiftsFromBuckets,
   isTraceReachable,
+  isTraceRoot,
   resolveGrpcPeerService,
   serviceTopologyKey,
   type TraceSpan,
@@ -146,8 +147,8 @@ describe('traceShiftsFromBuckets', () => {
     const shifts = traceShiftsFromBuckets(buckets, T0 + 90_000, 5);
     expect(shifts.map(s => s.service)).toEqual(['root', 'victim']);
     const root = shifts[0]!;
-    expect(root).toMatchObject({ preMax: 100, postMax: 500, preSamples: 5, postSamples: 5 });
-    expect(root.ratio).toBeCloseTo((500 + 1) / (100 + 1), 12);
+    expect(root).toMatchObject({ prePeak: 100, postPeak: 495, preSamples: 5, postSamples: 5 });
+    expect(root.ratio).toBeCloseTo((495 + 1) / (100 + 1), 12);
     const victim = shifts[1]!;
     expect(victim.ratio).toBeCloseTo((150 + 1) / (100 + 1), 12);
   });
@@ -174,7 +175,7 @@ describe('traceShiftsFromBuckets', () => {
     };
     const shifts = traceShiftsFromBuckets(buckets, T0 + 10, 0);
     expect(shifts).toHaveLength(1);
-    expect(shifts[0]).toMatchObject({ preMax: 0, postMax: 50, preSamples: 0, postSamples: 4, ratio: 51 });
+    expect(shifts[0]).toMatchObject({ prePeak: 0, postPeak: 50, preSamples: 0, postSamples: 4, ratio: 51 });
   });
 
   it('accepts custom bucket widths and falls back on invalid ones', () => {
@@ -195,8 +196,60 @@ describe('traceShiftsFromBuckets', () => {
     };
     for (const bad of [0, -1, Number.NaN]) {
       const fallback = traceShiftsFromBuckets(minuteBuckets, 130_000, 5, bad);
-      expect(fallback[0]).toMatchObject({ preMax: 10, postMax: 30 });
+      expect(fallback[0]).toMatchObject({ prePeak: 10, postPeak: 30 });
     }
+  });
+});
+
+describe('isTraceRoot', () => {
+  it('recognizes roots with outgoing edges and no incoming edges', () => {
+    const topology: TraceTopology = [
+      { caller: 'frontend', callee: 'checkoutservice' },
+      { caller: 'checkoutservice', callee: 'paymentservice' },
+    ];
+    expect(isTraceRoot(topology, 'frontend')).toBe(true);
+    expect(isTraceRoot(topology, 'checkoutservice')).toBe(false);
+    expect(isTraceRoot(topology, 'paymentservice')).toBe(false);
+    expect(isTraceRoot(null, 'frontend')).toBe(false);
+    expect(isTraceRoot([], 'frontend')).toBe(false);
+  });
+
+  it('canonicalizes names and ignores malformed or self-loop edges', () => {
+    const topology: TraceTopology = [
+      { caller: '', callee: 'x' },
+      { caller: 'frontendservice', callee: 'frontendservice' },
+      { caller: 'frontendservice', callee: 'cartservice' },
+      { caller: 'cartservice', callee: 'currencyservice' },
+    ];
+    expect(isTraceRoot(topology, 'frontend')).toBe(true);
+    expect(isTraceRoot(topology, 'cartservice')).toBe(false);
+    expect(isTraceRoot(topology, '')).toBe(false);
+  });
+});
+
+describe('traceShiftsFromBuckets robust quantile', () => {
+  it('suppresses a single bucket outlier under the default p95 peak', () => {
+    const pre = Array.from({ length: 100 }, (_, i) => bucket(T0 + i * 60_000, 100, 1));
+    const post = Array.from({ length: 100 }, (_, i) => bucket(T0 + (100 + i) * 60_000, i === 50 ? 5000 : 100, 1));
+    const [shift] = traceShiftsFromBuckets({ svc: [...pre, ...post] }, T0 + 100 * 60_000, 5);
+    expect(shift!.prePeak).toBe(100);
+    expect(shift!.postPeak).toBe(100);
+    expect(shift!.ratio).toBe(1);
+  });
+
+  it('honours traceBucketQuantile bounds and invalid fallbacks', () => {
+    const pre = [bucket(T0, 10, 5), bucket(T0 + 60_000, 20, 5)];
+    const post = [bucket(T0 + 120_000, 100, 5), bucket(T0 + 180_000, 200, 5)];
+    const buckets: TraceBuckets = { svc: [...pre, ...post] };
+    const split = T0 + 120_000;
+    const low = traceShiftsFromBuckets(buckets, split, 5, 60_000, 0)[0]!;
+    const high = traceShiftsFromBuckets(buckets, split, 5, 60_000, 1)[0]!;
+    const clamped = traceShiftsFromBuckets(buckets, split, 5, 60_000, 5)[0]!;
+    const invalid = traceShiftsFromBuckets(buckets, split, 5, 60_000, Number.NaN)[0]!;
+    expect(low.ratio).toBeCloseTo((100 + 1) / (10 + 1), 12);
+    expect(high.ratio).toBeCloseTo(201 / 21, 12);
+    expect(clamped.ratio).toBeCloseTo(high.ratio, 12);
+    expect(invalid.ratio).toBeCloseTo(traceShiftsFromBuckets(buckets, split)[0]!.ratio, 12);
   });
 });
 
@@ -227,8 +280,58 @@ describe('MultiSourceScorer', () => {
       logMinMargin: 0.5,
       logDownstreamMarginDiscount: 0.1,
       logDownstreamMinScore: 0.5,
+      traceBucketQuantile: 0.95,
       logRequireRestartForOverride: true,
     });
+  });
+
+  it('suppresses trace overrides from an entry root whose latency cascades from the metric top', () => {
+    const ordered = [
+      { service: 'leaf', score: 6 },
+      { service: 'other', score: 5.5 },
+    ];
+    const trace: TraceBuckets = {
+      root: [bucket(T0, 100, 10), bucket(T0 + 60_000, 500, 10)],
+      leaf: [bucket(T0, 100, 10), bucket(T0 + 60_000, 120, 10)],
+      other: [bucket(T0, 100, 10), bucket(T0 + 60_000, 110, 10)],
+    };
+    const topology: TraceTopology = [{ caller: 'root', callee: 'leaf' }];
+    const blocked = new MultiSourceScorer().score(ordered, trace, split, undefined, topology);
+    expect(blocked.overridden).toBe(false);
+    expect(blocked.source).toBe('metric');
+    expect(blocked.ranking[0]).toBe('leaf');
+    expect(blocked.reason).toContain('entry caller');
+
+    // The same evidence override succeeds without topology or when the root
+    // does not reach the metric top.
+    const withoutTopology = new MultiSourceScorer().score(ordered, trace, split);
+    expect(withoutTopology.source).toBe('trace');
+    expect(withoutTopology.ranking[0]).toBe('root');
+    const unrelated: TraceTopology = [{ caller: 'root', callee: 'other' }];
+    const reachable = new MultiSourceScorer().score(ordered, trace, split, undefined, unrelated);
+    expect(reachable.source).toBe('trace');
+    expect(reachable.ranking[0]).toBe('root');
+
+    // Supplying logs must not bypass the topology-aware trace gate.
+    const withLogs = new MultiSourceScorer().score(ordered, trace, split, [], topology);
+    expect(withLogs.ranking[0]).toBe('leaf');
+    expect(withLogs.logTop).toBeNull();
+  });
+
+  it('matches canonical service names across metric and trace rankings', () => {
+    const ordered = [
+      { service: 'frontend', score: 6 },
+      { service: 'victim', score: 5.5 },
+    ];
+    const trace: TraceBuckets = {
+      frontendservice: [bucket(T0, 100, 10), bucket(T0 + 60_000, 500, 10)],
+      victim: [bucket(T0, 100, 10), bucket(T0 + 60_000, 110, 10)],
+    };
+    const out = new MultiSourceScorer().score(ordered, trace, split);
+    expect(out.overridden).toBe(false);
+    expect(out.source).toBe('metric');
+    expect(out.ranking).toEqual(['frontend', 'victim']);
+    expect(out.reason).toContain('trace top equals metric top');
   });
 
   it('discounts the log margin gate for a downstream callee in trace topology', () => {

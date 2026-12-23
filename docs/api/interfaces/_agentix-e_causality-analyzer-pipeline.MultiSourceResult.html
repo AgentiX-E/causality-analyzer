@@ -16,7 +16,7 @@
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">MultiSourceResult</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#logevidence">logEvidence</a><span class="tsd-signature-symbol">?:</span> <a href="_agentix-e_causality-analyzer-pipeline.LogLocalizationResult.html" class="tsd-signature-type tsd-kind-interface">LogLocalizationResult</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#logmargin">logMargin</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#logtop">logTop</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#logtopologyrelation">logTopologyRelation</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;downstream&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;upstream&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#metricmargin">metricMargin</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#metrictop">metricTop</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#overridden">overridden</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#ranking">ranking</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#reason">reason</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#source">source</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;metric&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;trace&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;log&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#tracemargin">traceMargin</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#traceshifts">traceShifts</a><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-pipeline.TraceShift.html" class="tsd-signature-type tsd-kind-interface">TraceShift</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#tracetop">traceTop</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L144">packages/pipeline/src/analyze/multi-source.ts:144</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L157">packages/pipeline/src/analyze/multi-source.ts:157</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -47,21 +47,21 @@
 <div class="tsd-comment tsd-typography"><p>Full deterministic log localization evidence when logs were supplied.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L168">packages/pipeline/src/analyze/multi-source.ts:168</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L181">packages/pipeline/src/analyze/multi-source.ts:181</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="logmargin"><code class="tsd-tag">Optional</code><span>log<wbr/>Margin</span><a href="#logmargin" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">logMargin</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Absolute top-1/top-2 log score margin when log evidence was supplied.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L166">packages/pipeline/src/analyze/multi-source.ts:166</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L179">packages/pipeline/src/analyze/multi-source.ts:179</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="logtop"><code class="tsd-tag">Optional</code><span>log<wbr/>Top</span><a href="#logtop" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">logTop</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
 <div class="tsd-comment tsd-typography"><p>Log top-1 when log evidence was supplied.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L164">packages/pipeline/src/analyze/multi-source.ts:164</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L177">packages/pipeline/src/analyze/multi-source.ts:177</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="logtopologyrelation"><code class="tsd-tag">Optional</code><span>log<wbr/>Topology<wbr/>Relation</span><a href="#logtopologyrelation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">logTopologyRelation</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;downstream&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;upstream&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
@@ -71,70 +71,70 @@ of the baseline top, <code>upstream</code> means it is a caller, and <code>null<
 no unambiguous directed path exists.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L175">packages/pipeline/src/analyze/multi-source.ts:175</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L188">packages/pipeline/src/analyze/multi-source.ts:188</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="metricmargin"><span>metric<wbr/>Margin</span><a href="#metricmargin" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">metricMargin</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Relative metric margin used by the gate.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L154">packages/pipeline/src/analyze/multi-source.ts:154</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L167">packages/pipeline/src/analyze/multi-source.ts:167</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="metrictop"><span>metric<wbr/>Top</span><a href="#metrictop" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">metricTop</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Metric top-1 (empty when no metric candidates were supplied).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L152">packages/pipeline/src/analyze/multi-source.ts:152</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L165">packages/pipeline/src/analyze/multi-source.ts:165</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="overridden"><span>overridden</span><a href="#overridden" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">overridden</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>True when a later modality (trace or log) replaced the metric top-1.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L148">packages/pipeline/src/analyze/multi-source.ts:148</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L161">packages/pipeline/src/analyze/multi-source.ts:161</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="ranking"><span>ranking</span><a href="#ranking" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">ranking</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Ordered service ranking (best first).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L146">packages/pipeline/src/analyze/multi-source.ts:146</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L159">packages/pipeline/src/analyze/multi-source.ts:159</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="reason"><span>reason</span><a href="#reason" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">reason</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Human-readable reason for the decision (useful for diagnostics).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L162">packages/pipeline/src/analyze/multi-source.ts:162</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L175">packages/pipeline/src/analyze/multi-source.ts:175</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="source"><span>source</span><a href="#source" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">source</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;metric&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;trace&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;log&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Which modality produced the top-1 (<code>none</code> only when all inputs are empty).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L150">packages/pipeline/src/analyze/multi-source.ts:150</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L163">packages/pipeline/src/analyze/multi-source.ts:163</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="tracemargin"><span>trace<wbr/>Margin</span><a href="#tracemargin" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">traceMargin</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
 <div class="tsd-comment tsd-typography"><p>Relative margin of the trace ranking.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L158">packages/pipeline/src/analyze/multi-source.ts:158</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L171">packages/pipeline/src/analyze/multi-source.ts:171</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="traceshifts"><span>trace<wbr/>Shifts</span><a href="#traceshifts" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">traceShifts</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-pipeline.TraceShift.html" class="tsd-signature-type tsd-kind-interface">TraceShift</a><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>All trace shifts sorted by decreasing ratio.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L160">packages/pipeline/src/analyze/multi-source.ts:160</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L173">packages/pipeline/src/analyze/multi-source.ts:173</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="tracetop"><span>trace<wbr/>Top</span><a href="#tracetop" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">traceTop</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
 <div class="tsd-comment tsd-typography"><p>Trace top-1 with sufficient samples, if any.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/analyze/multi-source.ts#L156">packages/pipeline/src/analyze/multi-source.ts:156</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/61b5a1405c6c89d897e184523f2a36235ef53a13/packages/pipeline/src/analyze/multi-source.ts#L169">packages/pipeline/src/analyze/multi-source.ts:169</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

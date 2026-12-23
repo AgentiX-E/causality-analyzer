@@ -433,6 +433,7 @@ describe('RobustScorer.describe', () => {
       transform: 'sqrt',
       scale: 'mad',
       minScaleFraction: 0.08,
+      negativeShiftWeight: 0.5,
       version: '1.3.0',
     });
   });
@@ -559,5 +560,30 @@ describe('RCAgent.diagnoseV3', () => {
       scorerConfig: { aggregation: 'max', transform: 'linear', serviceExtractor: c => c.replace('_x', '') },
     });
     expect(max.ranking[0]!.component).toBe('a');
+  });
+});
+describe('RobustScorer negativeShiftWeight', () => {
+  it('discounts downward shifts while preserving upward shifts', () => {
+    const pre = Array.from({ length: 20 }, (_, i) => [90 + (i % 2) * 20]);
+    const down = [[80], [80], [80], [80]];
+    const up = [[120], [120], [120], [120]];
+    const downCol = new RobustScorer().scoreSplit(pre, down, ['svc_lat']).columns[0]!;
+    const upCol = new RobustScorer().scoreSplit(pre, up, ['svc_lat']).columns[0]!;
+    expect(downCol.rawScore).toBeCloseTo(1, 12);
+    expect(upCol.rawScore).toBeCloseTo(1, 12);
+    expect(downCol.score).toBeCloseTo(0.5, 12);
+    expect(upCol.score).toBeCloseTo(1, 12);
+  });
+
+  it('clamps out-of-range weights and falls back for non-finite values', () => {
+    const pre = Array.from({ length: 20 }, (_, i) => [90 + (i % 2) * 20]);
+    const down = [[80], [80], [80], [80]];
+    const score = (negativeShiftWeight: number): number =>
+      new RobustScorer({ negativeShiftWeight }).scoreSplit(pre, down, ['svc_lat']).columns[0]!.score;
+    expect(score(2)).toBeCloseTo(1, 12);
+    expect(score(-1)).toBe(0);
+    expect(score(Number.NaN)).toBeCloseTo(0.5, 12);
+    expect(new RobustScorer({ negativeShiftWeight: Number.POSITIVE_INFINITY }).describe().negativeShiftWeight)
+      .toBe(0.5);
   });
 });

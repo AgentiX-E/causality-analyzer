@@ -64,7 +64,7 @@ export type {
 } from './analyze/index.js';
 export {
   MultiSourceScorer, bucketTraceSpans, traceShiftsFromBuckets,
-  isTraceReachable, resolveGrpcPeerService, serviceTopologyKey,
+  isTraceReachable, isTraceRoot, resolveGrpcPeerService, serviceTopologyKey,
 } from './analyze/index.js';
 export type {
   TraceSpan, TraceBucket, TraceBuckets, TraceShift, MultiSourceConfig,

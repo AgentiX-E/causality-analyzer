@@ -1112,10 +1112,21 @@ const result = fusion.analyze(data, graph, anomalousNodes);
 For RCAEval-style incident data with metrics plus traces and/or logs,
 `MultiSourceScorer` keeps a confident metric ranking and only overrides it
 when two conditions hold: the metric top-1/top-2 relative margin is below
-`ambiguousMargin` (default 0.5), and one service shows an isolated worst-case
-span-duration spike (post/pre ratio >= `minTraceRatio`, default 2; relative
-margin >= `minTraceMargin`, default 0.4). Raw spans can be compressed to
-per-minute buckets to bound memory.
+`ambiguousMargin` (default 0.5), and one service shows an isolated robust
+span-duration peak (post/pre ratio >= `minTraceRatio`, default 2; relative
+margin >= `minTraceMargin`, default 0.4). Each window's robust peak is the
+`traceBucketQuantile` quantile (default 0.95) of its per-minute worst-case
+duration buckets, suppressing single-minute outliers while preserving
+sustained spikes. Raw spans can be compressed to per-minute buckets to bound
+memory. A trace top that is an entry root caller (`isTraceRoot`) able to reach
+the metric top is rejected as an end-to-end cascade symptom, and service
+names are compared canonically (`serviceTopologyKey`, e.g. `frontend` and
+`frontendservice`).
+
+`RobustScorer` discounts downward median shifts by `negativeShiftWeight`
+(default 0.5): a falling resource/workload metric is often a traffic
+side-effect of an upstream fault, whereas rising resource and latency shifts
+are direct stress signatures; `score(s) = Σ raw(c) · weight(c)`.
 
 Optional log entries are scored deterministically by `localizeLogRootCause`
 (template normalization, novel-template line frequency and restart
@@ -1134,10 +1145,11 @@ the baseline top wins as a downstream callee; a log top that calls the
 baseline top is rejected as an upstream cascade symptom. Topology JSON from
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
 falls back to cross-service `parentSpanID` edges. On RE3 this raises AC@1
-from 66.7% to 100.0% (Avg@5 0.798 → 1.000) with 30 overrides and 0
-regressions; on RE2 AC@1 improves from 94.4% to 95.9% (loss 88.9%, 40/45).
-`resolveGrpcPeerService`, `serviceTopologyKey` and `isTraceReachable` are
-exported for building and querying the topology graph.
+from 60.0% to 100.0% (Avg@5 0.769 → 1.000) with 36 overrides and 0
+regressions; on RE2 AC@1 improves from metric 94.1% → 95.9% (metric + trace)
+→ 97.8% (+ logs; loss 91.1%, 41/45).
+`resolveGrpcPeerService`, `serviceTopologyKey`, `isTraceReachable` and
+`isTraceRoot` are exported for building and querying the topology graph.
 
 ```typescript
 import {
@@ -1147,6 +1159,7 @@ import {
   localizeLogRootCause,
   resolveGrpcPeerService,
   isTraceReachable,
+  isTraceRoot,
   LLMServiceAdjudicator,
   createLLMProvider,
   RCAgent,
