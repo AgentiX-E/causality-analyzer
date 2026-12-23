@@ -1164,8 +1164,8 @@ the baseline top wins as a downstream callee; a log top that calls the
 baseline top is rejected as an upstream cascade symptom. Topology JSON from
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
 falls back to cross-service `parentSpanID` edges. On RE3 the log stage reaches
-100.0% AC@1 / AC@3 / AC@5 (Avg@5 1.000) with 49 overrides and 0 regressions;
-on RE2 AC@1 improves from metric 94.8% → 99.3% (metric + trace) → 99.6%
+100.0% AC@1 / AC@3 / AC@5 (Avg@5 1.000) with 52 overrides and 0 regressions;
+on RE2 AC@1 improves from metric 95.6% → 99.3% (metric + trace) → 99.6%
 (+ logs; loss family 100.0%, 45/45).
 `resolveGrpcPeerService`, `serviceTopologyKey`, `isTraceReachable` and
 `isTraceRoot` are exported for building and querying the topology graph.

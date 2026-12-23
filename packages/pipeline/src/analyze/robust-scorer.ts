@@ -22,6 +22,21 @@
  * discounting them keeps upward resource and latency stress dominant while
  * still preserving partial evidence from decreases.
  *
+ * Services do not propagate latency equally: a caller's end-to-end latency
+ * includes its callees' latency, so a long-baseline-latency aggregator can
+ * show a larger relative spike than the downstream service that actually
+ * degraded. The optional `latencyHierarchyDiscount` (default 0.4) multiplies
+ * each eligible service score by `1 - discount * baselineLatencyPercentile`,
+ * where the percentile is the ascending rank of the service's median
+ * normal-window latency among all scored services. The lowest-baseline
+ * service is unchanged and the highest-baseline service is discounted by at
+ * most `discount`; ties share the average percentile. A service is eligible
+ * only when its p50 latency shift stays below half of its p90 latency shift
+ * (or it has no p50 evidence): a broad median shift marks direct latency
+ * injection on that service rather than inherited tail amplification, so
+ * those services keep their full score. Setting the discount to 0 restores
+ * pure magnitude ranking.
+ *
  * A `log1p` or `sqrt` transform is available when extreme spikes must be
  * compressed; on RCAEval full-suite evaluation the linear transform scores
  * higher overall because the relative dispersion floor already bounds
@@ -32,8 +47,9 @@
  *
  * Multi-metric evidence matters: on the RCAEval RE1 benchmark (CUSUM detect),
  * scoring all metric families (CPU, memory, disk I/O, latency, errors,
- * workload) and summing per service reaches AC@1 = 0.928 (Online Boutique),
- * 0.960 (Sock Shop), 0.968 (Train Ticket) — see
+ * workload), summing per service and applying the latency hierarchy discount
+ * reaches AC@1 = 0.944 (Online Boutique), 0.960 (Sock Shop), 0.968
+ * (Train Ticket) — see
  * `docs/product-introduction.md`. Using a single metric per service
  * (e.g. latency only) drops accuracy sharply because resource faults
  * (CPU / memory / disk) may barely move request latency.
@@ -81,6 +97,17 @@ export interface RobustScorerConfig {
    * conservative weight.
    */
   negativeShiftWeight: number;
+  /**
+   * Maximum multiplicative discount for services with the highest baseline
+   * latency (default: 0.4, clamped to [0, 1], 0 disables). Callers inherit
+   * callee latency, so high-baseline aggregators can outrank the degraded
+   * downstream service on a relative shift; this bounded prior discounts
+   * them by `1 - latencyHierarchyDiscount * baselineLatencyPercentile`.
+   * Services whose p50 latency shift is at least half of their p90 shift
+   * are exempt: a broad median shift indicates direct latency injection on
+   * that service rather than inherited tail amplification.
+   */
+  latencyHierarchyDiscount: number;
   /** Optional cap applied to raw shift before transform; `null` = no cap. */
   clipScore: number | null;
   /** Metric-column prefixes excluded from scoring (infrastructure series). */
@@ -170,6 +197,7 @@ const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
   topK: 3,
   minScaleFraction: 0.3,
   negativeShiftWeight: 0.5,
+  latencyHierarchyDiscount: 0.4,
   transform: 'linear',
   scale: 'iqr',
   minSamples: 3,
@@ -252,6 +280,10 @@ export class RobustScorer {
     this.config.negativeShiftWeight = Number.isFinite(weight)
       ? Math.min(1, Math.max(0, weight))
       : DEFAULT_CONFIG.negativeShiftWeight;
+    const discount = this.config.latencyHierarchyDiscount;
+    this.config.latencyHierarchyDiscount = Number.isFinite(discount)
+      ? Math.min(1, Math.max(0, discount))
+      : DEFAULT_CONFIG.latencyHierarchyDiscount;
     if (config.excludePrefixes) this.config.excludePrefixes = config.excludePrefixes;
     if (config.excludeSubstrings) this.config.excludeSubstrings = config.excludeSubstrings;
     if (config.serviceExtractor) this.config.serviceExtractor = config.serviceExtractor;
@@ -265,6 +297,7 @@ export class RobustScorer {
     scale: RobustScaleFallback;
     minScaleFraction: number;
     negativeShiftWeight: number;
+    latencyHierarchyDiscount: number;
     version: string;
   } {
     return {
@@ -274,7 +307,8 @@ export class RobustScorer {
       scale: this.config.scale,
       minScaleFraction: this.config.minScaleFraction,
       negativeShiftWeight: this.config.negativeShiftWeight,
-      version: '1.3.0',
+      latencyHierarchyDiscount: this.config.latencyHierarchyDiscount,
+      version: '1.4.0',
     };
   }
 
@@ -553,6 +587,54 @@ export class RobustScorer {
     };
   }
 
+  /**
+   * Discount each service by its baseline-latency percentile.
+   *
+   * Baseline latency is the median normal-window median across the
+   * service's `*latency*` columns. Ties share the average ascending
+   * percentile so ordering is deterministic and symmetric. The factor is
+   * `1 - latencyHierarchyDiscount * percentile`; when the discount is 0 or
+   * fewer than two services expose latency evidence the scores are
+   * untouched.
+   */
+  private applyLatencyHierarchyDiscount(
+    entries: Array<{ service: string; score: number; contributions: MetricContribution[] }>,
+  ): void {
+    const discount = this.config.latencyHierarchyDiscount;
+    if (!(discount > 0) || entries.length < 2) return;
+    const baselines: Array<{ service: string; value: number }> = [];
+    for (const entry of entries) {
+      const latencyValues = entry.contributions
+        .filter(c => /latency/i.test(c.column) && Number.isFinite(c.preMedian))
+        .map(c => c.preMedian);
+      if (latencyValues.length === 0) continue;
+      baselines.push({ service: entry.service, value: medianOf(latencyValues) });
+    }
+    if (baselines.length < 2) return;
+    baselines.sort((a, b) => a.value - b.value || a.service.localeCompare(b.service));
+    const maxRank = baselines.length - 1;
+    const percentiles = new Map<string, number>();
+    for (let i = 0; i < baselines.length; ) {
+      let j = i;
+      while (j + 1 < baselines.length && Math.abs(baselines[j + 1]!.value - baselines[i]!.value) <= 1e-12) j++;
+      const percentile = ((i + j) / 2) / maxRank;
+      for (let k = i; k <= j; k++) percentiles.set(baselines[k]!.service, percentile);
+      i = j + 1;
+    }
+    for (const entry of entries) {
+      const percentile = percentiles.get(entry.service);
+      if (percentile === undefined) continue;
+      let p50Score = 0;
+      let p90Score = 0;
+      for (const c of entry.contributions) {
+        if (/latency-50/i.test(c.column)) p50Score += Math.max(0, c.score);
+        else if (/latency-90/i.test(c.column)) p90Score += Math.max(0, c.score);
+      }
+      if (p50Score > 0 && (p90Score <= 0 || p50Score >= 0.5 * p90Score)) continue;
+      entry.score = finiteOrZero(entry.score * (1 - discount * percentile));
+    }
+  }
+
   private aggregate(columns: MetricContribution[]): ServiceScore[] {
     const byService = new Map<string, MetricContribution[]>();
     for (const column of columns) {
@@ -584,6 +666,7 @@ export class RobustScorer {
       raw.push({ service, score: finiteOrZero(score), contributions });
     }
 
+    this.applyLatencyHierarchyDiscount(raw);
     raw.sort((a, b) => b.score - a.score || a.service.localeCompare(b.service));
     const total = raw.reduce((s, e) => s + Math.max(0, e.score), 0);
 

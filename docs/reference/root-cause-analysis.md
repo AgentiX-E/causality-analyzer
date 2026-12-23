@@ -289,6 +289,19 @@ often a traffic side-effect of an upstream fault, while rising resource and
 latency shifts are direct stress signatures, so
 `score(s) = Σ_{c ∈ metrics(s)} raw(c) · weight(c)`.
 
+A caller's end-to-end latency includes its callees' latency, so a
+high-baseline aggregator can outrank the downstream service that actually
+degraded on relative shift. `latencyHierarchyDiscount` (default `0.4`,
+clamped to `[0, 1]`, `0` disables, v1.4.0) multiplies each eligible service
+score by `1 - discount * baselineLatencyPercentile`, where the percentile is
+the ascending rank of the service's median normal-window latency among all
+scored services (ties share the average percentile). A service is exempt when
+it has `latency-50` evidence and its p50 score is at least half of its p90
+score (`p50Score >= 0.5 * p90Score`, or `p90Score <= 0`): a broad median
+shift marks direct latency injection rather than inherited tail
+amplification, so the lowest-baseline services and direct-injection victims
+keep their full score.
+
 ```typescript
 import { RobustScorer } from '@agentix-e/causality-analyzer-pipeline';
 
@@ -297,6 +310,7 @@ const scorer = new RobustScorer({
   aggregation: 'sum',
   minScaleFraction: 0.3,
   negativeShiftWeight: 0.5,
+  latencyHierarchyDiscount: 0.4,
 });
 const result = scorer.scoreMatrix(data, columnNames, { splitIndex });
 console.log(scorer.describe());       // version + config fingerprint (1.3.0)

@@ -434,7 +434,8 @@ describe('RobustScorer.describe', () => {
       scale: 'mad',
       minScaleFraction: 0.3,
       negativeShiftWeight: 0.5,
-      version: '1.3.0',
+      latencyHierarchyDiscount: 0.4,
+      version: '1.4.0',
     });
   });
 
@@ -586,5 +587,130 @@ describe('RobustScorer negativeShiftWeight', () => {
     expect(score(Number.NaN)).toBeCloseTo(0.5, 12);
     expect(new RobustScorer({ negativeShiftWeight: Number.POSITIVE_INFINITY }).describe().negativeShiftWeight)
       .toBe(0.5);
+  });
+});
+
+
+describe('RobustScorer latency hierarchy discount', () => {
+  // Two services with the same relative shift but very different baseline
+  // latencies: a_high (baseline 100, post 200) and z_low (baseline 10, post 20).
+  const pre = [
+    [100, 10],
+    [100.5, 10.05],
+    [100, 10],
+    [99.5, 9.95],
+    [100, 10],
+  ];
+  const post = [
+    [200, 20],
+    [200.5, 20.05],
+    [199.5, 19.95],
+    [200, 20],
+    [200.5, 20.05],
+  ];
+
+  it('discounts the higher-baseline service and changes the ranking', () => {
+    const plain = new RobustScorer({ latencyHierarchyDiscount: 0 }).scoreSplit(
+      pre, post, ['ahigh_latency-90', 'zlow_latency-90'],
+    );
+    expect(plain.ranking.map(r => r.service)).toEqual(['ahigh', 'zlow']);
+    expect(plain.ranking[0]!.score).toBeCloseTo(plain.ranking[1]!.score, 10);
+
+    const scored = new RobustScorer().scoreSplit(
+      pre, post, ['ahigh_latency-90', 'zlow_latency-90'],
+    );
+    expect(scored.ranking.map(r => r.service)).toEqual(['zlow', 'ahigh']);
+    expect(scored.ranking[1]!.score).toBeCloseTo(scored.ranking[0]!.score * 0.6, 10);
+  });
+
+  it('applies exact midpoint percentiles to tied baselines', () => {
+    const tiedPre = [
+      [10, 10, 100],
+      [10.1, 10.1, 100.1],
+      [9.9, 9.9, 99.9],
+    ];
+    const tiedPost = [
+      [20, 20, 200],
+      [20.1, 20.1, 200.1],
+      [19.9, 19.9, 199.9],
+    ];
+    const result = new RobustScorer({ latencyHierarchyDiscount: 0.5 }).scoreSplit(
+      tiedPre, tiedPost, ['x_latency-90', 'y_latency-90', 'z_latency-90'],
+    );
+    const byService = new Map(result.ranking.map(r => [r.service, r.score]));
+    // x and y share baseline 10 -> percentile 0.25 -> factor 0.875; z baseline 100 -> factor 0.5.
+    expect(byService.get('x')!).toBeCloseTo(byService.get('y')!, 10);
+    expect(byService.get('z')!).toBeCloseTo(byService.get('x')! * (0.5 / 0.875), 10);
+  });
+
+  it('ignores non-latency columns and single-service latency evidence', () => {
+    const onlyOneLatency = new RobustScorer().scoreSplit(
+      [[10, 1], [10, 1], [10, 1]],
+      [[20, 5], [20, 5], [20, 5]],
+      ['a_latency-90', 'b_cpu'],
+    );
+    expect(onlyOneLatency.ranking[0]!.service).toBe('a');
+    // b_cpu has no baseline-latency evidence, so its factor stays 1.
+    const b = onlyOneLatency.ranking.find(r => r.service === 'b')!;
+    const bPlain = new RobustScorer({ latencyHierarchyDiscount: 0 }).scoreSplit(
+      [[10, 1], [10, 1], [10, 1]],
+      [[20, 5], [20, 5], [20, 5]],
+      ['a_latency-90', 'b_cpu'],
+    ).ranking.find(r => r.service === 'b')!;
+    expect(b.score).toBeCloseTo(bPlain.score, 12);
+  });
+
+  it('leaves non-latency services undiscounted alongside latency services', () => {
+    const mixedPre = [
+      [10, 100, 5],
+      [10.1, 100.1, 5.1],
+      [9.9, 99.9, 4.9],
+    ];
+    const mixedPost = [
+      [20, 200, 50],
+      [20.1, 200.1, 50.1],
+      [19.9, 199.9, 49.9],
+    ];
+    const result = new RobustScorer({ latencyHierarchyDiscount: 0.5 }).scoreSplit(
+      mixedPre, mixedPost, ['alo_latency-90', 'bhi_latency-90', 'cpuonly_cpu'],
+    );
+    const byService = new Map(result.ranking.map(r => [r.service, r.score]));
+    // cpuonly has no latency baseline, so its factor stays 1 (no discount).
+    const plain = new RobustScorer({ latencyHierarchyDiscount: 0 }).scoreSplit(
+      mixedPre, mixedPost, ['alo_latency-90', 'bhi_latency-90', 'cpuonly_cpu'],
+    );
+    const plainCpu = plain.ranking.find(r => r.service === 'cpuonly')!;
+    expect(byService.get('cpuonly')!).toBeCloseTo(plainCpu.score, 12);
+    // bhi has the highest baseline latency and is discounted by 50%.
+    const plainB = plain.ranking.find(r => r.service === 'bhi')!;
+    expect(byService.get('bhi')!).toBeCloseTo(plainB.score * 0.5, 12);
+  });
+
+  it('exempts services with a broad p50 shift from hierarchy discount', () => {
+    const pre = [
+      [100, 100, 10],
+      [100.1, 100.1, 10.1],
+      [99.9, 99.9, 9.9],
+    ];
+    const post = [
+      [160, 101, 14.5],
+      [160.1, 101.1, 14.6],
+      [159.9, 101.1, 14.4],
+    ];
+    const names = ['ahigh_latency-50', 'ahigh_latency-90', 'zlow_latency-90'];
+    const plain = new RobustScorer({ latencyHierarchyDiscount: 0 }).scoreSplit(pre, post, names);
+    const scored = new RobustScorer({ latencyHierarchyDiscount: 0.4 }).scoreSplit(pre, post, names);
+    const plainTop = plain.ranking.find(r => r.service === 'ahigh')!;
+    const scoredTop = scored.ranking.find(r => r.service === 'ahigh')!;
+    // ahigh's p50 shift (60) is far above half its p90 shift (1), so it is exempt.
+    expect(scoredTop.score).toBeCloseTo(plainTop.score, 12);
+    expect(scored.ranking[0]!.service).toBe('ahigh');
+  });
+
+  it('clamps the discount and rejects non-finite values', () => {
+    expect(new RobustScorer({ latencyHierarchyDiscount: -1 }).describe().latencyHierarchyDiscount).toBe(0);
+    expect(new RobustScorer({ latencyHierarchyDiscount: 2 }).describe().latencyHierarchyDiscount).toBe(1);
+    expect(new RobustScorer({ latencyHierarchyDiscount: Number.NaN }).describe().latencyHierarchyDiscount).toBe(0.4);
+    expect(new RobustScorer({ latencyHierarchyDiscount: Number.POSITIVE_INFINITY }).describe().latencyHierarchyDiscount).toBe(0.4);
   });
 });
