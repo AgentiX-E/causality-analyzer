@@ -491,11 +491,11 @@ failure, non-JSON response or out-of-list choice falls back to the
 statistical top-1 with `usedFallback: true`, so the component can only be as
 harmful as the model output it is allowed to accept.
 
-Overrides must also clear an evidence-dominance check: the chosen
-candidate's strongest single-metric `rawScore` must be at least
-`minEvidenceRatio` (default `1`) times the statistical leader's, otherwise
-the proposal is rejected and the leader is kept (`usedFallback: true`). The
-prompt itself is fault-aware: candidate 1 is kept unless another candidate
+Overrides must also clear the shared evidence guard described below (rising
+evidence, peak-raw dominance when no rising evidence exists, and the
+`loss`/`delay` broad-vs-tail median check); otherwise the proposal is
+rejected and the leader is kept (`usedFallback: true`). The prompt itself is
+fault-aware: candidate 1 is kept unless another candidate
 shows clearly stronger direct metric evidence, overrides cannot be justified
 by a guessed call direction, network faults (`loss`, `delay`) weight
 latency/error evidence over resource counters, and resource faults (`cpu`,

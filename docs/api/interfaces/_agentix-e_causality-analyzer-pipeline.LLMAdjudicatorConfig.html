@@ -16,7 +16,7 @@
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">LLMAdjudicatorConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#maxcandidates">maxCandidates</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxmetricspercandidate">maxMetricsPerCandidate</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxrationalechars">maxRationaleChars</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxtokens">maxTokens</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#minevidenceratio">minEvidenceRatio</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#provider">provider</a><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-pipeline.LLMProvider.html" class="tsd-signature-type tsd-kind-interface">LLMProvider</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#reasoning">reasoning</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#temperature">temperature</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L77">packages/pipeline/src/agent/llm-adjudicator.ts:77</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L127">packages/pipeline/src/agent/llm-adjudicator.ts:127</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -42,28 +42,28 @@
 <div class="tsd-comment tsd-typography"><p>Maximum candidates shown to the model (default: 5).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L81">packages/pipeline/src/agent/llm-adjudicator.ts:81</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L131">packages/pipeline/src/agent/llm-adjudicator.ts:131</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxmetricspercandidate"><code class="tsd-tag">Optional</code><span>max<wbr/>Metrics<wbr/>Per<wbr/>Candidate</span><a href="#maxmetricspercandidate" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxMetricsPerCandidate</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Maximum metric contributions shown per candidate (default: 3).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L83">packages/pipeline/src/agent/llm-adjudicator.ts:83</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L133">packages/pipeline/src/agent/llm-adjudicator.ts:133</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxrationalechars"><code class="tsd-tag">Optional</code><span>max<wbr/>Rationale<wbr/>Chars</span><a href="#maxrationalechars" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxRationaleChars</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Maximum rationale length kept in the result (default: 240).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L91">packages/pipeline/src/agent/llm-adjudicator.ts:91</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L141">packages/pipeline/src/agent/llm-adjudicator.ts:141</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxtokens"><code class="tsd-tag">Optional</code><span>max<wbr/>Tokens</span><a href="#maxtokens" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxTokens</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Completion token cap (default: 220, or 1024 when <code>reasoning</code> is enabled).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L85">packages/pipeline/src/agent/llm-adjudicator.ts:85</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L135">packages/pipeline/src/agent/llm-adjudicator.ts:135</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="minevidenceratio"><code class="tsd-tag">Optional</code><span>min<wbr/>Evidence<wbr/>Ratio</span><a href="#minevidenceratio" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">minEvidenceRatio</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
@@ -73,28 +73,28 @@ contradict the peak metric evidence and fall back to the leader
 (default: 1, i.e. the chosen candidate must at least match the leader).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L98">packages/pipeline/src/agent/llm-adjudicator.ts:98</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L148">packages/pipeline/src/agent/llm-adjudicator.ts:148</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="provider"><span>provider</span><a href="#provider" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">provider</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-pipeline.LLMProvider.html" class="tsd-signature-type tsd-kind-interface">LLMProvider</a></div>
 <div class="tsd-comment tsd-typography"><p>Injected LLM provider (tier/model chosen by the caller).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L79">packages/pipeline/src/agent/llm-adjudicator.ts:79</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L129">packages/pipeline/src/agent/llm-adjudicator.ts:129</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="reasoning"><code class="tsd-tag">Optional</code><span>reasoning</span><a href="#reasoning" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">reasoning</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Request reasoning mode from the provider (default: false).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L87">packages/pipeline/src/agent/llm-adjudicator.ts:87</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L137">packages/pipeline/src/agent/llm-adjudicator.ts:137</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="temperature"><code class="tsd-tag">Optional</code><span>temperature</span><a href="#temperature" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">temperature</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Sampling temperature (default: 0).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/b57628da42c7d0808b83481e34cd5810b069fb2c/packages/pipeline/src/agent/llm-adjudicator.ts#L89">packages/pipeline/src/agent/llm-adjudicator.ts:89</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L139">packages/pipeline/src/agent/llm-adjudicator.ts:139</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

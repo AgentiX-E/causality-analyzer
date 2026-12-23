@@ -845,36 +845,43 @@ evidence or peak-raw dominance. For `loss`/`delay` faults a `tail` candidate
 cannot displace a `broad` leader without a larger absolute p50 increase;
 otherwise the leader is kept with `usedFallback: true`.
 
-Measured on the 0.3-floor v1.3.0 RobustScorer baseline (before the v1.4.0
-latency hierarchy discount) with gate `relative margin < 0.5` (DeepSeek
-`deepseek-chat` weak vs `deepseek-reasoner` strong; every fallback recorded
-in these runs was an evidence-guard rejection, with zero API or JSON-parse
-failures):
+Measured on the current RobustScorer v1.4.0 baseline with gate
+`relative margin < 0.5` (DeepSeek `deepseek-chat` weak vs `deepseek-reasoner`
+strong; accepted overrides that land on an already-wrong base case are neither
+fixed nor broken, and "broken" counts only correct → wrong regressions):
 
 | Suite | Split | Tier | Gated | Base AC@1 | + LLM AC@1 | + LLM Avg@5 | Overrides (fixed / broken) | Total tokens |
 |-------|-------|------|:---:|:---:|:---:|:---:|:---:|:---:|
-| RE1 | detect | weak | 52/375 | 95.2% | **95.5%** | 0.977 | 1 (1 / 0) | 45,115 |
-| RE1 | detect | strong | 52/375 | 95.2% | 94.9% | 0.975 | 1 (0 / 1) | 50,807 |
-| RE1 | oracle | weak | 56/375 | 94.9% | 94.9% | 0.974 | 1 (0 / 0) | 48,607 |
-| RE1 | oracle | strong | 56/375 | 94.9% | 94.9% | 0.974 | 1 (0 / 0) | 54,445 |
-| RE2 | detect | weak | 40/270 | 94.8% | 94.8% | 0.978 | 2 (1 / 1) | 34,046 |
-| RE2 | detect | strong | 40/270 | 94.8% | **95.2%** | 0.979 | 3 (2 / 1) | 41,199 |
-| RE2 | oracle | weak | 38/270 | 94.8% | **95.6%** | 0.979 | 2 (2 / 0) | 32,362 |
-| RE2 | oracle | strong | 38/270 | 94.8% | 94.8% | 0.978 | 0 (0 / 0) | 39,101 |
-| RE3 | detect | weak | 52/90 | 47.8% | 47.8% | 0.676 | 1 (0 / 0) | 43,782 |
-| RE3 | detect | strong | 52/90 | 47.8% | 46.7% | 0.671 | 6 (0 / 1) | 56,858 |
-| RE3 | oracle | weak | 52/90 | 50.0% | 51.1% | 0.720 | 3 (1 / 0) | 43,785 |
-| RE3 | oracle | strong | 52/90 | 50.0% | 50.0% | 0.718 | 6 (1 / 1) | 67,553 |
+| RE1 | detect | weak | 47/375 | 95.47% | 95.47% | 0.978 | 0 (0 / 0) | 60,987 |
+| RE1 | detect | strong | 47/375 | 95.47% | 95.47% | 0.978 | 0 (0 / 0) | 71,060 |
+| RE1 | oracle | weak | 49/375 | 95.47% | 95.47% | 0.977 | 1 (0 / 0) | 63,789 |
+| RE1 | oracle | strong | 49/375 | 95.47% | 95.47% | 0.977 | 1 (0 / 0) | 80,391 |
+| RE2 | detect | weak | 37/270 | 95.56% | 95.56% | 0.981 | 0 (0 / 0) | 47,528 |
+| RE2 | detect | strong | 37/270 | 95.56% | 95.56% | 0.981 | 0 (0 / 0) | 65,148 |
+| RE2 | oracle | weak | 34/270 | 95.56% | 95.93% | 0.982 | 1 (1 / 0) | 43,706 |
+| RE2 | oracle | strong | 34/270 | 95.56% | 95.93% | 0.982 | 1 (1 / 0) | 58,604 |
+| RE3 | detect | weak | 51/90 | 42.22% | 43.33% | 0.636 | 3 (1 / 0) | 65,379 |
+| RE3 | detect | strong | 51/90 | 42.22% | **45.56%** | **0.642** | 7 (3 / 0) | 128,711 |
+| RE3 | oracle | weak | 52/90 | 48.89% | 51.11% | 0.718 | 4 (2 / 0) | 66,706 |
+| RE3 | oracle | strong | 52/90 | 48.89% | **52.22%** | **0.720** | 7 (3 / 0) | 113,072 |
 
-Pooled over all 735 cases (detect), the weak tier gains one case (656 → 657
-hits, +0.14 pt) while the strong reasoning tier loses one case (655) because
-it proposes more single-metric overrides; the 0.5 gate therefore does not
-establish a reasoning-tier advantage, and the adjudicator is shipped as an
-advisory, opt-in stage. Reasoning calls default to a 1,024-token completion
-budget (220 for chat models) with a single bounded 2x retry (capped at 2,048)
-when a reply is truncated by `finish_reason=length`, and aggregate usage across
-retries. Adjudication costs ~850 tokens per gated case for the weak model and
-~1,000–1,500 for the strong model (average latency ~1.2 s / ~2.4 s).
+Across all 12 runs no accepted override broke a correct base top-1, and
+accepted overrides always earned their cost: the strong reasoning tier adds
+three RE3 fixes on both splits (for example `ts-auth-service` under-rising
+resource evidence and `carts` recovered from a caller-dominated ranking)
+versus one/two for the weak tier, and adds the RE2 oracle
+`ts-auth-service_loss_1` fix through the rising-evidence path. Pooled
+detect: weak 655/735 (654 → 655), strong **657/735**; pooled oracle: weak
+663/735, strong **664/735** (660 base). The strong reasoning tier therefore
+beats the weak tier on both splits while preserving every correct base
+decision. Reasoning calls default to a 1,024-token completion budget (220 for
+chat models) with a single bounded 2x retry (capped at 2,048) on truncated
+replies, and aggregate usage across retries. The propose-and-audit second
+call accounts for the higher strong-tier cost: ~1,300–1,500 tokens per gated
+case for the weak model and ~1,500–2,500 for the strong model (the latter
+includes audit calls skipped when no challenger clears the guard and
+occasional truncation retries). Calls are skipped entirely when the above-85%
+top-1 margin gate is not met.
 
 #### Remaining gaps
 
@@ -974,7 +981,7 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4490)
   log fusion (RE3 100.0% AC@1, RE2 metric 95.6% → trace 99.3% → logs 99.6%
   AC@1 with loss 100.0%, all 735 cases 97.7% / 98.8% AC@3 / 99.9% AC@5 /
   0.988 Avg@5), provider-agnostic
-  LLMServiceAdjudicator (fault-aware prompt, evidence-dominance guard;
+  LLMServiceAdjudicator (fault-aware prompt, rising-evidence guard, reasoning-tier propose-and-audit;
   optional advisory reranking measured across RE1–RE3)
 - **Public fusion API** — `RCAgent.diagnoseV3` / `diagnoseMetrics` accept trace
   buckets, directed call topology and raw log entries and return a
