@@ -16,7 +16,7 @@
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">DomainFusionResult</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#conflicts">conflicts</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">edge</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-symbol">[</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">]</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">reason</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#domainknowledge">domainKnowledge</a><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-core.types.DomainKnowledge.html" class="tsd-signature-type tsd-kind-interface">DomainKnowledge</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#llmedges">llmEdges</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> (<span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-symbol">[</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">]</span>)<span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d519f083988f6444ea6a3b1f6baa7876feb38f8f/packages/pipeline/src/explain/llm-causal.ts#L56">packages/pipeline/src/explain/llm-causal.ts:56</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/explain/llm-causal.ts#L56">packages/pipeline/src/explain/llm-causal.ts:56</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -37,21 +37,21 @@
 <div class="tsd-comment tsd-typography"><p>Edges that conflicted with existing knowledge and were rejected</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d519f083988f6444ea6a3b1f6baa7876feb38f8f/packages/pipeline/src/explain/llm-causal.ts#L62">packages/pipeline/src/explain/llm-causal.ts:62</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/explain/llm-causal.ts#L62">packages/pipeline/src/explain/llm-causal.ts:62</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="domainknowledge"><span>domain<wbr/>Knowledge</span><a href="#domainknowledge" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">domainKnowledge</span><span class="tsd-signature-symbol">:</span> <a href="_agentix-e_causality-analyzer-core.types.DomainKnowledge.html" class="tsd-signature-type tsd-kind-interface">DomainKnowledge</a></div>
 <div class="tsd-comment tsd-typography"><p>Merged DomainKnowledge constraints</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d519f083988f6444ea6a3b1f6baa7876feb38f8f/packages/pipeline/src/explain/llm-causal.ts#L58">packages/pipeline/src/explain/llm-causal.ts:58</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/explain/llm-causal.ts#L58">packages/pipeline/src/explain/llm-causal.ts:58</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="llmedges"><span>llm<wbr/>Edges</span><a href="#llmedges" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">llmEdges</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> (<span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-symbol">[</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">]</span>)<span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Edges added from LLM proposal</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d519f083988f6444ea6a3b1f6baa7876feb38f8f/packages/pipeline/src/explain/llm-causal.ts#L60">packages/pipeline/src/explain/llm-causal.ts:60</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/1aef149fb1a40d3aab30131e2f41558fbb923277/packages/pipeline/src/explain/llm-causal.ts#L60">packages/pipeline/src/explain/llm-causal.ts:60</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

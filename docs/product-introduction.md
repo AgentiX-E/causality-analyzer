@@ -227,9 +227,9 @@ Causality Analyzer implements causal discovery methods across five algorithmic p
 
 | Feature | Implementation |
 |---------|---------------|
-| **HTTP API** | 8 endpoints, Node.js stdlib, zero framework |
+| **HTTP API** | 9 endpoints, Node.js stdlib, zero framework |
 | **OpenAPI 3.1** | Complete request/response schema |
-| **API Versioning** | `/v1/discover`, `/v1/analyze`, `/v1/estimate` |
+| **API Versioning** | `/v1/discover`, `/v1/analyze`, `/v1/estimate`, `/v1/diagnose` |
 | **mTLS** | Client certificate authentication at TLS handshake |
 | **Bearer Token** | `Authorization: Bearer <token>` on all `/v1/*` endpoints |
 | **AES-256-GCM** | Encrypted persistence for sensitive data |
@@ -244,10 +244,10 @@ Causality Analyzer implements causal discovery methods across five algorithmic p
 
 | Component | Technology | Purpose |
 |-----------|-----------|---------|
-| `<ca-causal-graph>` | Lit 3 + Canvas2D | Interactive DAG visualization |
+| `<ca-causal-graph>` | Lit 3 + Canvas2D/WebGL | Interactive DAG visualization |
 | `<ca-time-series>` | Lit 3 + uPlot | Anomaly time series with regions |
 | `<ca-root-cause-ranking>` | Lit 3 + CSS | Ranked root cause list |
-| `Canvas2DRenderer` | Canvas 2D API | Pluggable graph rendering backend |
+| `Canvas2DRenderer` / `WebGLRenderer` | Canvas 2D / WebGL | Pluggable graph renderers; `createGraphRenderer` selects WebGL above 500 nodes |
 
 All components are **framework-agnostic** (work in React, Vue, Angular, Svelte, plain HTML), support **ARIA/screen readers**, and offer **keyboard navigation**.
 
@@ -278,9 +278,9 @@ DoWhy (Microsoft, MIT) is the most popular Python causal inference library. It e
 | Bayesian Networks | None | **5 inference engines** |
 | RCA | Experimental GCM-based | **4 RCA + CIRCA pipeline** |
 | Browser Support | No | **Yes (WASM + OPFS)** |
-| HTTP API | No (Flask optional) | **Built-in: 8 endpoints, OpenAPI 3.1** |
+| HTTP API | No (Flask optional) | **Built-in: 9 endpoints, OpenAPI 3.1** |
 | Security | None | **mTLS + Bearer + AES-256-GCM + audit** |
-| Tests | Proprietary CI | **4405 public tests, CI badge** |
+| Tests | Proprietary CI | **4424 public tests, CI badge** |
 | Visualization | matplotlib/graphviz | **Web Components (Lit 3 + Canvas2D)** |
 
 **Key Advantages over DoWhy:**
@@ -323,8 +323,8 @@ causal-js (Kanaries, Apache 2.0, v1) is the **only other TypeScript causal disco
 | Bayesian Networks | No | **5 inference engines** |
 | Storage | Runtime facades (not full backends) | **3 production storage tiers** |
 | Visualization | No | **Lit 3 Web Components** |
-| HTTP API | No | **8 endpoints + pluggable storage** |
-| Tests | Undocumented | **4405 tests, CI badge** |
+| HTTP API | No | **9 endpoints + pluggable storage** |
+| Tests | Undocumented | **4424 tests, CI badge** |
 | Graph Types | DAG only | **DAG + CPDAG + PAG + MAG** |
 | Latent Confounders | No (no FCI) | **FCI + GFCI + RFCI** |
 | Time Series | No | **PCMCI + tsFCI + VAR-LiNGAM** |
@@ -507,6 +507,15 @@ curl -X POST http://localhost:3000/v1/estimate \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer your-api-token" \
   -d '{"data": [[...]], "graph": {...}, "treatment": "T", "outcome": "Y"}'
+
+# Fuse metrics, traces, topology, and logs for diagnosis
+curl -X POST http://localhost:3000/v1/diagnose \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer your-api-token" \
+  -d '{"data": [[...]], "serviceNames": ["a","b"], "splitTimeMs": 1000000,
+       "traceBuckets": {"a": [[60000, 100, 6]]},
+       "traceTopology": [{"caller":"a","callee":"b"}],
+       "logs": [{"service":"b","timestampMs":1000001,"message":"request failed"}]}'
 ```
 
 ### Running the HTTP Server
@@ -669,7 +678,7 @@ Discovered Graph ← [Causal Discovery]
 The key architectural insight is the **strict separation of contracts (core) from implementations (pipeline/storage/visual)**. The pipeline package only imports types and interfaces from core — never implementation classes. This enables:
 - Swapping storage backends without changing pipeline code
 - Adding new causal discovery algorithms via plugin registry
-- Injecting custom visual renderers (e.g., WebGL for 500+ node graphs)
+- Injecting custom visual renderers (`WebGLRenderer` is built in and auto-selected for 500+ node graphs)
 - Replacing logging/telemetry implementations without touching business logic
 
 ---
@@ -703,15 +712,15 @@ gates described below.
 | Suite | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |
 |-------|:---:|:---:|:---:|:---:|:---:|
 | RE1 (metric) | 375 | 94.4% | 97.3% | 99.7% | 0.973 |
-| RE2 (metric + trace + log) | 270 | 95.6% | 98.1% | 99.6% | 0.981 |
+| RE2 (metric + trace + log) | 270 | 95.9% | 98.5% | 99.6% | 0.983 |
 | RE3 (metric + trace + log) | 90 | 100.0% | 100.0% | 100.0% | 1.000 |
-| **All** | **735** | **95.5%** | **98.0%** | **99.7%** | **0.979** |
+| **All** | **735** | **95.6%** | **98.1%** | **99.7%** | **0.980** |
 
 Per-system AC@1: RE1 — Online Boutique 91.2%, Sock Shop 96.8%, Train Ticket
-95.2%; RE2 — 95.6% / 97.8% / 93.3%; RE3 — 100.0% / 100.0% / 100.0%.
+95.2%; RE2 — 95.6% / 97.8% / 94.4%; RE3 — 100.0% / 100.0% / 100.0%.
 
 Per-fault AC@1 across all suites: CPU 98.3%, memory 100.0%, disk 99.2%,
-delay 95.8%, loss 80.0%, socket 97.8%, code-level faults f1–f5 100.0% each.
+delay 95.8%, loss 80.8%, socket 97.8%, code-level faults f1–f5 100.0% each.
 
 #### Multi-source trace and log gates
 
@@ -737,7 +746,9 @@ where the line term rewards bursts of novel error lines and restart lines
 signatures. A log ranking replaces the metric+trace top-1 only when its score
 and top-1/top-2 margin clear `logMinScore = 1.5` and `logMinMargin = 0.5`
 (reduced by `logDownstreamMarginDiscount = 0.1` when the log top is a
-downstream callee of the baseline top), the baseline is not protected by
+downstream callee of the baseline top; a downstream callee also clears a
+lower `logDownstreamMinScore = 0.5` when its margin still satisfies the full
+undiscounted `logMinMargin`), the baseline is not protected by
 cross-source consensus (`logConsensusVeto = true`), and — when the log top
 differs from the baseline top — the log top shows restart evidence or is a
 downstream callee in the optional trace call topology
@@ -749,7 +760,7 @@ paths when present and fall back to cross-service `parentSpanID` edges.
 
 | Suite | Metric+trace AC@1 | + Log AC@1 | + Log Avg@5 | Log overrides (fixed / broke) | Consensus vetoes |
 |-------|:---:|:---:|:---:|:---:|:---:|
-| RE2 | 94.4% | **95.6%** | **0.981** | 3 (3 / 0) | 4 |
+| RE2 | 94.4% | **95.9%** | **0.983** | 4 (4 / 0) | 4 |
 | RE3 | 66.7% | **100.0%** | **1.000** | 30 (30 / 0) | 0 |
 
 On RE3 the standalone log localizer ranks the true root cause first in
@@ -776,7 +787,7 @@ official evaluator (oracle onset split):
 BARO is the strongest published metric-based RCA baseline on RCAEval; our
 scorer improves Avg@5 by +0.094 and AC@1 by +22.6 points on RE1 under the
 identical protocol. Published RCAEval tables report Avg@5 ≈ 0.80 for BARO and
-≈ 0.46 for CIRCA; our full-suite result is 0.979 Avg@5.
+≈ 0.46 for CIRCA; our full-suite result is 0.980 Avg@5.
 
 #### LLM adjudication (provider-agnostic, optional)
 
@@ -794,9 +805,9 @@ tokens per gated case (average latency 0.9 s strong, 2.0 s weak).
 
 #### Remaining gaps
 
-The weakest family after fusion is RE2 `loss` (86.7% AC@1, 39/45); all
-RE3 fault families are at 100.0% AC@1. The 12 unresolved RE2 cases are
-dominated by metric/trace ambiguity in loss scenarios (6 cases) where the
+The weakest family after fusion is RE2 `loss` (88.9% AC@1, 40/45); all
+RE3 fault families are at 100.0% AC@1. The 11 unresolved RE2 cases are
+dominated by metric/trace ambiguity in loss scenarios (5 cases) where the
 log evidence sits just below the conservative gate or points to a co-located
 cascade. The leading published baselines on RE3 remain TORAI, EventADL
 (RCAEval FSE 2026) and Sherlogs (92.2% AC@1), all behind our 100.0%
@@ -836,12 +847,12 @@ the independent RCAEval harness can re-score them.
 | Package | Tests | Stmts | Branch | Funcs | Lines |
 |---------|:-----:|:-----:|:------:|:-----:|:-----:|
 | `core` | 426 | 99.65% | 99.05% | 100% | 100% |
-| `pipeline` | 3688 | 98.7% | 95.88% | 99.24% | 99.23% |
+| `pipeline` | 3693 | 98.7% | 95.88% | 99.24% | 99.23% |
 | `storage-embed` | 44 | 100% | 100% | 100% | 100% |
 | `storage-browser` | 25 | 100% | 95.23% | 100% | 100% |
 | `storage-remote` | 78 (+11 integration) | 100% | 96.37% | 100% | 100% |
-| `visual` | 144 | 100% | 100% | 100% | 100% |
-| **Total** | **4405** | — | — | — | — |
+| `visual` | 158 | 99.75% | 98.33% | 100% | 100% |
+| **Total** | **4424** | — | — | — | — |
 
 Every package enforces the 95% threshold on statements, branches, functions
 and lines. The 11 skipped `storage-remote` tests are Neo4j integration cases
@@ -852,7 +863,7 @@ All tests run on every commit via GitHub Actions CI. Playwright E2E tests cover 
 ### CI/CD Pipeline
 
 ```
-GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4405)
+GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4424)
                  → Playwright E2E → Neo4j Integration → Coverage Report
                  → Cross-Platform (ubuntu + windows + macos)
                  → CodeQL Security Scan
@@ -878,23 +889,29 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4405)
 
 ## 11. Roadmap
 
-### v1.2.0 — Current
+### v1.2.0 — Current (v1.3 optional follow-ups shipped)
 - **RCAEval quality** — RobustScorer v1.3.0 (linear default), MultiSourceScorer
-  metric + trace + deterministic log fusion (RE3 45.6% → 100.0% AC@1),
-  provider-agnostic LLMServiceAdjudicator (strong tier 93.1% → 93.6% on RE1)
+  metric + trace + deterministic log fusion (RE3 45.6% → 100.0% AC@1,
+  RE2 95.9% AC@1 / loss 88.9%), provider-agnostic LLMServiceAdjudicator
+  (strong tier 93.1% → 93.6% on RE1)
 - **Public fusion API** — `RCAgent.diagnoseV3` / `diagnoseMetrics` accept trace
   buckets, directed call topology and raw log entries and return a
   `multiSource` summary
-- **Quality gates** — 4405 tests, ≥95% statements/branches/functions/lines in
+- **HTTP API fusion** — `POST /v1/diagnose` exposes metric + trace + log
+  fusion diagnosis over HTTP with 400 validation and OpenAPI 3.1 schema
+  (9 endpoints total)
+- **Visual Enhancements** — `WebGLRenderer` batches nodes, edges and
+  arrowheads for 500+ node graphs with Canvas2D fallback (`createGraphRenderer`)
+- **Quality gates** — 4424 tests, ≥95% statements/branches/functions/lines in
   every package; CLI `causal-analyzer` shippable via npm bin
 - **Runtime scope** — Node.js server and browser/edge deployment; Docker/Helm
   packaging removed
 
 ### v1.3.0 — Next
-- **RE2 loss tail** — lift loss-family AC@1 beyond 86.7% with topology-aware
+- **npm release** — publish the 1.2.0 package set to npm (pending maintainer
+  go-ahead)
+- **RE2 loss tail** — lift loss-family AC@1 beyond 88.9% with topology-aware
   cross-service evidence and calibrated log gates
-- **HTTP API fusion** — expose trace- and log-augmented diagnosis over HTTP
-- **Visual Enhancements** — WebGL renderer for 500+ node graphs
 
 ### v2.0.0 — Longer term
 - **Distributed Causal Discovery** — Multi-node parallel algorithm execution

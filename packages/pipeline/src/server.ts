@@ -12,6 +12,7 @@
  *   POST /v1/discover    — run causal discovery
  *   POST /v1/analyze     — run causal analysis pipeline
  *   POST /v1/estimate    — run effect estimation
+ *   POST /v1/diagnose    — metric + trace + log fusion diagnosis
  *   GET  /v1/openapi.json — OpenAPI 3.1 specification
  *
  * Authentication (layered):
@@ -34,6 +35,9 @@ import { identifyBackdoor } from './infer/causal-inference.js';
 import { adjustBackdoor } from './infer/effect-estimation.js';
 import { findBackdoorAdjustmentSet } from './infer/backdoor.js';
 import { HeuristicPathRCA } from './analyze/rca.js';
+import { RCAgent, type DiagnoseV3Options } from './agent/rca-agent.js';
+import type { LogEntry } from './analyze/log-localizer.js';
+import type { MultiSourceConfig, TraceBuckets, TraceTopology } from './analyze/multi-source.js';
 import { HealthChecker, type HealthStatus } from './health.js';
 import { RateLimiter } from './rate-limiter.js';
 import { ConsoleLogger, type Logger } from '@agentix-e/causality-analyzer-core';
@@ -66,6 +70,26 @@ interface EstimateRequest {
   data: number[][];
 }
 
+interface DiagnoseRequest {
+  data: number[][];
+  serviceNames: string[];
+  fullMetrics?: number[][];
+  metricNames?: string[];
+  traceBuckets?: TraceBuckets | null;
+  traceTopology?: TraceTopology | null;
+  logs?: LogEntry[];
+  splitTimeMs?: number;
+  splitIndex?: number;
+  detectSplit?: boolean;
+  skipGraph?: boolean;
+  anomalyScoreThreshold?: number;
+  anomalyDetector?: 'mad' | 'zscore';
+  anomalyTailFraction?: number;
+  anomalyThreshold?: number;
+  pcAlpha?: number;
+  multiSourceConfig?: Partial<MultiSourceConfig>;
+}
+
 /** TLS/mTLS configuration for HTTPS server */
 export interface CausalityServerTlsConfig {
   /** PEM-encoded server certificate */
@@ -80,6 +104,58 @@ export interface CausalityServerTlsConfig {
   rejectUnauthorized?: boolean;
   /** Optional passphrase for encrypted private key */
   passphrase?: string;
+}
+
+// ── Request validation ───────────────────────────────────────────────
+
+function validateDiagnoseRequest(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return 'Request body must be a JSON object';
+  }
+  const req = body as Partial<DiagnoseRequest>;
+  if (!Array.isArray(req.data) || req.data.length === 0) return 'Missing data';
+  if (!Array.isArray(req.serviceNames) || req.serviceNames.length === 0) return 'Missing serviceNames';
+  if (req.serviceNames.some(name => typeof name !== 'string' || name.length === 0)) {
+    return 'serviceNames must be non-empty strings';
+  }
+  const width = req.serviceNames.length;
+  if (req.data.some(row => !Array.isArray(row) || row.length !== width)) {
+    return 'data row width must match serviceNames';
+  }
+  if (req.fullMetrics !== undefined) {
+    if (!Array.isArray(req.fullMetrics) || req.fullMetrics.length === 0) {
+      return 'fullMetrics must be a non-empty array';
+    }
+    if (!Array.isArray(req.metricNames) || req.metricNames.length === 0) {
+      return 'metricNames required with fullMetrics';
+    }
+    if (req.fullMetrics.some(row => !Array.isArray(row) || row.length !== req.metricNames!.length)) {
+      return 'fullMetrics row width must match metricNames';
+    }
+  }
+  if (req.traceBuckets !== undefined && req.traceBuckets !== null
+    && (typeof req.traceBuckets !== 'object' || Array.isArray(req.traceBuckets))) {
+    return 'traceBuckets must be an object';
+  }
+  if (req.traceTopology !== undefined && req.traceTopology !== null) {
+    const edges: unknown = req.traceTopology;
+    if (!Array.isArray(edges) || edges.some((edge: unknown) =>
+      typeof edge !== 'object' || edge === null
+      || typeof (edge as { caller?: unknown }).caller !== 'string'
+      || typeof (edge as { callee?: unknown }).callee !== 'string')) {
+      return 'traceTopology must be an array of {caller, callee}';
+    }
+  }
+  if (req.logs !== undefined
+    && (!Array.isArray(req.logs)
+      || req.logs.some(log => !log || typeof log.service !== 'string'
+        || typeof log.timestampMs !== 'number' || typeof log.message !== 'string'))) {
+    return 'logs must be an array of {service, timestampMs, message}';
+  }
+  if (req.splitTimeMs !== undefined && (typeof req.splitTimeMs !== 'number' || !Number.isFinite(req.splitTimeMs))) {
+    return 'splitTimeMs must be a finite number';
+  }
+  return null;
 }
 
 // ── Auth ─────────────────────────────────────────────────────────────
@@ -229,6 +305,7 @@ export class CausalityServer {
       if (method === 'POST' && url.pathname === '/v1/discover') return this.handleDiscover(req, res, requestId);
       if (method === 'POST' && url.pathname === '/v1/analyze') return this.handleAnalyze(req, res, requestId);
       if (method === 'POST' && url.pathname === '/v1/estimate') return this.handleEstimate(req, res, requestId);
+      if (method === 'POST' && url.pathname === '/v1/diagnose') return this.handleDiagnose(req, res, requestId);
 
       // 404
       this.sendJson(res, 404, { success: false, error: 'Not found', requestId });
@@ -339,6 +416,21 @@ export class CausalityServer {
             },
           },
         },
+        '/diagnose': {
+          post: {
+            operationId: 'diagnoseWithFusion',
+            summary: 'Run metric, trace, and log fusion root cause diagnosis',
+            tags: ['Root Cause Analysis'],
+            security: this.getSecurity(),
+            requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/DiagnoseRequest' } } } },
+            responses: {
+              '200': { description: 'Diagnosis produced', content: { 'application/json': { schema: { $ref: '#/components/schemas/DiagnoseResponse' } } } },
+              '400': { $ref: '#/components/responses/BadRequest' },
+              '401': { $ref: '#/components/responses/Unauthorized' },
+              '429': { $ref: '#/components/responses/RateLimited' },
+            },
+          },
+        },
       },
       components: {
         securitySchemes: this.getSecuritySchemes(),
@@ -429,6 +521,44 @@ export class CausalityServer {
           requestId: { type: 'string' },
         },
       },
+      DiagnoseRequest: {
+        type: 'object', required: ['data', 'serviceNames'],
+        properties: {
+          data: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+          serviceNames: { type: 'array', items: { type: 'string' } },
+          fullMetrics: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+          metricNames: { type: 'array', items: { type: 'string' } },
+          traceBuckets: { type: 'object', additionalProperties: { type: 'array', items: { type: 'array', items: { type: 'number' } } } },
+          traceTopology: { type: 'array', items: { type: 'object', properties: { caller: { type: 'string' }, callee: { type: 'string' } }, required: ['caller', 'callee'] } },
+          logs: { type: 'array', items: { type: 'object', properties: { service: { type: 'string' }, timestampMs: { type: 'number' }, message: { type: 'string' } }, required: ['service', 'timestampMs', 'message'] } },
+          splitTimeMs: { type: 'number' },
+          splitIndex: { type: 'integer' },
+          detectSplit: { type: 'boolean' },
+          skipGraph: { type: 'boolean' },
+          anomalyScoreThreshold: { type: 'number' },
+          anomalyDetector: { type: 'string', enum: ['mad', 'zscore'] },
+          anomalyTailFraction: { type: 'number' },
+          anomalyThreshold: { type: 'number' },
+          pcAlpha: { type: 'number' },
+          multiSourceConfig: { type: 'object' },
+        },
+      },
+      DiagnoseResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean' },
+          data: {
+            type: 'object',
+            properties: {
+              graph: { type: 'object', properties: { nodes: { type: 'array', items: { type: 'object' } }, edges: { type: 'array', items: { type: 'object' } } } },
+              ranking: { type: 'array', items: { type: 'object', properties: { component: { type: 'string' }, score: { type: 'number' }, isRoot: { type: 'boolean' } } } },
+              anomalousServices: { type: 'array', items: { type: 'string' } },
+              multiSource: { type: 'object' },
+            },
+          },
+          requestId: { type: 'string' },
+        },
+      },
       GraphInput: { type: 'object', required: ['nodes', 'edges'], properties: { nodes: { type: 'array', items: { type: 'string' } }, edges: { type: 'array', items: { type: 'object', properties: { source: { type: 'string' }, target: { type: 'string' } } } } } },
       CausalEdge: { type: 'object', properties: { source: { type: 'string' }, target: { type: 'string' }, weight: { type: 'number' }, directed: { type: 'boolean' } } },
       RootCauseEntry: { type: 'object', properties: { name: { type: 'string' }, score: { type: 'number' }, evidence: { type: 'array' } } },
@@ -505,6 +635,34 @@ export class CausalityServer {
     const { ate, se } = adjustBackdoor(graph, body.treatment, body.outcome, body.data, nodeIndex);
     const estimand = identifyBackdoor(graph, body.treatment, body.outcome);
     this.sendJson(res, 200, { success: true, data: { ate, se, ci95: [ate - 1.96 * se, ate + 1.96 * se], adjustmentSet: estimand.backdoorVariables.backdoor ?? [], isSignificant: Math.abs(ate / Math.max(se, 1e-10)) > 1.96 }, requestId });
+  }
+
+  private async handleDiagnose(req: IncomingMessage, res: ServerResponse, requestId: string): Promise<void> {
+    const body = await this.parseBody<DiagnoseRequest>(req);
+    const invalid = validateDiagnoseRequest(body);
+    if (invalid) {
+      this.sendJson(res, 400, { success: false, error: invalid, requestId });
+      return;
+    }
+    const agentConfig: ConstructorParameters<typeof RCAgent>[0] = {};
+    if (body.anomalyDetector !== undefined) agentConfig.anomalyDetector = body.anomalyDetector;
+    if (body.anomalyTailFraction !== undefined) agentConfig.anomalyTailFraction = body.anomalyTailFraction;
+    if (body.anomalyThreshold !== undefined) agentConfig.anomalyThreshold = body.anomalyThreshold;
+    if (body.pcAlpha !== undefined) agentConfig.pcAlpha = body.pcAlpha;
+    const agent = new RCAgent(agentConfig);
+    const options: DiagnoseV3Options = {};
+    if (body.splitIndex !== undefined) options.splitIndex = body.splitIndex;
+    if (body.detectSplit !== undefined) options.detectSplit = body.detectSplit;
+    if (body.skipGraph !== undefined) options.skipGraph = body.skipGraph;
+    if (body.anomalyScoreThreshold !== undefined) options.anomalyScoreThreshold = body.anomalyScoreThreshold;
+    if (body.traceBuckets !== undefined) options.traceBuckets = body.traceBuckets;
+    if (body.traceTopology !== undefined) options.traceTopology = body.traceTopology;
+    if (body.logs !== undefined) options.logs = body.logs;
+    if (body.splitTimeMs !== undefined) options.splitTimeMs = body.splitTimeMs;
+    if (body.multiSourceConfig !== undefined) options.multiSourceConfig = body.multiSourceConfig;
+    const fullMetrics = body.fullMetrics ? new Matrix(body.fullMetrics) : undefined;
+    const diagnosis = agent.diagnoseV3(new Matrix(body.data), body.serviceNames, fullMetrics, options);
+    this.sendJson(res, 200, { success: true, data: diagnosis, requestId });
   }
 
   // ── Helpers ───────────────────────────────────────────────────────

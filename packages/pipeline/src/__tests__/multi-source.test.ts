@@ -226,6 +226,7 @@ describe('MultiSourceScorer', () => {
       logMinScore: 1.5,
       logMinMargin: 0.5,
       logDownstreamMarginDiscount: 0.1,
+      logDownstreamMinScore: 0.5,
       logRequireRestartForOverride: true,
     });
   });
@@ -279,6 +280,40 @@ describe('MultiSourceScorer', () => {
       expect(strict.logTop).toBe('cartservice');
       expect(strict.reason).toContain('below gate');
     }
+  });
+
+  it('accepts a low-score downstream log top only with undiscounted margin', () => {
+    const ordered = [
+      { service: 'frontend', score: 10 },
+      { service: 'paymentservice', score: 1 },
+    ];
+    const logs = [
+      { service: 'frontend', timestampMs: 100_000, message: 'normal' },
+      { service: 'cartservice', timestampMs: 100_000, message: 'normal' },
+      { service: 'cartservice', timestampMs: 1_000_000, message: 'exception unique' },
+    ];
+    const topology: TraceTopology = [{ caller: 'frontend', callee: 'cartservice' }];
+    const accepted = new MultiSourceScorer().score(ordered, null, split, logs, topology);
+    expect(accepted.logTop).toBe('cartservice');
+    expect(accepted.source).toBe('log');
+    expect(accepted.ranking[0]).toBe('cartservice');
+    expect(accepted.logTopologyRelation).toBe('downstream');
+
+    const strictMargin = new MultiSourceScorer({ logMinMargin: 0.6 }).score(
+      ordered, null, split, logs, topology,
+    );
+    expect(strictMargin.source).toBe('metric');
+    expect(strictMargin.ranking[0]).toBe('frontend');
+
+    const strictScore = new MultiSourceScorer({ logDownstreamMinScore: Number.NaN }).score(
+      ordered, null, split, logs, topology,
+    );
+    expect(strictScore.source).toBe('metric');
+    expect(strictScore.ranking[0]).toBe('frontend');
+
+    const nondownstream = new MultiSourceScorer().score(ordered, null, split, logs);
+    expect(nondownstream.source).toBe('metric');
+    expect(nondownstream.ranking[0]).toBe('frontend');
   });
 
   it('keeps a confident metric ranking even when traces spike', () => {

@@ -114,7 +114,7 @@ const { graph } = pcAlgorithm(data, varNames);
 │  ┌────────────────────────────────────────────────────────────┐  │
 │  │  visual (Web Components, framework-agnostic)                │  │
 │  │  <ca-causal-graph>  <ca-time-series>  <ca-root-cause-rank> │  │
-│  │  Canvas2DRenderer  GraphRenderer (pluggable interface)     │  │
+│  │  Canvas2DRenderer / WebGLRenderer  GraphRenderer interface │  │
 │  └────────────────────────────────────────────────────────────┘  │
 ├──────────────────────────────────────────────────────────────────┤
 │  Layer 3: Application Logic                                       │
@@ -678,7 +678,10 @@ The default `Canvas2DRenderer` implementation provides:
 - **Hit testing** via Euclidean distance (<14px threshold)
 - **Responsive sizing** via ResizeObserver
 
-The pluggable interface enables future WebGL renderers for 500+ node graphs.
+The built-in `WebGLRenderer` shares the same layered layout and batches
+vertex buffers for 500+ node graphs; `createGraphRenderer(nodeCount)`
+automatically selects it above 500 nodes and falls back to Canvas2D when
+WebGL is unavailable. Custom renderers keep using the same interface.
 
 ### 7.3 Accessibility
 
@@ -722,6 +725,7 @@ The HTTP server is built on **Node.js stdlib `http`/`https` modules** — zero f
 │  │  POST /v1/discover  Causal discovery         ││
 │  │  POST /v1/analyze   RCA analysis             ││
 │  │  POST /v1/estimate  Effect estimation        ││
+│  │  POST /v1/diagnose  Multi-source fusion RCA  ││
 │  │  GET  /v1/openapi.json  OpenAPI 3.1 spec     ││
 │  └──────────────────────────────────────────────┘│
 └──────────────────────────────────────────────────┘
@@ -1038,23 +1042,22 @@ const config: CausalityAnalyzerConfig = {
 
 ### 13.3 Adding a New Visual Renderer
 
-1. **Implement GraphRenderer**:
+`WebGLRenderer` is built in for 500+ node graphs, selected automatically by
+`createGraphRenderer(nodeCount)`. To add a different backend, implement
+`GraphRenderer`:
 
 ```typescript
-class WebGLRenderer implements GraphRenderer {
-  render(canvas, data, theme) {
-    const gl = canvas.getContext('webgl2');
-    // WebGL rendering logic for 500+ node graphs
-  }
-  hitTest(x, y, data) { ... }
-  dispose() { ... }
+class CustomRenderer implements GraphRenderer {
+  render(canvas, data, theme) { /* your rendering backend */ }
+  hitTest(x, y, data) { /* return node id under cursor */ }
+  dispose() { /* release resources */ }
 }
 ```
 
 2. **Use in component**:
 
 ```html
-<ca-causal-graph .renderer="${new WebGLRenderer()}"></ca-causal-graph>
+<ca-causal-graph .renderer="${new CustomRenderer()}"></ca-causal-graph>
 ```
 
 ---

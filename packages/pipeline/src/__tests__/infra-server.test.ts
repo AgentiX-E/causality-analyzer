@@ -188,6 +188,96 @@ describe('POST /v1/estimate — Effect Estimation', () => {
   });
 });
 
+describe('POST /v1/diagnose — Multi-source Fusion Diagnosis', () => {
+  const rows = Array.from({ length: 20 }, (_, i) => {
+    const baseline = 1 + (i % 3) * 0.01;
+    return [baseline, baseline + 0.02];
+  });
+
+  it('ranks services from metric data with explicit options', async () => {
+    const data = rows.map((row, i) => (i >= 15 ? [row[0]!, row[1]! + 3] : row));
+    const { res, json } = await fetchApi('/v1/diagnose', 'POST', {
+      data,
+      serviceNames: ['a', 'b'],
+      splitIndex: 15,
+      skipGraph: true,
+      anomalyDetector: 'mad',
+      anomalyTailFraction: 0.25,
+      anomalyThreshold: 3.5,
+      anomalyScoreThreshold: 0.5,
+    });
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(json.data.ranking).toHaveLength(2);
+    expect(json.data.graph.edges).toEqual([]);
+    expect(Array.isArray(json.data.anomalousServices)).toBe(true);
+  });
+
+  it('fuses metric, trace, topology, and log evidence', async () => {
+    const fullMetrics = rows.map((row, i) => (i >= 15 ? [row[0]! + 2, row[1]! + 0.1] : row));
+    const { res, json } = await fetchApi('/v1/diagnose', 'POST', {
+      data: rows,
+      serviceNames: ['a', 'b'],
+      fullMetrics,
+      metricNames: ['a_cpu', 'b_cpu'],
+      splitIndex: 15,
+      skipGraph: true,
+      detectSplit: false,
+      traceBuckets: {
+        a: [[60000, 100, 6], [120000, 110, 6]],
+        b: [[60000, 900, 6], [120000, 80, 6]],
+      },
+      traceTopology: [{ caller: 'b', callee: 'a' }],
+      logs: [
+        { service: 'b', timestampMs: 0, message: 'service started' },
+        { service: 'b', timestampMs: 300000, message: 'request failed code 500' },
+        { service: 'b', timestampMs: 400000, message: 'request failed code 501' },
+        { service: 'b', timestampMs: 400001, message: 'Starting the service' },
+        { service: 'b', timestampMs: 400002, message: 'Started Application' },
+      ],
+      splitTimeMs: 400000,
+      multiSourceConfig: { ambiguousMargin: 0.5 },
+    });
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(json.data.multiSource).toBeDefined();
+    expect(json.data.multiSource.metricTop).toBe('a');
+    expect(json.data.multiSource.source).toBeDefined();
+  });
+
+  it('rejects invalid diagnose payloads with 400', async () => {
+    const cases: unknown[] = [
+      [],
+      {},
+      { data: [[1]], serviceNames: [] },
+      { data: [[1]], serviceNames: [''] },
+      { data: [[1, 2]], serviceNames: ['a'] },
+      { data: [[1]], serviceNames: ['a'], fullMetrics: [] },
+      { data: [[1]], serviceNames: ['a'], fullMetrics: [[1, 2]] },
+      { data: [[1]], serviceNames: ['a'], fullMetrics: [[1, 2]], metricNames: ['a_cpu'] },
+      { data: [[1]], serviceNames: ['a'], traceBuckets: [] },
+      { data: [[1]], serviceNames: ['a'], traceTopology: 'bad' },
+      { data: [[1]], serviceNames: ['a'], traceTopology: [{ caller: 'a' }] },
+      { data: [[1]], serviceNames: ['a'], logs: [{ service: 'a' }] },
+      { data: [[1]], serviceNames: ['a'], logs: [{ service: 'a', timestampMs: 0, message: 7 }] },
+      { data: [[1]], serviceNames: ['a'], splitTimeMs: 'later' },
+    ];
+    for (const payload of cases) {
+      const { res, json } = await fetchApi('/v1/diagnose', 'POST', payload);
+      expect(res.status).toBe(400);
+      expect(json.success).toBe(false);
+      expect(typeof json.error).toBe('string');
+    }
+  });
+
+  it('returns the fusion endpoint in the OpenAPI document', async () => {
+    const { res, json } = await fetchApi('/v1/openapi.json');
+    expect(res.status).toBe(200);
+    expect(json.paths['/diagnose'].post.operationId).toBe('diagnoseWithFusion');
+    expect(json.components.schemas.DiagnoseRequest).toBeDefined();
+  });
+});
+
 describe('Error Handling', () => {
   it('returns 404 for unknown endpoints', async () => {
     const { res, json } = await fetchApi('/nonexistent');

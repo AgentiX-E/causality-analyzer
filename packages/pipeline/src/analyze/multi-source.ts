@@ -118,6 +118,13 @@ export interface MultiSourceConfig {
    * relation lowers the required margin by this amount (clamped at 0).
    */
   logDownstreamMarginDiscount: number;
+  /**
+   * Lower log score threshold accepted when the log top is a downstream callee
+   * of the baseline top and its margin clears the undiscounted
+   * `logMinMargin` (default: 0.5). A directed call edge from the baseline top
+   * to the log top is stronger causal evidence than an isolated log spike.
+   */
+  logDownstreamMinScore: number;
   /** Veto log overrides when metric and trace agree on the same top-1 (default: true). */
   logConsensusVeto: boolean;
   /**
@@ -183,6 +190,7 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   logMinScore: 1.5,
   logMinMargin: 0.5,
   logDownstreamMarginDiscount: 0.1,
+  logDownstreamMinScore: 0.5,
   logConsensusVeto: true,
   logRequireRestartForOverride: true,
 };
@@ -517,7 +525,14 @@ export class MultiSourceScorer {
       else if (logToBase && !baseToLog) topologyRelation = 'upstream';
     }
     const requiredMargin = this.requiredLogMargin(topologyRelation);
-    const accepted = topScore >= this.config.logMinScore && margin >= requiredMargin;
+    const standardAccepted = topScore >= this.config.logMinScore && margin >= requiredMargin;
+    const downstreamScore = Number.isFinite(this.config.logDownstreamMinScore)
+      ? Math.max(0, this.config.logDownstreamMinScore)
+      : this.config.logMinScore;
+    const downstreamAccepted = topologyRelation === 'downstream'
+      && topScore >= downstreamScore
+      && margin >= this.config.logMinMargin;
+    const accepted = standardAccepted || downstreamAccepted;
     if (!accepted) {
       return {
         ...base,

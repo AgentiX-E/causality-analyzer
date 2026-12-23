@@ -12,7 +12,7 @@
 
 | Component | Renderer | Purpose |
 |-----------|----------|---------|
-| `<ca-causal-graph>` | Canvas 2D | DAG/PDAG with BFS layered layout |
+| `<ca-causal-graph>` | Canvas 2D / WebGL | DAG/PDAG with BFS layered layout; WebGL batches 500+ node graphs |
 | `<ca-time-series>` | uPlot | Time series with anomaly region bands |
 | `<ca-root-cause-ranking>` | DOM | Ranked list with propagation paths |
 
@@ -65,6 +65,32 @@ import { buildRankingVizData } from '@agentix-e/causality-analyzer-pipeline';
 const rankingEl = document.querySelector('ca-root-cause-ranking');
 rankingEl.data = buildRankingVizData(rootCauses, paths);
 ```
+
+## Large Graphs (WebGL)
+
+`WebGLRenderer` packs node positions, colors, point sizes, and edge/arrow
+vertices into two GPU draw batches. Use `createGraphRenderer(nodeCount)` to
+pick WebGL above 500 nodes, or inject the renderer explicitly:
+
+```typescript
+import '@agentix-e/causality-analyzer-visual';
+import { createGraphRenderer, WebGLRenderer } from '@agentix-e/causality-analyzer-visual';
+
+const graphEl = document.querySelector('ca-causal-graph')!;
+graphEl.data = largeVizData;
+
+// Automatic: Canvas2DRenderer <= 500 nodes, WebGLRenderer above
+graphEl.renderer = createGraphRenderer(largeVizData.nodes.length);
+
+// Or force GPU rendering
+graphEl.renderer = new WebGLRenderer();
+```
+
+When WebGL is unavailable (headless browsers, disabled GPU), `WebGLRenderer`
+falls back to `Canvas2DRenderer` automatically. Call `renderer.dispose()` (or
+remove the element) to release GPU buffers and programs. `hitTest` uses the
+same layered layout as Canvas2D so `node-click` and keyboard navigation work
+unchanged.
 
 ## Customization
 

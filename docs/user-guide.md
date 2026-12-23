@@ -1123,7 +1123,9 @@ signatures including SIGTERM/SIGKILL/OOM kills, no LLM tokens). A log ranking
 replaces the baseline only when its score >= `logMinScore` (default 1.5) and
 top-1/top-2 margin >= `logMinMargin` (default 0.5; reduced by
 `logDownstreamMarginDiscount`, default 0.1, when the log top is a downstream
-callee of the baseline top), metric and trace do not already agree on the
+callee of the baseline top; a downstream callee can also pass with score >=
+`logDownstreamMinScore`, default 0.5, when its margin meets the full
+`logMinMargin`), metric and trace do not already agree on the
 same top-1 (`logConsensusVeto`, default true), and — when the log top differs
 from the baseline top — the log top shows restart evidence or is a downstream
 callee in the optional call topology (`logRequireRestartForOverride`, default
@@ -1133,7 +1135,7 @@ baseline top is rejected as an upstream cascade symptom. Topology JSON from
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
 falls back to cross-service `parentSpanID` edges. On RE3 this raises AC@1
 from 66.7% to 100.0% (Avg@5 0.798 → 1.000) with 30 overrides and 0
-regressions; on RE2 AC@1 improves from 94.4% to 95.6%.
+regressions; on RE2 AC@1 improves from 94.4% to 95.9% (loss 88.9%, 40/45).
 `resolveGrpcPeerService`, `serviceTopologyKey` and `isTraceReachable` are
 exported for building and querying the topology graph.
 
@@ -1704,6 +1706,7 @@ CAUSALITY_MTLS_REJECT_UNAUTHORIZED=true \
 | `POST` | `/v1/discover` | Bearer | Run causal discovery |
 | `POST` | `/v1/analyze` | Bearer | Run RCA pipeline |
 | `POST` | `/v1/estimate` | Bearer | Run effect estimation |
+| `POST` | `/v1/diagnose` | Bearer | Metric + trace + log fusion diagnosis |
 
 ### 10.3 API Request Examples
 
@@ -1754,6 +1757,41 @@ curl -X POST http://localhost:3000/v1/estimate \
     "method": "backdoor"
   }'
 ```
+
+#### Multi-source Fusion Diagnosis
+
+`POST /v1/diagnose` wraps `RCAgent.diagnoseV3` and fuses metric, trace,
+topology, and log evidence into one ranking. Supply per-service metric rows
+(`data` + `serviceNames`) or `fullMetrics` + `metricNames`. Optional
+`traceBuckets`, `traceTopology`, `logs`, and `splitTimeMs` enable trace/log
+fusion; `multiSourceConfig` overrides gate thresholds (`logMinScore`,
+`logMinMargin`, `logDownstreamMarginDiscount`, `logDownstreamMinScore`, ...).
+
+```bash
+curl -X POST http://localhost:3000/v1/diagnose \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer ${API_TOKEN}" \
+  -d '{
+    "data": [[1.0, 1.0], [1.1, 1.0], [1.0, 4.0], [1.0, 4.2]],
+    "serviceNames": ["a", "b"],
+    "splitIndex": 2,
+    "splitTimeMs": 1000000,
+    "traceBuckets": {
+      "a": [[60000, 100, 6], [120000, 110, 6]],
+      "b": [[60000, 900, 6], [120000, 80, 6]]
+    },
+    "traceTopology": [{"caller": "b", "callee": "a"}],
+    "logs": [
+      {"service": "b", "timestampMs": 1000001, "message": "request failed code 500"}
+    ]
+  }'
+```
+
+Response `data` contains `graph`, `ranking`, `anomalousServices`, and (when
+fusion inputs are supplied) `multiSource` with `source`, `metricTop`,
+`traceTop`, `logTop`, `logTopologyRelation`, and `reason`. Invalid shapes
+return HTTP 400 with a descriptive `error`; size limits and bearer auth apply
+as on other `/v1/*` endpoints.
 
 ### 10.4 Production Server Environment
 
@@ -1815,6 +1853,26 @@ ca-causal-graph {
   --ca-background: #ffffff;
 }
 ```
+
+#### Large graphs (WebGL)
+
+`Canvas2DRenderer` is the default for small graphs. For 500+ nodes, select
+`WebGLRenderer` (batched GPU draw calls) automatically or inject it explicitly:
+
+```typescript
+import { createGraphRenderer, WebGLRenderer } from '@agentix-e/causality-analyzer-visual';
+
+// Auto-select: Canvas2D <= 500 nodes, WebGL > 500 nodes
+graphEl.renderer = createGraphRenderer(vizData.nodes.length);
+
+// Or force WebGL
+graphEl.renderer = new WebGLRenderer();
+```
+
+When WebGL is unavailable, `WebGLRenderer` falls back to `Canvas2DRenderer`;
+`hitTest` and keyboard navigation use the shared BFS layered layout. Call
+`renderer.dispose()` when tearing down a custom renderer to release GPU
+buffers and shader programs.
 
 ### 11.2 ca-time-series
 
