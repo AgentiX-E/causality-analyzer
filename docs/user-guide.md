@@ -1118,12 +1118,20 @@ margin >= `minTraceMargin`, default 0.4). Raw spans can be compressed to
 per-minute buckets to bound memory.
 
 Optional log entries are scored deterministically by `localizeLogRootCause`
-(template normalization + restart signatures, no LLM tokens). A log ranking
+(template normalization, novel-template line frequency and restart
+signatures including SIGTERM/SIGKILL/OOM kills, no LLM tokens). A log ranking
 replaces the baseline only when its score >= `logMinScore` (default 1.5) and
-top-1/top-2 margin >= `logMinMargin` (default 0.5), and metric and trace do
-not already agree on the same top-1 (`logConsensusVeto`, default true). On
-RE3 this raises AC@1 from 66.7% to 94.4% (Avg@5 0.798 → 0.984); on RE2 AC@1
-improves from 94.4% to 94.8%.
+top-1/top-2 margin >= `logMinMargin` (default 0.5), metric and trace do not
+already agree on the same top-1 (`logConsensusVeto`, default true), and — when
+the log top differs from the baseline top — the log top shows restart
+evidence or is a downstream callee in the optional call topology
+(`logRequireRestartForOverride`, default true). With directed topology edges
+(`TraceTopology`), a log top called by the baseline top wins as a downstream
+callee; a log top that calls the baseline top is rejected as an upstream
+cascade symptom. On RE3 this raises AC@1 from 66.7% to 100.0% (Avg@5 0.798 →
+1.000) with 30 overrides and 0 regressions; on RE2 AC@1 improves from 94.4%
+to 95.2%. `resolveGrpcPeerService`, `serviceTopologyKey` and `isTraceReachable`
+are exported for building and querying the topology graph.
 
 ```typescript
 import {
@@ -1131,6 +1139,8 @@ import {
   MultiSourceScorer,
   bucketTraceSpans,
   localizeLogRootCause,
+  resolveGrpcPeerService,
+  isTraceReachable,
   LLMServiceAdjudicator,
   createLLMProvider,
   RCAgent,
@@ -1141,8 +1151,12 @@ const metric = scorer.scoreMatrix(data, columnNames, { splitIndex });
 
 const buckets = bucketTraceSpans(spans, 60_000);
 const logEvidence = localizeLogRootCause(logs, splitTimeMs);
-const fused = new MultiSourceScorer().score(metric.ranking, buckets, splitTimeMs, logs);
-// fused.ranking, fused.source, fused.overridden, fused.logTop, fused.reason
+const topology = [{ caller: 'frontend', callee: 'cartservice' }];
+const fused = new MultiSourceScorer().score(
+  metric.ranking, buckets, splitTimeMs, logs, topology,
+);
+// fused.ranking, fused.source, fused.overridden, fused.logTop,
+// fused.logTopologyRelation ('downstream' | 'upstream' | null), fused.reason
 
 // The same fusion is available from the high-level agent API:
 const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
@@ -1151,6 +1165,7 @@ const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
   traceBuckets: buckets,
   splitTimeMs,
   logs,                         // optional LogEntry[]
+  traceTopology: topology,      // optional directed caller -> callee edges
 });
 // diagnosis.multiSource?.overridden / .source / .logTop / .reason
 

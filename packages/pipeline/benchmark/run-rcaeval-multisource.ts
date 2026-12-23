@@ -14,6 +14,7 @@
  *     --suite <name>     suite filter: RE1 | RE2 | RE3 (default: RE3)
  *     --split <mode>     oracle (inject_time) | detect (CUSUM) (default: detect)
  *     --traces <file>    trace bucket JSON from export-rcaeval-traces.py
+ *     --edges <file>     optional per-case call topology JSON (gRPC edges)
  *     --logs <dir>       per-case log JSON directory from export-rcaeval-logs.py
  *     --cache <dir>      binary metric cache directory (default: <datasetDir>/../rcaeval-cache)
  *     --out <dir>        report output directory (default: benchmark-results)
@@ -26,7 +27,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { RobustScorer } from '../src/analyze/robust-scorer.js';
 import { MultiSourceScorer } from '../src/analyze/multi-source.js';
-import type { TraceBuckets } from '../src/analyze/multi-source.js';
+import type { TraceBuckets, TraceCallEdge } from '../src/analyze/multi-source.js';
 import type { LogEntry } from '../src/analyze/log-localizer.js';
 
 interface MsRunnerOptions {
@@ -35,6 +36,7 @@ interface MsRunnerOptions {
   suite: string;
   split: 'oracle' | 'detect';
   tracesFile: string;
+  edgesFile: string;
   logsDir: string;
   cacheDir: string;
   outDir: string;
@@ -52,6 +54,7 @@ function parseArgs(argv: string[]): MsRunnerOptions {
     suite: flag('suite', 'RE3'),
     split: flag('split', 'detect') === 'oracle' ? 'oracle' : 'detect',
     tracesFile: flag('traces', ''),
+    edgesFile: flag('edges', ''),
     logsDir: flag('logs', ''),
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
     outDir: flag('out', 'benchmark-results'),
@@ -117,6 +120,7 @@ interface MsCaseResult {
   logTop: string | null;
   logMargin: number | null;
   logRank: number | null;
+  logTopologyRelation: 'downstream' | 'upstream' | null;
   traceOverridden: boolean;
   logOverridden: boolean;
   logVetoed: boolean;
@@ -172,13 +176,17 @@ function renderMarkdown(
   const logFixed = logOverrides.filter(r => r.fusedRank === 1 && r.traceRank !== 1).length;
   const logBroke = logOverrides.filter(r => r.traceRank === 1 && r.fusedRank !== 1).length;
   const vetoed = results.filter(r => r.logVetoed).length;
+  const topologyCases = results.filter(r => r.logTopologyRelation !== null);
+  const topologyDownstream = topologyCases.filter(r => r.logTopologyRelation === 'downstream');
+  const topologyUpstream = topologyCases.filter(r => r.logTopologyRelation === 'upstream');
   const logCases = results.filter(r => r.logRank !== null);
   const lines: string[] = [
     '# RCAEval Multi-Source (Metric + Trace + Log) Benchmark Results',
     '',
     `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
     `> Trace evidence: scripts/export-rcaeval-traces.py (per-minute worst-case duration buckets)`,
-    `> Log evidence: scripts/export-rcaeval-logs.py (deterministic template + restart localizer)`,
+    `> Trace topology: scripts/export-rcaeval-traces.py (gRPC caller -> callee edges, optional)`,
+    `> Log evidence: scripts/export-rcaeval-logs.py (deterministic template + line frequency + restart localizer)`,
     `> Gate: ${JSON.stringify(scorer.describe())}`,
     '',
     '## Overall (service-level)',
@@ -197,6 +205,7 @@ function renderMarkdown(
     `- Metric+trace overrides: ${traceOverrides.length} (fixed top-1: ${traceFixed}, broke top-1: ${traceBroke})`,
     `- Log overrides: ${logOverrides.length} (fixed top-1: ${logFixed}, broke top-1: ${logBroke})`,
     `- Log overrides vetoed by cross-source consensus: ${vetoed}`,
+    `- Log/trace topology relations: ${topologyCases.length} (downstream wins: ${topologyDownstream.length}, upstream vetoed: ${topologyUpstream.length})`,
     '',
     '## By dataset',
     '',
@@ -224,6 +233,19 @@ function renderMarkdown(
   }
   lines.push('', `Wall time: ${(elapsedMs / 1000).toFixed(1)}s`, '');
   return lines.join('\n');
+}
+
+function loadTopology(raw: Array<[string, string]> | undefined): TraceCallEdge[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const edges: TraceCallEdge[] = [];
+  for (const edge of raw) {
+    if (!Array.isArray(edge) || edge.length < 2) continue;
+    const [caller, callee] = edge;
+    if (typeof caller !== 'string' || typeof callee !== 'string') continue;
+    if (caller.length === 0 || callee.length === 0) continue;
+    edges.push({ caller, callee });
+  }
+  return edges.length > 0 ? edges : null;
 }
 
 function loadLogEntries(dir: string, caseId: string): LogEntry[] | undefined {
@@ -254,6 +276,14 @@ function main(): void {
     process.exit(1);
   }
   const traceBuckets = JSON.parse(readFileSync(opts.tracesFile, 'utf-8')) as Record<string, TraceBuckets>;
+  let topologyByCase: Record<string, Array<[string, string]>> = {};
+  if (opts.edgesFile) {
+    if (!existsSync(opts.edgesFile)) {
+      console.error(`Trace topology file not found: ${opts.edgesFile}`);
+      process.exit(1);
+    }
+    topologyByCase = JSON.parse(readFileSync(opts.edgesFile, 'utf-8')) as Record<string, Array<[string, string]>>;
+  }
   const entries = ensureCache(opts).filter(e => e.file);
   mkdirSync(opts.outDir, { recursive: true });
   console.log(`RCAEval multi-source benchmark: ${entries.length} cases (suite=${opts.suite}, split=${opts.split})`);
@@ -298,8 +328,9 @@ function main(): void {
     const splitTimeMs = (timeStart + split * timeStep) * 1000;
     const traceOnly = multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs);
     const logs = opts.logsDir ? loadLogEntries(opts.logsDir, entry.caseId) : undefined;
+    const topology = loadTopology(topologyByCase[entry.caseId]);
     const fused = logs !== undefined
-      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs)
+      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs, topology)
       : traceOnly;
     const gt = toService(entry.rootCauseService);
 
@@ -322,6 +353,7 @@ function main(): void {
       logTop: fused.logTop ?? null,
       logMargin: fused.logMargin ?? null,
       logRank: fused.logTop ? rankOf(fused.logEvidence?.ranking ?? [], gt) : null,
+      logTopologyRelation: fused.logTopologyRelation ?? null,
       traceOverridden: traceOnly.overridden,
       logOverridden: fused.source === 'log' && fused.overridden,
       logVetoed: fused.reason.includes('vetoed'),

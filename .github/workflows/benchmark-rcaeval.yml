@@ -78,14 +78,15 @@ jobs:
           if [ -n "${LIMIT}" ]; then ARGS="${ARGS} --limit ${LIMIT}"; fi
           npx tsx benchmark/run-rcaeval-real.ts ${ARGS}
 
-      - name: Export trace buckets
+      - name: Export trace buckets and call topology
         if: matrix.suite != 'RE1'
         env:
           SUITE: ${{ matrix.suite }}
         run: |
           python3 scripts/export-rcaeval-traces.py \
             benchmark-data/rcaeval cases.parquet \
-            benchmark-data/rcaeval-traces-${SUITE}.json ${SUITE}
+            benchmark-data/rcaeval-traces-${SUITE}.json ${SUITE} \
+            benchmark-data/rcaeval-edges-${SUITE}.json
 
       - name: Export log entries
         if: matrix.suite != 'RE1'
@@ -106,6 +107,7 @@ jobs:
           cd packages/pipeline
           ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache"
           ARGS="${ARGS} --traces ../../benchmark-data/rcaeval-traces-${SUITE}.json"
+          ARGS="${ARGS} --edges ../../benchmark-data/rcaeval-edges-${SUITE}.json"
           ARGS="${ARGS} --logs ../../benchmark-data/rcaeval-logs-${SUITE} --out benchmark-results"
           npx tsx benchmark/run-rcaeval-multisource.ts ${ARGS}
 

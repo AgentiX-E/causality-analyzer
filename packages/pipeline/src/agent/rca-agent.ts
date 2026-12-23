@@ -22,7 +22,7 @@ import { HeuristicPathRCA } from '../analyze/rca.js';
 import { RobustScorer, defaultServiceExtractor } from '../analyze/robust-scorer.js';
 import type { RobustScoreOptions, RobustScoreResult, RobustScorerConfig } from '../analyze/robust-scorer.js';
 import { MultiSourceScorer } from '../analyze/multi-source.js';
-import type { MultiSourceConfig, MultiSourceResult, TraceBuckets } from '../analyze/multi-source.js';
+import type { MultiSourceConfig, MultiSourceResult, TraceBuckets, TraceTopology } from '../analyze/multi-source.js';
 import type { LogEntry } from '../analyze/log-localizer.js';
 import { createLLMProvider, toProviderConfig } from '../llm/provider.js';
 import type { LLMProvider, ModelTier } from '../llm/provider.js';
@@ -53,6 +53,11 @@ export interface DiagnoseV3Options {
   scorerConfig?: Partial<RobustScorerConfig>;
   /** Optional trace worst-case latency buckets for metric + trace fusion. */
   traceBuckets?: TraceBuckets | null;
+  /**
+   * Optional directed service call topology (caller -> callee). Resolves
+   * log-vs-baseline disagreement toward the downstream callee.
+   */
+  traceTopology?: TraceTopology | null;
   /**
    * Optional raw log entries for deterministic log-evidence fusion.
    * Combined with `splitTimeMs`; trace buckets are optional when logs are given.
@@ -123,6 +128,8 @@ export interface MultiSourceSummary {
   logTop?: string | null;
   /** Top-1/top-2 log score margin when log evidence was supplied, if any. */
   logMargin?: number | null;
+  /** Directed topology relation between log top and baseline top, if any. */
+  logTopologyRelation?: 'downstream' | 'upstream' | null;
   reason: string;
 }
 
@@ -586,6 +593,7 @@ Output strictly as JSON (no markdown, no extra text):
       options.traceBuckets ?? null,
       options.splitTimeMs,
       options.logs,
+      options.traceTopology ?? null,
     );
   }
 
@@ -632,6 +640,9 @@ Output strictly as JSON (no markdown, no extra text):
         traceTop: fused.traceTop,
         reason: fused.reason,
         ...(fused.logTop !== undefined ? { logTop: fused.logTop, logMargin: fused.logMargin ?? null } : {}),
+        ...(fused.logTopologyRelation !== undefined
+          ? { logTopologyRelation: fused.logTopologyRelation ?? null }
+          : {}),
       };
     }
     return diagnosis;

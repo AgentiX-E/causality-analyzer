@@ -62,10 +62,13 @@ export type {
   RobustScorerConfig, RobustAggregation, RobustTransform, RobustScaleFallback,
   MetricContribution, ServiceScore, RobustScoreResult, RobustScoreOptions,
 } from './analyze/index.js';
-export { MultiSourceScorer, bucketTraceSpans, traceShiftsFromBuckets } from './analyze/index.js';
+export {
+  MultiSourceScorer, bucketTraceSpans, traceShiftsFromBuckets,
+  isTraceReachable, resolveGrpcPeerService, serviceTopologyKey,
+} from './analyze/index.js';
 export type {
   TraceSpan, TraceBucket, TraceBuckets, TraceShift, MultiSourceConfig,
-  MetricCandidate, MultiSourceResult,
+  TraceCallEdge, TraceTopology, MetricCandidate, MultiSourceResult,
 } from './analyze/index.js';
 export {
   DEFAULT_LOG_LOCALIZER_CONFIG, isErrorLogMessage, isRestartLogMessage,

@@ -5,8 +5,12 @@ import {
   MultiSourceScorer,
   bucketTraceSpans,
   traceShiftsFromBuckets,
+  isTraceReachable,
+  resolveGrpcPeerService,
+  serviceTopologyKey,
   type TraceSpan,
   type TraceBuckets,
+  type TraceTopology,
 } from '../analyze/multi-source.js';
 
 const T0 = 1_000_000; // aligned to 60s boundary: 16 * 60000 = 960000 is nearest multiple below
@@ -62,6 +66,68 @@ describe('bucketTraceSpans', () => {
     const out = bucketTraceSpans(badSpans as TraceSpan[]);
     expect(Object.keys(out)).toEqual(['a']);
     expect(out.a).toEqual([[good, 5, 1]]);
+  });
+
+  it('attributes gRPC client spans to the callee service and leaves others unchanged', () => {
+    const aligned = Math.floor(T0 / 60_000) * 60_000;
+    const spans: TraceSpan[] = [
+      { service: 'frontend', durationMs: 42, timestampMs: aligned + 1_000, operationName: 'hipstershop.CartService/GetCart' },
+      { service: 'frontend', durationMs: 7, timestampMs: aligned + 2_000, operationName: 'frontend' },
+      { service: 'frontend', durationMs: 9, timestampMs: aligned + 3_000, operationName: 'opentelemetry.proto.collector.trace.v1.TraceService/Export' },
+      { service: 'frontend', durationMs: 11, timestampMs: aligned + 4_000, operationName: 99 as unknown as string },
+    ];
+    const out = bucketTraceSpans(spans);
+    expect(out.cartservice).toEqual([[aligned, 42, 1]]);
+    expect(out.frontend).toEqual([[aligned, 11, 3]]);
+  });
+});
+
+describe('trace topology helpers', () => {
+  it('resolves gRPC peer services and ignores collector or non-gRPC operations', () => {
+    expect(resolveGrpcPeerService('hipstershop.CartService/GetCart')).toBe('cartservice');
+    expect(resolveGrpcPeerService('grpc.hipstershop.CurrencyService/Convert')).toBe('currencyservice');
+    expect(resolveGrpcPeerService('/hipstershop.ProductCatalogService/ListProducts')).toBe('productcatalogservice');
+    expect(resolveGrpcPeerService('opentelemetry.proto.collector.trace.v1.TraceService/Export')).toBeNull();
+    expect(resolveGrpcPeerService('GET /api/v1/travelservice/trips/left')).toBeNull();
+    expect(resolveGrpcPeerService('')).toBeNull();
+    expect(resolveGrpcPeerService(undefined as unknown as string)).toBeNull();
+  });
+
+  it('canonicalizes service names across naming conventions', () => {
+    expect(serviceTopologyKey('frontend')).toBe('frontend');
+    expect(serviceTopologyKey('front-end')).toBe('frontend');
+    expect(serviceTopologyKey('frontendservice')).toBe('frontend');
+    expect(serviceTopologyKey('orderservice')).toBe('order');
+    expect(serviceTopologyKey('service')).toBe('service');
+    expect(serviceTopologyKey('')).toBe('');
+  });
+
+  it('checks directed reachability with cycles, invalid edges and transitivity', () => {
+    const topology: TraceTopology = [
+      { caller: 'frontendservice', callee: 'cartservice' },
+      { caller: 'cartservice', callee: 'db' },
+      { caller: 'frontend', callee: 'cart' },
+      { caller: '', callee: 'x' },
+      { caller: 'x', callee: '' },
+      { caller: 'x', callee: 'x' },
+      null as unknown as { caller: string; callee: string },
+    ];
+    expect(isTraceReachable(topology, 'front-end', 'cart')).toBe(true);
+    expect(isTraceReachable(topology, 'front-end', 'db')).toBe(true);
+    expect(isTraceReachable(topology, 'front-end', 'front-end')).toBe(true);
+    expect(isTraceReachable(topology, 'db', 'front-end')).toBe(false);
+    expect(isTraceReachable(topology, '', 'cart')).toBe(false);
+    expect(isTraceReachable(topology, 'front-end', '')).toBe(false);
+    expect(isTraceReachable(null, 'a', 'b')).toBe(false);
+    expect(isTraceReachable(undefined, 'a', 'b')).toBe(false);
+    expect(isTraceReachable([], 'a', 'b')).toBe(false);
+    expect(isTraceReachable([{ caller: 'a', callee: 'a' }], 'a', 'b')).toBe(false);
+    const cyclic: TraceTopology = [
+      { caller: 'a', callee: 'b' },
+      { caller: 'b', callee: 'a' },
+    ];
+    expect(isTraceReachable(cyclic, 'a', 'c')).toBe(false);
+    expect(isTraceReachable(cyclic, 'a', 'b')).toBe(true);
   });
 });
 
@@ -276,6 +342,89 @@ describe('MultiSourceScorer', () => {
     expect(out.ranking[0]).toBe('root');
     expect(out.ranking).toContain('victim');
   });
+
+  it('accepts a downstream callee log top despite consensus (trace topology)', () => {
+    const ordered = [
+      { service: 'frontend', score: 10 },
+      { service: 'cartservice', score: 1 },
+    ];
+    const trace: TraceBuckets = {
+      frontend: [bucket(T0, 100, 10), bucket(T0 + 60_000, 500, 10)],
+      cartservice: [bucket(T0, 100, 10), bucket(T0 + 60_000, 110, 10)],
+    };
+    const logs = [
+      { service: 'frontend', timestampMs: 100_000, message: 'normal' },
+      { service: 'cartservice', timestampMs: 100_000, message: 'normal' },
+      { service: 'cartservice', timestampMs: 1_000_000, message: 'Starting the service' },
+      { service: 'cartservice', timestampMs: 1_001_000, message: 'listening on port 8080' },
+    ];
+    const topology: TraceTopology = [{ caller: 'frontendservice', callee: 'cartservice' }];
+    const out = new MultiSourceScorer().score(ordered, trace, split, logs, topology);
+    expect(out.overridden).toBe(true);
+    expect(out.source).toBe('log');
+    expect(out.ranking[0]).toBe('cartservice');
+    expect(out.logTopologyRelation).toBe('downstream');
+    expect(out.reason).toContain('trace topology');
+  });
+
+  it('vetoes a log top that is an upstream caller of the baseline top', () => {
+    const logs = [
+      { service: 'root', timestampMs: 100_000, message: 'normal' },
+      { service: 'victim', timestampMs: 100_000, message: 'normal' },
+      { service: 'victim', timestampMs: 1_000_000, message: 'Starting the service' },
+      { service: 'victim', timestampMs: 1_001_000, message: 'listening on port 8080' },
+    ];
+    const topology: TraceTopology = [{ caller: 'victim', callee: 'root' }];
+    const out = new MultiSourceScorer().score(confidentMetric, null, split, logs, topology);
+    expect(out.overridden).toBe(false);
+    expect(out.source).toBe('metric');
+    expect(out.ranking[0]).toBe('root');
+    expect(out.logTop).toBe('victim');
+    expect(out.logTopologyRelation).toBe('upstream');
+    expect(out.reason).toContain('upstream cascade symptom');
+  });
+
+  it('falls back to consensus veto when topology is ambiguous or absent', () => {
+    const ordered = [
+      { service: 'a', score: 10 },
+      { service: 'b', score: 1 },
+    ];
+    const trace: TraceBuckets = {
+      a: [bucket(T0, 100, 10), bucket(T0 + 60_000, 500, 10)],
+      b: [bucket(T0, 100, 10), bucket(T0 + 60_000, 120, 10)],
+    };
+    const logs = [
+      { service: 'a', timestampMs: 100_000, message: 'normal' },
+      { service: 'b', timestampMs: 100_000, message: 'normal' },
+      { service: 'b', timestampMs: 1_000_000, message: 'Starting the service' },
+      { service: 'b', timestampMs: 1_001_000, message: 'listening on port 8080' },
+    ];
+    const cyclic: TraceTopology = [
+      { caller: 'a', callee: 'b' },
+      { caller: 'b', callee: 'a' },
+    ];
+    for (const topology of [null, cyclic]) {
+      const out = new MultiSourceScorer().score(ordered, trace, split, logs, topology);
+      expect(out.overridden).toBe(false);
+      expect(out.ranking[0]).toBe('a');
+      expect(out.reason).toContain('cross-source consensus');
+    }
+  });
+
+  it('records a null topology relation when log and baseline tops agree', () => {
+    const ordered = [
+      { service: 'root', score: 10 },
+      { service: 'victim', score: 1 },
+    ];
+    const logs = [
+      { service: 'root', timestampMs: 100_000, message: 'normal' },
+      { service: 'root', timestampMs: 1_000_000, message: 'Starting the service' },
+      { service: 'root', timestampMs: 1_001_000, message: 'listening on port 8080' },
+    ];
+    const out = new MultiSourceScorer().score(ordered, null, split, logs, [{ caller: 'root', callee: 'victim' }]);
+    expect(out.source).toBe('log');
+    expect(out.logTopologyRelation).toBeNull();
+  });
 });
 
 // ── RCAgent metric + trace fusion ─────────────────────────────────────
@@ -398,5 +547,27 @@ describe('RCAgent multi-source fusion', () => {
       logs: [],
     });
     expect(emptyLogs.multiSource).toBeUndefined();
+  });
+
+  it('passes trace topology through diagnoseV3 for downstream resolution', () => {
+    const agent = new RCAgent();
+    const logs = [
+      { service: 'a', timestampMs: 100_000, message: 'normal' },
+      { service: 'b', timestampMs: 100_000, message: 'normal' },
+      { service: 'b', timestampMs: 1_200_000, message: 'Starting the service' },
+      { service: 'b', timestampMs: 1_201_000, message: 'listening on port 8080' },
+    ];
+    const fused = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+      splitTimeMs: 20 * 60_000,
+      logs,
+      traceTopology: [{ caller: 'a', callee: 'b' }],
+    });
+    expect(fused.ranking[0]!.component).toBe('b');
+    expect(fused.multiSource).toMatchObject({
+      source: 'log',
+      logTopologyRelation: 'downstream',
+    });
   });
 });

@@ -20,10 +20,18 @@ describe('log pattern helpers', () => {
   it('detects error and restart signatures case-insensitively', () => {
     expect(isErrorLogMessage('rpc ERROR: connection refused')).toBe(true);
     expect(isErrorLogMessage('request completed normally')).toBe(false);
+    expect(isErrorLogMessage('Posting Customer: {"username":"iWxRpCjbSdR"}')).toBe(false);
+    expect(isErrorLogMessage('npm timing npm:load:mkdirpcache Completed in 15ms')).toBe(false);
+    expect(isErrorLogMessage('WARN connection reset by peer')).toBe(true);
+    expect(isErrorLogMessage('payment request failed')).toBe(true);
     expect(isRestartLogMessage('Starting the email service in dummy mode.')).toBe(true);
     expect(isRestartLogMessage('Started Application in 3.2 seconds')).toBe(true);
     expect(isRestartLogMessage('Refreshing org.springframework.context')).toBe(true);
+    expect(isRestartLogMessage('npm ERR! signal SIGTERM')).toBe(true);
+    expect(isRestartLogMessage('process received SIGKILL')).toBe(true);
+    expect(isRestartLogMessage('container OOMKilled')).toBe(true);
     expect(isRestartLogMessage('regular request log')).toBe(false);
+    expect(isErrorLogMessage('npm ERR! path /usr/src/app')).toBe(false);
   });
 
   it('normalizes UUIDs, hex ids, numbers and whitespace into stable templates', () => {
@@ -31,6 +39,16 @@ describe('log pattern helpers', () => {
       '  failed  userId=123e4567-e89b-12d3-a456-426614174000 trace=deadbeef0123456789 count=42 in 3.5ms  ',
     );
     expect(template).toBe('failed userId=<UUID> trace=<HEX> count=<N> in <N>ms');
+  });
+
+  it('collapses JSON payloads, arrays and quoted strings into stable templates', () => {
+    const first = normalizeLogTemplate('Order response: {"id":"abc","items":[1,2,3],"nested":{"k":"v"}} status=500');
+    const second = normalizeLogTemplate('Order response: {"id":"xyz","items":[4],"nested":{"k":"long"}} status=503');
+    expect(first).toBe('Order response: <JSON> status=<N>');
+    expect(second).toBe(first);
+    expect(normalizeLogTemplate('Order response: <JSON> status=500')).toBe('Order response: <JSON> status=<N>');
+    const arrayOnly = normalizeLogTemplate('shard [17, 18, 19] ready');
+    expect(arrayOnly).toBe('shard <ARR> ready');
   });
 
   it('truncates to the requested length and falls back on invalid lengths', () => {
@@ -84,9 +102,10 @@ describe('localizeLogRootCause', () => {
       anomalyLines: 2,
       anomalyErrorLines: 2,
       newErrorTemplates: 1,
+      newErrorLines: 1,
       restartLines: 0,
     });
-    expect(a.score).toBeCloseTo(0.5 * Math.log(2), 12);
+    expect(a.score).toBeCloseTo(0.5 * Math.log(2) + 0.25 * Math.log(2), 12);
     const b = result.evidence.find(item => item.service === 'b')!;
     expect(b.newErrorTemplates).toBe(1);
     expect(b.anomalyLines).toBe(1);
@@ -148,6 +167,7 @@ describe('localizeLogRootCause', () => {
       lookbackMs: Number.NaN,
       minBaselineMs: -1,
       templateWeight: Number.NaN,
+      lineWeight: Number.NaN,
       restartWeight: -2,
       minRestartLines: 0,
       templateMaxLength: -5,
@@ -169,6 +189,7 @@ describe('localizeLogRootCause', () => {
       lookbackMs: 0,
       minBaselineMs: 0,
       templateWeight: 0,
+      lineWeight: 0,
       restartWeight: 0,
     });
     expect(result.ranking).toEqual(['a', 'b']);
@@ -300,16 +321,69 @@ describe('MultiSourceScorer log fusion', () => {
     expect(out.reason).toContain('empty top-1');
   });
 
+  it('prefers a service whose novel error signature repeats more often', () => {
+    const logs: LogEntry[] = [
+      entry('burst', 100_000, 'normal'),
+      entry('burst', 1_000_000, 'new timeout signature 1'),
+      entry('burst', 1_001_000, 'new timeout signature 2'),
+      entry('burst', 1_002_000, 'new timeout signature 3'),
+      entry('quiet', 100_000, 'normal'),
+      entry('quiet', 1_000_000, 'new failure A'),
+    ];
+    const result = localizeLogRootCause(logs, SPLIT, { lookbackMs: 0, minBaselineMs: 0 });
+    expect(result.top).toBe('burst');
+    const burst = result.evidence.find(item => item.service === 'burst')!;
+    const quiet = result.evidence.find(item => item.service === 'quiet')!;
+    expect(burst.newErrorTemplates).toBe(1);
+    expect(burst.newErrorLines).toBe(3);
+    expect(quiet.newErrorTemplates).toBe(1);
+    expect(quiet.newErrorLines).toBe(1);
+    expect(burst.score).toBeGreaterThan(quiet.score);
+    expect(burst.score - quiet.score).toBeCloseTo(0.25 * (Math.log(4) - Math.log(2)), 12);
+  });
+
+  it('requires restart evidence or downstream topology for log overrides', () => {
+    const logs: LogEntry[] = [
+      entry('root', 100_000, 'normal'),
+      entry('root', 1_000_000, 'new timeout 1'),
+      entry('root', 1_001_000, 'new timeout 2'),
+      entry('root', 1_002_000, 'new timeout 3'),
+      entry('victim', 100_000, 'normal'),
+      entry('victim', 1_000_000, 'normal'),
+    ];
+    const scorer = new MultiSourceScorer({ logMinScore: 0.1, logMinMargin: 0.1 });
+    const blocked = scorer.score(metric, null, SPLIT, logs);
+    expect(blocked.overridden).toBe(false);
+    expect(blocked.source).toBe('metric');
+    expect(blocked.ranking).toEqual(['victim', 'root']);
+    expect(blocked.reason).toContain('restart signature or downstream trace topology required');
+
+    const downstream = scorer.score(metric, null, SPLIT, logs, [{ caller: 'victim', callee: 'root' }]);
+    expect(downstream.overridden).toBe(true);
+    expect(downstream.source).toBe('log');
+    expect(downstream.logTopologyRelation).toBe('downstream');
+
+    const relaxed = new MultiSourceScorer({
+      logMinScore: 0.1,
+      logMinMargin: 0.1,
+      logRequireRestartForOverride: false,
+    }).score(metric, null, SPLIT, logs);
+    expect(relaxed.overridden).toBe(true);
+    expect(relaxed.source).toBe('log');
+  });
+
   it('exposes log fusion configuration defaults', () => {
     expect(new MultiSourceScorer().describe()).toMatchObject({
       logLookbackMs: 300_000,
       logMinBaselineMs: 300_000,
       logTemplateWeight: 0.5,
+      logLineWeight: 0.25,
       logRestartWeight: 3,
       logMinRestartLines: 2,
       logMinScore: 1.5,
       logMinMargin: 0.5,
       logConsensusVeto: true,
+      logRequireRestartForOverride: true,
     });
   });
 });

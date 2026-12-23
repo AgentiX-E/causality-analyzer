@@ -17,7 +17,8 @@
 <div class="tsd-signature tsd-anchor-link" id="normalizelogtemplate"><span class="tsd-kind-call-signature">normalizeLogTemplate</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">message</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">maxLength</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><a href="#normalizelogtemplate" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>Normalize variable parts of a log message into a stable template.</p>
-<p>UUIDs, long hex identifiers and numbers collapse to placeholders and
+<p>UUIDs, long hex identifiers, JSON objects/arrays (up to two nesting
+passes), quoted strings and numbers collapse to placeholders, and
 whitespace is collapsed to a single space before truncation.</p>
 </div>
 <div class="tsd-parameters">
@@ -27,7 +28,7 @@ whitespace is collapsed to a single space before truncation.</p>
 <li><span><span class="tsd-kind-parameter">maxLength</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol"> = 160</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">string</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in packages/pipeline/src/analyze/log-localizer.ts:110</li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/analyze/log-localizer.ts#L121">packages/pipeline/src/analyze/log-localizer.ts:121</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

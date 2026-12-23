@@ -13,7 +13,7 @@
 <h1>Interface DriftDetectionResult</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">DriftDetectionResult</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#drifted">drifted</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#driftpoint">driftPoint</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span><br/>        <span class="tsd-kind-property">afterWindow</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>        <span class="tsd-kind-property">beforeWindow</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>        <span class="tsd-kind-property">driftMagnitude</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxdrift">maxDrift</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#meandrift">meanDrift</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#severity">severity</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;none&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mild&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;moderate&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;severe&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#windows">windows</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">DriftWindow</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L31">packages/pipeline/src/graph/drift-detection.ts:31</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L31">packages/pipeline/src/graph/drift-detection.ts:31</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -37,42 +37,42 @@
 <div class="tsd-comment tsd-typography"><p>Whether a significant drift was detected</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L33">packages/pipeline/src/graph/drift-detection.ts:33</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L33">packages/pipeline/src/graph/drift-detection.ts:33</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="driftpoint"><code class="tsd-tag">Optional</code><span>drift<wbr/>Point</span><a href="#driftpoint" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">driftPoint</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span><br/>    <span class="tsd-kind-property">afterWindow</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">beforeWindow</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">driftMagnitude</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
 <div class="tsd-comment tsd-typography"><p>The window where the largest jump occurred</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L41">packages/pipeline/src/graph/drift-detection.ts:41</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L41">packages/pipeline/src/graph/drift-detection.ts:41</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxdrift"><span>max<wbr/>Drift</span><a href="#maxdrift" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxDrift</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Maximum drift observed between any consecutive windows</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L35">packages/pipeline/src/graph/drift-detection.ts:35</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L35">packages/pipeline/src/graph/drift-detection.ts:35</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="meandrift"><span>mean<wbr/>Drift</span><a href="#meandrift" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">meanDrift</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Mean drift across windows</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L37">packages/pipeline/src/graph/drift-detection.ts:37</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L37">packages/pipeline/src/graph/drift-detection.ts:37</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="severity"><span>severity</span><a href="#severity" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">severity</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mild&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;moderate&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;severe&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Drift severity classification</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L47">packages/pipeline/src/graph/drift-detection.ts:47</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L47">packages/pipeline/src/graph/drift-detection.ts:47</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="windows"><span>windows</span><a href="#windows" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">windows</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">DriftWindow</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Per-window details</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/drift-detection.ts#L39">packages/pipeline/src/graph/drift-detection.ts:39</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/pipeline/src/graph/drift-detection.ts#L39">packages/pipeline/src/graph/drift-detection.ts:39</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

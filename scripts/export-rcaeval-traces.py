@@ -2,41 +2,85 @@
 """Export compact per-minute worst-case trace duration buckets for RCAEval.
 
 Usage:
-  python3 scripts/export-rcaeval-traces.py <dataset_dir> <cases_parquet> <out_json> [suite]
+  python3 scripts/export-rcaeval-traces.py <dataset_dir> <cases_parquet> <out_json> [suite] [edges_json]
 
 Output JSON:
   { "<case_id>": { "<service>": [[bucket_timestamp_ms, max_duration, span_count], ...] } }
 
 Each span is aggregated into its UTC-minute bucket with the maximum duration
 (ms) and the number of spans. Cases without a traces.parquet file are omitted.
+
+When `edges_json` is given, the script also writes the directed service call
+topology inferred from gRPC operation paths (for example
+`hipstershop.CartService/GetCart` owned by `frontend` becomes the edge
+`frontend -> cartservice`):
+
+  { "<case_id>": [["<caller>", "<callee>"], ...] }
 """
 import json
 import os
+import re
 import sys
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 
-def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None = None) -> None:
+GRPC_PEER = re.compile(r'(?:^|[./])([A-Z][A-Za-z0-9]*)Service/[A-Za-z0-9_]+')
+
+
+def extract_edges(tr: pd.DataFrame) -> list[list[str]]:
+    """Infer directed service call edges from gRPC operation names."""
+    if 'operationName' not in tr.columns:
+        return []
+    edges: set[tuple[str, str]] = set()
+    pairs = tr[['serviceName', 'operationName']].drop_duplicates()
+    for service, op in pairs.itertuples(index=False):
+        op_text = str(op)
+        if op_text.startswith('opentelemetry.'):
+            continue
+        match = GRPC_PEER.search(op_text)
+        if not match:
+            continue
+        peer = match.group(1).lower() + 'service'
+        caller = str(service)
+        if peer != caller:
+            edges.add((caller, peer))
+    return [list(edge) for edge in sorted(edges)]
+
+
+def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None = None,
+           edges_json: str | None = None) -> None:
     cases_path = cases_file if os.path.isabs(cases_file) else os.path.join(dataset_dir, cases_file)
     df = pd.read_parquet(cases_path)
     if suite and suite.lower() != 'all':
         df = df[df['suite'].astype(str) == suite]
 
     out = {}
+    edges_out: dict[str, list[list[str]]] = {}
     with_traces = 0
+    with_edges = 0
     for case_id in df['case'].astype(str):
         path = os.path.join(dataset_dir, case_id, 'traces.parquet')
         if not os.path.exists(path):
             continue
         try:
-            tr = pd.read_parquet(path, columns=['serviceName', 'duration', 'startTimeMillis'])
+            columns = pq.read_schema(path).names
+            selected = ['serviceName', 'duration', 'startTimeMillis']
+            if 'operationName' in columns:
+                selected.append('operationName')
+            tr = pd.read_parquet(path, columns=selected)
         except Exception:
             continue
         tr = tr.dropna(subset=['serviceName', 'duration', 'startTimeMillis'])
         if len(tr) == 0:
             continue
+        if edges_json:
+            edges = extract_edges(tr)
+            if edges:
+                edges_out[case_id] = edges
+                with_edges += 1
         tr['bucket'] = (tr['startTimeMillis'].astype('int64') // 60000) * 60000
         grouped = tr.groupby(['serviceName', 'bucket'])['duration'].agg(['max', 'size'])
         buckets: dict[str, list] = {}
@@ -52,11 +96,24 @@ def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None =
     os.makedirs(os.path.dirname(os.path.abspath(out_json)), exist_ok=True)
     with open(out_json, 'w') as f:
         json.dump(out, f, separators=(',', ':'))
-    print(json.dumps({'casesWithTraces': with_traces, 'totalCases': int(len(df)), 'out': out_json}))
+    summary = {'casesWithTraces': with_traces, 'totalCases': int(len(df)), 'out': out_json}
+    if edges_json:
+        os.makedirs(os.path.dirname(os.path.abspath(edges_json)), exist_ok=True)
+        with open(edges_json, 'w') as f:
+            json.dump(edges_out, f, separators=(',', ':'))
+        summary['casesWithEdges'] = with_edges
+        summary['edgesOut'] = edges_json
+    print(json.dumps(summary))
 
 
 if __name__ == '__main__':
     if len(sys.argv) < 4:
         print(__doc__)
         sys.exit(1)
-    export(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
+    export(
+        sys.argv[1],
+        sys.argv[2],
+        sys.argv[3],
+        sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None,
+        sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else None,
+    )

@@ -319,21 +319,38 @@ Optional raw log entries are fused through the deterministic
 | `logLookbackMs` | `300000` | how far before the split the anomaly window may start |
 | `logMinBaselineMs` | `300000` | minimum baseline duration from the first log entry |
 | `logTemplateWeight` | `0.5` | weight of `ln(1 + newErrorTemplates)` in the log score |
+| `logLineWeight` | `0.25` | weight of `ln(1 + newErrorLines)` (frequency of novel templates) |
 | `logRestartWeight` | `3` | weight of the restart signature factor |
 | `logMinRestartLines` | `2` | restart lines needed for the full restart factor |
 | `logMinScore` | `1.5` | minimum log top-1 score required for an override |
 | `logMinMargin` | `0.5` | minimum log top-1/top-2 margin required for an override |
 | `logConsensusVeto` | `true` | veto log overrides when metric and trace agree on the top-1 |
+| `logRequireRestartForOverride` | `true` | require restart evidence (or a downstream topology relation) before replacing a different baseline top-1 |
 
 Log entries are split at
 `max(splitTimeMs - logLookbackMs, firstTimestamp + logMinBaselineMs)`.
-Error messages are normalized into templates (UUID/hex/number placeholders),
-and services are scored by `logTemplateWeight * ln(1 + newErrorTemplates) +
-logRestartWeight * restartFactor`, where `restartFactor` is `1` for at least
-`logMinRestartLines` startup/shutdown banner lines, `0.5` for one, else `0`.
-A log ranking replaces the metric+trace ranking only when it clears both log
-thresholds and the baseline is not protected by cross-source consensus
-(metric top-1 equal to trace top-1). Ties break by service name (code-point
+Error messages are normalized into templates (UUID/hex placeholders, two
+passes of JSON object/array collapsing to `<JSON>`/`<ARR>`, double-quoted
+strings to `<S>`, then numbers to `<N>`), and services are scored by
+`logTemplateWeight * ln(1 + newErrorTemplates) +
+logLineWeight * ln(1 + newErrorLines) + logRestartWeight * restartFactor`,
+where `restartFactor` is `1` for at least `logMinRestartLines`
+startup/shutdown banner lines (including SIGTERM/SIGKILL/OOM kills), `0.5`
+for one, else `0`. A log ranking replaces the metric+trace ranking only when
+it clears both log thresholds, the baseline is not protected by cross-source
+consensus (metric top-1 equal to trace top-1), and — when the log top differs
+from the baseline top — the log top shows restart evidence or is a downstream
+callee of the baseline top in the supplied call topology.
+
+Optional directed call topology (`TraceTopology`, an array of
+`{ caller, callee }` edges) resolves disagreement causally. When the baseline
+top calls the log top, the log top is the downstream callee and wins; when
+the log top calls the baseline top, the log top is an upstream cascade
+symptom and the baseline is kept. Bidirectional reachability or no path falls
+back to consensus. `resolveGrpcPeerService` extracts a peer service from gRPC
+operation names (`hipstershop.CartService/GetCart` → `cartservice`),
+`serviceTopologyKey` normalizes names and `isTraceReachable` runs a
+deterministic BFS over the edges. Ties break by service name (code-point
 order), keeping results deterministic.
 
 ```typescript
@@ -350,13 +367,18 @@ const shifts = traceShiftsFromBuckets(buckets, splitTimeMs, 5, 60_000);
 const logEvidence = localizeLogRootCause(logs, splitTimeMs);
 
 const scorer = new MultiSourceScorer({ ambiguousMargin: 0.5, minTraceRatio: 2 });
-const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs);
-console.log(fused.ranking, fused.source, fused.overridden, fused.logTop, fused.reason);
+const topology = [{ caller: 'frontend', callee: 'cartservice' }];
+const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs, topology);
+console.log(
+  fused.ranking, fused.source, fused.overridden,
+  fused.logTop, fused.logTopologyRelation, fused.reason,
+);
 ```
 
 `score()` returns the final `ranking`, whether it was `overridden`,
 `source` (`metric` / `trace` / `log` / `none`), the margins used by the gate,
-all `traceShifts`, optional `logTop` / `logMargin` / `logEvidence`, and a
+all `traceShifts`, optional `logTop` / `logMargin` / `logEvidence` /
+`logTopologyRelation` (`downstream` / `upstream` / `null`), and a
 human-readable `reason` for audits. Without `logs` the call is identical to
 the metric + trace fusion contract.
 
@@ -370,13 +392,14 @@ const diagnosis = agent.diagnoseMetrics(data, columnNames, {
   traceBuckets: buckets,
   splitTimeMs,
   logs,                       // optional LogEntry[] for deterministic log evidence
+  traceTopology: topology,    // optional directed caller -> callee edges
   multiSourceConfig: { ambiguousMargin: 0.5 },
 });
 console.log(diagnosis.ranking[0], diagnosis.multiSource);
 ```
 
 `diagnosis.multiSource` (`overridden`, `source`, `metricTop`, `traceTop`,
-optional `logTop` / `logMargin`, `reason`) is present whenever fusion ran, so
+optional `logTop` / `logMargin` / `logTopologyRelation`, `reason`) is present whenever fusion ran, so
 callers can audit which modality produced the top-1.
 
 ---

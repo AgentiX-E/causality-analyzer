@@ -21,7 +21,7 @@ because the past cannot depend on the future.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">TimeSeriesGraph</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#edges">edges</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <a href="_agentix-e_causality-analyzer-core..TimeSeriesEdge.html" class="tsd-signature-type tsd-kind-interface">TimeSeriesEdge</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#iscpdag">isCPDAG</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#nodes">nodes</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#taumax">tauMax</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#timesteps">timeSteps</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/timeseries.ts#L82">packages/core/src/types/timeseries.ts:82</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/timeseries.ts#L82">packages/core/src/types/timeseries.ts:82</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -44,7 +44,7 @@ because the past cannot depend on the future.</p>
 <div class="tsd-comment tsd-typography"><p>All edges (lagged + contemporaneous), each with orientation marks</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/timeseries.ts#L86">packages/core/src/types/timeseries.ts:86</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/timeseries.ts#L86">packages/core/src/types/timeseries.ts:86</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="iscpdag"><code class="tsd-tag">Readonly</code><span>is<wbr/>CPDAG</span><a href="#iscpdag" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">isCPDAG</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -53,28 +53,28 @@ Always true for PCMCI+ output; may be false for fully oriented output
 from other time-series algorithms.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/timeseries.ts#L96">packages/core/src/types/timeseries.ts:96</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/timeseries.ts#L96">packages/core/src/types/timeseries.ts:96</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="nodes"><code class="tsd-tag">Readonly</code><span>nodes</span><a href="#nodes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">nodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Ordered list of variable names</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/timeseries.ts#L84">packages/core/src/types/timeseries.ts:84</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/timeseries.ts#L84">packages/core/src/types/timeseries.ts:84</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="taumax"><code class="tsd-tag">Readonly</code><span>tau<wbr/>Max</span><a href="#taumax" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">tauMax</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Maximum lag considered by the discovery algorithm</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/timeseries.ts#L88">packages/core/src/types/timeseries.ts:88</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/timeseries.ts#L88">packages/core/src/types/timeseries.ts:88</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timesteps"><code class="tsd-tag">Readonly</code><span>time<wbr/>Steps</span><a href="#timesteps" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">timeSteps</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Number of time steps in the input data</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/timeseries.ts#L90">packages/core/src/types/timeseries.ts:90</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/timeseries.ts#L90">packages/core/src/types/timeseries.ts:90</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

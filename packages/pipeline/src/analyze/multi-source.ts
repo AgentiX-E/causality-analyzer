@@ -23,11 +23,14 @@
  * Optional raw-log evidence ({@link localizeLogRootCause}) is fused on
  * top of the metric+trace decision behind a high-confidence gate: a log
  * ranking replaces the baseline only when its score and top-1/top-2 margin
- * clear `logMinScore`/`logMinMargin` and metric and trace do not already
- * agree on the same top-1 (`logConsensusVeto`). Cross-source consensus marks
- * a confident baseline; a diverging log top in that situation is usually a
- * cascading victim rather than the root cause, so the baseline is kept.
- * Otherwise the metric+trace result is kept unchanged.
+ * clear `logMinScore`/`logMinMargin`. Optional directed call topology
+ * ({@link TraceTopology}) resolves disagreement causally: when the baseline
+ * top calls the log top, the log top is the downstream callee and wins;
+ * when the log top calls the baseline top, the log top is an upstream
+ * cascade symptom and the baseline wins. Without a directed relation,
+ * cross-source consensus marks a confident baseline and vetoes a diverging
+ * log top (`logConsensusVeto`). Otherwise the metric+trace result is kept
+ * unchanged.
  *
  * @packageDocumentation
  */
@@ -45,7 +48,24 @@ export interface TraceSpan {
   durationMs: number;
   /** Span start time in epoch milliseconds. */
   timestampMs: number;
+  /**
+   * Optional operation name. When it is a gRPC path such as
+   * `hipstershop.CartService/GetCart`, the span is attributed to the callee
+   * service (`cartservice`) because client span duration measures the peer.
+   */
+  operationName?: string;
 }
+
+/** One directed service call edge inferred from trace topology. */
+export interface TraceCallEdge {
+  /** Upstream caller service. */
+  caller: string;
+  /** Downstream callee service. */
+  callee: string;
+}
+
+/** Directed call topology for one case (caller -> callee edges). */
+export type TraceTopology = ReadonlyArray<TraceCallEdge>;
 
 /** `[bucketTimestampMs, maxDurationMs, spanCount]` for one bucket. */
 export type TraceBucket = [timestampMs: number, maxDurationMs: number, spanCount: number];
@@ -82,6 +102,8 @@ export interface MultiSourceConfig {
   logMinBaselineMs: number;
   /** Weight of new error templates in the log score (default: 0.5). */
   logTemplateWeight: number;
+  /** Weight of new error lines in the log score (default: 0.25). */
+  logLineWeight: number;
   /** Weight of restart signatures in the log score (default: 3). */
   logRestartWeight: number;
   /** Restart lines needed for the full restart factor (default: 2). */
@@ -92,6 +114,11 @@ export interface MultiSourceConfig {
   logMinMargin: number;
   /** Veto log overrides when metric and trace agree on the same top-1 (default: true). */
   logConsensusVeto: boolean;
+  /**
+   * Require restart evidence on the log top (or a downstream trace-topology
+   * relation) before it may replace a different baseline top (default: true).
+   */
+  logRequireRestartForOverride: boolean;
 }
 
 /** A single ranked metric candidate. */
@@ -126,6 +153,13 @@ export interface MultiSourceResult {
   logMargin?: number;
   /** Full deterministic log localization evidence when logs were supplied. */
   logEvidence?: LogLocalizationResult;
+  /**
+   * Directed relation between the log top-1 and the baseline top-1 when
+   * trace topology was supplied: `downstream` means the log top is a callee
+   * of the baseline top, `upstream` means it is a caller, and `null` means
+   * no unambiguous directed path exists.
+   */
+  logTopologyRelation?: 'downstream' | 'upstream' | null;
 }
 
 const DEFAULT_CONFIG: MultiSourceConfig = {
@@ -137,12 +171,94 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   logLookbackMs: 300_000,
   logMinBaselineMs: 300_000,
   logTemplateWeight: 0.5,
+  logLineWeight: 0.25,
   logRestartWeight: 3,
   logMinRestartLines: 2,
   logMinScore: 1.5,
   logMinMargin: 0.5,
   logConsensusVeto: true,
+  logRequireRestartForOverride: true,
 };
+
+// ── Trace topology helpers ─────────────────────────────────────────────
+
+const GRPC_PEER_PATTERN = /(?:^|[./])([A-Z][A-Za-z0-9]*)Service\/[A-Za-z0-9_]+/;
+
+/**
+ * Resolve the gRPC callee implied by an operation path, or `null` when the
+ * operation is not a gRPC service method (or is an OpenTelemetry exporter
+ * span). `hipstershop.CartService/GetCart` resolves to `cartservice`.
+ */
+export function resolveGrpcPeerService(operationName: string): string | null {
+  if (typeof operationName !== 'string' || operationName.length === 0) return null;
+  if (operationName.startsWith('opentelemetry.')) return null;
+  const match = GRPC_PEER_PATTERN.exec(operationName);
+  return match ? `${match[1]!.toLowerCase()}service` : null;
+}
+
+function resolveSpanService(span: TraceSpan): string {
+  if (typeof span.operationName !== 'string') return span.service;
+  return resolveGrpcPeerService(span.operationName) ?? span.service;
+}
+
+/**
+ * Canonical key used to compare service names across metric, trace and log
+ * sources (`frontend`, `front-end` and `frontendservice` share a key).
+ */
+export function serviceTopologyKey(service: string): string {
+  const compact = service.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return compact.length > 7 && compact.endsWith('service') ? compact.slice(0, -7) : compact;
+}
+
+/**
+ * True when `target` is reachable from `source` along directed topology
+ * edges (any path length). Invalid edges and cycles are ignored safely.
+ */
+export function isTraceReachable(
+  topology: TraceTopology | null | undefined,
+  source: string,
+  target: string,
+): boolean {
+  if (!Array.isArray(topology) || topology.length === 0) return false;
+  const from = serviceTopologyKey(source);
+  const to = serviceTopologyKey(target);
+  if (from.length === 0 || to.length === 0) return false;
+  if (from === to) return true;
+  const adjacency = new Map<string, string[]>();
+  for (const edge of topology) {
+    if (
+      !edge ||
+      typeof edge.caller !== 'string' ||
+      typeof edge.callee !== 'string' ||
+      edge.caller.length === 0 ||
+      edge.callee.length === 0
+    ) {
+      continue;
+    }
+    const caller = serviceTopologyKey(edge.caller);
+    const callee = serviceTopologyKey(edge.callee);
+    if (caller.length === 0 || callee.length === 0 || caller === callee) continue;
+    const next = adjacency.get(caller);
+    if (next) {
+      if (!next.includes(callee)) next.push(callee);
+    } else {
+      adjacency.set(caller, [callee]);
+    }
+  }
+  const seen = new Set<string>([from]);
+  const queue = [from];
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head]!;
+    for (const next of adjacency.get(current) ?? []) {
+      if (next === to) return true;
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return false;
+}
 
 // ── Bucketing ──────────────────────────────────────────────────────────
 
@@ -166,11 +282,12 @@ export function bucketTraceSpans(spans: ReadonlyArray<TraceSpan>, bucketMs = 60_
     ) {
       continue;
     }
+    const service = resolveSpanService(span);
     const bucket = Math.floor(span.timestampMs / width) * width;
-    let serviceMap = acc.get(span.service);
+    let serviceMap = acc.get(service);
     if (!serviceMap) {
       serviceMap = new Map();
-      acc.set(span.service, serviceMap);
+      acc.set(service, serviceMap);
     }
     const cur = serviceMap.get(bucket);
     if (cur) {
@@ -263,10 +380,11 @@ export class MultiSourceScorer {
     traceBuckets: TraceBuckets | null | undefined,
     splitTimeMs: number,
     logs?: ReadonlyArray<LogEntry>,
+    topology?: TraceTopology | null,
   ): MultiSourceResult {
     if (logs !== undefined) {
       const base = this.score(metricRanking, traceBuckets, splitTimeMs);
-      return this.applyLogEvidence(base, logs, splitTimeMs);
+      return this.applyLogEvidence(base, logs, splitTimeMs, topology);
     }
     const candidates = metricRanking
       .filter(c => Number.isFinite(c.score))
@@ -364,17 +482,19 @@ export class MultiSourceScorer {
     base: MultiSourceResult,
     logs: ReadonlyArray<LogEntry>,
     splitTimeMs: number,
+    topology?: TraceTopology | null,
   ): MultiSourceResult {
     const localization = localizeLogRootCause(logs, splitTimeMs, {
       lookbackMs: this.config.logLookbackMs,
       minBaselineMs: this.config.logMinBaselineMs,
       templateWeight: this.config.logTemplateWeight,
+      lineWeight: this.config.logLineWeight,
       restartWeight: this.config.logRestartWeight,
       minRestartLines: this.config.logMinRestartLines,
     });
     const top = localization.top;
     if (top === null) {
-      return { ...base, logTop: null, logMargin: 0, logEvidence: localization };
+      return { ...base, logTop: null, logMargin: 0, logEvidence: localization, logTopologyRelation: null };
     }
     const topScore = localization.scores[top] ?? 0;
     const second = localization.ranking[1];
@@ -382,28 +502,67 @@ export class MultiSourceScorer {
       ? topScore
       : topScore - (localization.scores[second] ?? 0);
     const accepted = topScore >= this.config.logMinScore && margin >= this.config.logMinMargin;
+    const previousTop = base.ranking[0] ?? '';
+    let topologyRelation: 'downstream' | 'upstream' | null = null;
+    if (previousTop.length > 0 && top.length > 0 && previousTop !== top) {
+      const baseToLog = isTraceReachable(topology, previousTop, top);
+      const logToBase = isTraceReachable(topology, top, previousTop);
+      if (baseToLog && !logToBase) topologyRelation = 'downstream';
+      else if (logToBase && !baseToLog) topologyRelation = 'upstream';
+    }
     if (!accepted) {
       return {
         ...base,
         logTop: top,
         logMargin: margin,
         logEvidence: localization,
+        logTopologyRelation: null,
         reason: `${base.reason}; log evidence below gate (score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
       };
     }
-    const previousTop = base.ranking[0] ?? '';
-    const consensus = base.traceTop !== null && base.metricTop === base.traceTop;
-    if (accepted && this.config.logConsensusVeto && consensus && previousTop !== top) {
+    if (topologyRelation === 'upstream') {
       return {
         ...base,
         logTop: top,
         logMargin: margin,
         logEvidence: localization,
+        logTopologyRelation: 'upstream',
+        reason:
+          `${base.reason}; log evidence vetoed: log top ${top} calls baseline top ${previousTop} ` +
+          `(trace topology reports an upstream cascade symptom; log score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
+      };
+    }
+    if (previousTop !== top && this.config.logRequireRestartForOverride && topologyRelation !== 'downstream') {
+      const topEvidence = localization.evidence.find(item => item.service === top);
+      if ((topEvidence?.restartLines ?? 0) === 0) {
+        return {
+          ...base,
+          logTop: top,
+          logMargin: margin,
+          logEvidence: localization,
+          logTopologyRelation: topologyRelation,
+          reason:
+            `${base.reason}; log override rejected: restart signature or downstream trace topology required ` +
+            `(score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
+        };
+      }
+    }
+    const consensus = base.traceTop !== null && base.metricTop === base.traceTop;
+    if (this.config.logConsensusVeto && consensus && previousTop !== top && topologyRelation !== 'downstream') {
+      return {
+        ...base,
+        logTop: top,
+        logMargin: margin,
+        logEvidence: localization,
+        logTopologyRelation: topologyRelation,
         reason:
           `${base.reason}; log evidence vetoed: cross-source consensus on ${previousTop} ` +
           `(log top ${top} score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
       };
     }
+    const topologyNote = topologyRelation === 'downstream'
+      ? `, log top ${top} is downstream of ${previousTop} (trace topology)`
+      : '';
     const ranking = [...localization.ranking];
     return {
       ...base,
@@ -413,10 +572,12 @@ export class MultiSourceScorer {
       logTop: top,
       logMargin: margin,
       logEvidence: localization,
+      logTopologyRelation: topologyRelation,
       reason:
         `log ranking accepted: score ${topScore.toFixed(2)} >= ${this.config.logMinScore}, ` +
         `margin ${margin.toFixed(2)} >= ${this.config.logMinMargin}` +
-        (previousTop !== top ? `, replaced ${previousTop || 'empty top-1'}` : `, top-1 ${top} confirmed`),
+        (previousTop !== top ? `, replaced ${previousTop || 'empty top-1'}` : `, top-1 ${top} confirmed`) +
+        topologyNote,
     };
   }
 }

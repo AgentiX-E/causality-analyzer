@@ -17,7 +17,7 @@
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">SQLClusterConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#consistencylevel">consistencyLevel</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;strong&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;eventual&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#mode">mode</a><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-core..ClusterMode.html" class="tsd-signature-type tsd-kind-type-alias">ClusterMode</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#nodes">nodes</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#readpreference">readPreference</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;leader&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;follower&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;any&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#shardkey">shardKey</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;partition_key&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;hash&quot;</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/distributed.ts#L191">packages/core/src/types/distributed.ts:191</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/distributed.ts#L191">packages/core/src/types/distributed.ts:191</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -40,35 +40,35 @@
 <div class="tsd-comment tsd-typography"><p>Raft consistency level</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/distributed.ts#L199">packages/core/src/types/distributed.ts:199</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/distributed.ts#L199">packages/core/src/types/distributed.ts:199</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="mode"><code class="tsd-tag">Readonly</code><span>mode</span><a href="#mode" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">mode</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-core..ClusterMode.html" class="tsd-signature-type tsd-kind-type-alias">ClusterMode</a></div>
 <div class="tsd-comment tsd-typography"><p>Deployment mode</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/distributed.ts#L193">packages/core/src/types/distributed.ts:193</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/distributed.ts#L193">packages/core/src/types/distributed.ts:193</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="nodes"><code class="tsd-tag">Readonly</code><span>nodes</span><a href="#nodes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">nodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Node URIs (pg-wire compatible)</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/distributed.ts#L195">packages/core/src/types/distributed.ts:195</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/distributed.ts#L195">packages/core/src/types/distributed.ts:195</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="readpreference"><code class="tsd-tag">Readonly</code><span>read<wbr/>Preference</span><a href="#readpreference" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">readPreference</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;leader&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;follower&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;any&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Read preference</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/distributed.ts#L201">packages/core/src/types/distributed.ts:201</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/distributed.ts#L201">packages/core/src/types/distributed.ts:201</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="shardkey"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>shard<wbr/>Key</span><a href="#shardkey" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">shardKey</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;partition_key&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;hash&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Shard key when mode = 'sharding'</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/core/src/types/distributed.ts#L197">packages/core/src/types/distributed.ts:197</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/e8d1f1b13f49e3e2035049fbd16a30e212140cc7/packages/core/src/types/distributed.ts#L197">packages/core/src/types/distributed.ts:197</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

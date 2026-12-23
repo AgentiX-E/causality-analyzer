@@ -11,9 +11,11 @@
  *      firstTimestamp + minBaselineMs)` so late anomaly detectors still see
  *      the injection window while a minimum baseline is always preserved.
  *   2. Count post-split restart signatures (startup/shutdown banners).
- *   3. Normalize post-split error messages into templates and count templates
- *      that never appeared in the pre-split baseline.
+ *   3. Normalize post-split error messages into templates (collapsing UUIDs,
+ *      hex ids, numbers, JSON payloads and quoted strings) and count templates
+ *      plus error lines that never appeared in the pre-split baseline.
  *   4. Rank services by `templateWeight * ln(1 + newTemplates) +
+ *      lineWeight * ln(1 + newErrorLines) +
  *      restartWeight * restartFactor`, where restartFactor is `1` for at
  *      least `minRestartLines` restart lines, `0.5` for a single line and
  *      `0` otherwise. Ties break by service name (code-point order).
@@ -41,6 +43,8 @@ export interface LogLocalizerConfig {
   minBaselineMs: number;
   /** Weight of `ln(1 + newErrorTemplates)` in the service score (default: 0.5). */
   templateWeight: number;
+  /** Weight of `ln(1 + newErrorLines)` in the service score (default: 0.25). */
+  lineWeight: number;
   /** Weight of the restart factor in the service score (default: 3). */
   restartWeight: number;
   /** Restart lines required for the full restart factor (default: 2). */
@@ -56,6 +60,8 @@ export interface LogServiceEvidence {
   readonly anomalyLines: number;
   readonly anomalyErrorLines: number;
   readonly newErrorTemplates: number;
+  /** Post-split error lines matching templates unseen in the baseline. */
+  readonly newErrorLines: number;
   readonly restartLines: number;
   readonly score: number;
 }
@@ -75,6 +81,7 @@ export const DEFAULT_LOG_LOCALIZER_CONFIG: LogLocalizerConfig = {
   lookbackMs: 300_000,
   minBaselineMs: 300_000,
   templateWeight: 0.5,
+  lineWeight: 0.25,
   restartWeight: 3,
   minRestartLines: 2,
   templateMaxLength: 160,
@@ -82,12 +89,15 @@ export const DEFAULT_LOG_LOCALIZER_CONFIG: LogLocalizerConfig = {
 
 // ── Pattern matching ───────────────────────────────────────────────────
 
-const ERROR_PATTERN = /(?:error|exception|fail|panic|fatal|timeout|timed out|refused|unavailable|deadline|traceback|connection reset|broken pipe|crash|denied|invalid|unhealthy|warn|rpc)/i;
+const ERROR_PATTERN = /(?:\b(?:error|errors|exception|fail|failed|failure|panic|fatal|timeout|timed out|refused|unavailable|deadline|traceback|crash|crashed|denied|invalid|unhealthy|warning|warn|severe|critical)\b|connection reset|broken pipe)/i;
 
-const RESTART_PATTERN = /(?:starting the|started, listening|listening on port|shutting down|jvm is shutting down|profiler disabled|application startup|server started|booting|Refreshing org\.springframework|Starting service Tomcat|Tomcat initialized|Started [\w.]+ in |Starting ApplicationContext)/i;
+const RESTART_PATTERN = /(?:starting the|started, listening|listening on port|shutting down|jvm is shutting down|profiler disabled|application startup|server started|booting|Refreshing org\.springframework|Starting service Tomcat|Tomcat initialized|Started [\w.]+ in |Starting ApplicationContext|\bsigterm\b|\bsigkill\b|signal sig(?:term|kill)|oomkilled|oom-killed)/i;
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f-]{20,}/gi;
 const HEX_PATTERN = /\b[0-9a-f]{12,}\b/gi;
+const JSON_OBJECT_PATTERN = /\{[^{}]*\}/g;
+const JSON_ARRAY_PATTERN = /\[[^\[\]]*\]/g;
+const QUOTED_PATTERN = /"[^"\n]{1,200}"/g;
 const NUMBER_PATTERN = /\d+(?:\.\d+)?/g;
 const WHITESPACE_PATTERN = /\s+/g;
 
@@ -104,14 +114,22 @@ export function isRestartLogMessage(message: string): boolean {
 /**
  * Normalize variable parts of a log message into a stable template.
  *
- * UUIDs, long hex identifiers and numbers collapse to placeholders and
+ * UUIDs, long hex identifiers, JSON objects/arrays (up to two nesting
+ * passes), quoted strings and numbers collapse to placeholders, and
  * whitespace is collapsed to a single space before truncation.
  */
 export function normalizeLogTemplate(message: string, maxLength = 160): string {
   const limit = Number.isFinite(maxLength) && maxLength > 0 ? Math.floor(maxLength) : 160;
-  const normalized = message
+  let normalized = message
     .replace(UUID_PATTERN, '<UUID>')
-    .replace(HEX_PATTERN, '<HEX>')
+    .replace(HEX_PATTERN, '<HEX>');
+  for (let pass = 0; pass < 2; pass += 1) {
+    normalized = normalized
+      .replace(JSON_OBJECT_PATTERN, '<JSON>')
+      .replace(JSON_ARRAY_PATTERN, '<ARR>');
+  }
+  normalized = normalized
+    .replace(QUOTED_PATTERN, '<S>')
     .replace(NUMBER_PATTERN, '<N>')
     .replace(WHITESPACE_PATTERN, ' ')
     .trim();
@@ -138,6 +156,9 @@ function resolveConfig(overrides: Partial<LogLocalizerConfig>): LogLocalizerConf
     templateWeight: Number.isFinite(merged.templateWeight) && merged.templateWeight >= 0
       ? merged.templateWeight
       : DEFAULT_LOG_LOCALIZER_CONFIG.templateWeight,
+    lineWeight: Number.isFinite(merged.lineWeight) && merged.lineWeight >= 0
+      ? merged.lineWeight
+      : DEFAULT_LOG_LOCALIZER_CONFIG.lineWeight,
     restartWeight: Number.isFinite(merged.restartWeight) && merged.restartWeight >= 0
       ? merged.restartWeight
       : DEFAULT_LOG_LOCALIZER_CONFIG.restartWeight,
@@ -243,13 +264,18 @@ export function localizeLogRootCause(
   const scores: Record<string, number> = {};
   for (const [service, acc] of perService) {
     let newErrorTemplates = 0;
-    for (const template of acc.anomalyTemplates.keys()) {
-      if (!acc.baselineTemplates.has(template)) newErrorTemplates += 1;
+    let newErrorLines = 0;
+    for (const [template, count] of acc.anomalyTemplates) {
+      if (!acc.baselineTemplates.has(template)) {
+        newErrorTemplates += 1;
+        newErrorLines += count;
+      }
     }
     const restartFactor = acc.restartLines >= resolved.minRestartLines
       ? 1
       : acc.restartLines === 1 ? 0.5 : 0;
     const score = resolved.templateWeight * Math.log1p(newErrorTemplates)
+      + resolved.lineWeight * Math.log1p(newErrorLines)
       + resolved.restartWeight * restartFactor;
     scores[service] = score;
     evidence.push({
@@ -258,6 +284,7 @@ export function localizeLogRootCause(
       anomalyLines: acc.anomalyLines,
       anomalyErrorLines: acc.anomalyErrorLines,
       newErrorTemplates,
+      newErrorLines,
       restartLines: acc.restartLines,
       score,
     });
