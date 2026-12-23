@@ -95,10 +95,19 @@ function estimateGPD(peaks: number[]): GPDEstimate {
   return { gamma: bestGamma, sigma: bestSigma };
 }
 
-function generateGPD(gamma: number, sigma: number, n: number): number[] {
+function createRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state + 0.5) / 4294967296;
+  };
+}
+
+function generateGPD(gamma: number, sigma: number, n: number, seed = 42): number[] {
+  const rand = createRandom(seed);
   const result: number[] = [];
   for (let i = 0; i < n; i++) {
-    const u = Math.random();
+    const u = rand();
     if (Math.abs(gamma) < 1e-10) {
       result.push(-sigma * Math.log(1 - u));
     } else {
