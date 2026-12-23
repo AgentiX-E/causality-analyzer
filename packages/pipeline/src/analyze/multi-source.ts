@@ -112,6 +112,12 @@ export interface MultiSourceConfig {
   logMinScore: number;
   /** Minimum top-1/top-2 log score margin required to accept log evidence (default: 0.5). */
   logMinMargin: number;
+  /**
+   * Margin discount applied when the log top is a downstream callee of the
+   * baseline top in trace topology (default: 0.1). A causal downstream
+   * relation lowers the required margin by this amount (clamped at 0).
+   */
+  logDownstreamMarginDiscount: number;
   /** Veto log overrides when metric and trace agree on the same top-1 (default: true). */
   logConsensusVeto: boolean;
   /**
@@ -176,6 +182,7 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   logMinRestartLines: 2,
   logMinScore: 1.5,
   logMinMargin: 0.5,
+  logDownstreamMarginDiscount: 0.1,
   logConsensusVeto: true,
   logRequireRestartForOverride: true,
 };
@@ -501,7 +508,6 @@ export class MultiSourceScorer {
     const margin = second === undefined
       ? topScore
       : topScore - (localization.scores[second] ?? 0);
-    const accepted = topScore >= this.config.logMinScore && margin >= this.config.logMinMargin;
     const previousTop = base.ranking[0] ?? '';
     let topologyRelation: 'downstream' | 'upstream' | null = null;
     if (previousTop.length > 0 && top.length > 0 && previousTop !== top) {
@@ -510,6 +516,8 @@ export class MultiSourceScorer {
       if (baseToLog && !logToBase) topologyRelation = 'downstream';
       else if (logToBase && !baseToLog) topologyRelation = 'upstream';
     }
+    const requiredMargin = this.requiredLogMargin(topologyRelation);
+    const accepted = topScore >= this.config.logMinScore && margin >= requiredMargin;
     if (!accepted) {
       return {
         ...base,
@@ -517,7 +525,9 @@ export class MultiSourceScorer {
         logMargin: margin,
         logEvidence: localization,
         logTopologyRelation: null,
-        reason: `${base.reason}; log evidence below gate (score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
+        reason:
+          `${base.reason}; log evidence below gate (score ${topScore.toFixed(2)}, ` +
+          `margin ${margin.toFixed(2)}, required margin ${requiredMargin.toFixed(2)})`,
       };
     }
     if (topologyRelation === 'upstream') {
@@ -575,9 +585,21 @@ export class MultiSourceScorer {
       logTopologyRelation: topologyRelation,
       reason:
         `log ranking accepted: score ${topScore.toFixed(2)} >= ${this.config.logMinScore}, ` +
-        `margin ${margin.toFixed(2)} >= ${this.config.logMinMargin}` +
+        `margin ${margin.toFixed(2)} >= ${requiredMargin.toFixed(2)}` +
         (previousTop !== top ? `, replaced ${previousTop || 'empty top-1'}` : `, top-1 ${top} confirmed`) +
         topologyNote,
     };
+  }
+
+  /**
+   * Margin required for log acceptance. A downstream log top (a callee of the
+   * baseline top in trace topology) gets a bounded discount because the causal
+   * direction is independently confirmed.
+   */
+  private requiredLogMargin(relation: 'downstream' | 'upstream' | null): number {
+    const configured = this.config.logMinMargin;
+    if (relation !== 'downstream') return configured;
+    const discount = this.config.logDownstreamMarginDiscount;
+    return Math.max(0, configured - (Number.isFinite(discount) ? Math.max(0, discount) : 0));
   }
 }

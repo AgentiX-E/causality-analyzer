@@ -14,7 +14,7 @@
  *     --suite <name>     suite filter: RE1 | RE2 | RE3 (default: RE3)
  *     --split <mode>     oracle (inject_time) | detect (CUSUM) (default: detect)
  *     --traces <file>    trace bucket JSON from export-rcaeval-traces.py
- *     --edges <file>     optional per-case call topology JSON (gRPC edges)
+ *     --edges <file>     optional per-case call topology JSON (gRPC or parentSpanID edges)
  *     --logs <dir>       per-case log JSON directory from export-rcaeval-logs.py
  *     --cache <dir>      binary metric cache directory (default: <datasetDir>/../rcaeval-cache)
  *     --out <dir>        report output directory (default: benchmark-results)
@@ -185,7 +185,7 @@ function renderMarkdown(
     '',
     `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
     `> Trace evidence: scripts/export-rcaeval-traces.py (per-minute worst-case duration buckets)`,
-    `> Trace topology: scripts/export-rcaeval-traces.py (gRPC caller -> callee edges, optional)`,
+    `> Trace topology: scripts/export-rcaeval-traces.py (caller -> callee edges from gRPC paths or parentSpanID, optional)`,
     `> Log evidence: scripts/export-rcaeval-logs.py (deterministic template + line frequency + restart localizer)`,
     `> Gate: ${JSON.stringify(scorer.describe())}`,
     '',

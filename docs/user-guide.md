@@ -1121,17 +1121,21 @@ Optional log entries are scored deterministically by `localizeLogRootCause`
 (template normalization, novel-template line frequency and restart
 signatures including SIGTERM/SIGKILL/OOM kills, no LLM tokens). A log ranking
 replaces the baseline only when its score >= `logMinScore` (default 1.5) and
-top-1/top-2 margin >= `logMinMargin` (default 0.5), metric and trace do not
-already agree on the same top-1 (`logConsensusVeto`, default true), and — when
-the log top differs from the baseline top — the log top shows restart
-evidence or is a downstream callee in the optional call topology
-(`logRequireRestartForOverride`, default true). With directed topology edges
-(`TraceTopology`), a log top called by the baseline top wins as a downstream
-callee; a log top that calls the baseline top is rejected as an upstream
-cascade symptom. On RE3 this raises AC@1 from 66.7% to 100.0% (Avg@5 0.798 →
-1.000) with 30 overrides and 0 regressions; on RE2 AC@1 improves from 94.4%
-to 95.2%. `resolveGrpcPeerService`, `serviceTopologyKey` and `isTraceReachable`
-are exported for building and querying the topology graph.
+top-1/top-2 margin >= `logMinMargin` (default 0.5; reduced by
+`logDownstreamMarginDiscount`, default 0.1, when the log top is a downstream
+callee of the baseline top), metric and trace do not already agree on the
+same top-1 (`logConsensusVeto`, default true), and — when the log top differs
+from the baseline top — the log top shows restart evidence or is a downstream
+callee in the optional call topology (`logRequireRestartForOverride`, default
+true). With directed topology edges (`TraceTopology`), a log top called by
+the baseline top wins as a downstream callee; a log top that calls the
+baseline top is rejected as an upstream cascade symptom. Topology JSON from
+`scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
+falls back to cross-service `parentSpanID` edges. On RE3 this raises AC@1
+from 66.7% to 100.0% (Avg@5 0.798 → 1.000) with 30 overrides and 0
+regressions; on RE2 AC@1 improves from 94.4% to 95.6%.
+`resolveGrpcPeerService`, `serviceTopologyKey` and `isTraceReachable` are
+exported for building and querying the topology graph.
 
 ```typescript
 import {

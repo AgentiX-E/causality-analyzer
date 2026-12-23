@@ -324,6 +324,7 @@ Optional raw log entries are fused through the deterministic
 | `logMinRestartLines` | `2` | restart lines needed for the full restart factor |
 | `logMinScore` | `1.5` | minimum log top-1 score required for an override |
 | `logMinMargin` | `0.5` | minimum log top-1/top-2 margin required for an override |
+| `logDownstreamMarginDiscount` | `0.1` | margin discount when the log top is a downstream callee of the baseline top |
 | `logConsensusVeto` | `true` | veto log overrides when metric and trace agree on the top-1 |
 | `logRequireRestartForOverride` | `true` | require restart evidence (or a downstream topology relation) before replacing a different baseline top-1 |
 
@@ -337,21 +338,26 @@ logLineWeight * ln(1 + newErrorLines) + logRestartWeight * restartFactor`,
 where `restartFactor` is `1` for at least `logMinRestartLines`
 startup/shutdown banner lines (including SIGTERM/SIGKILL/OOM kills), `0.5`
 for one, else `0`. A log ranking replaces the metric+trace ranking only when
-it clears both log thresholds, the baseline is not protected by cross-source
-consensus (metric top-1 equal to trace top-1), and — when the log top differs
-from the baseline top — the log top shows restart evidence or is a downstream
-callee of the baseline top in the supplied call topology.
+it clears both log thresholds (the required margin is
+`logMinMargin - logDownstreamMarginDiscount` when the log top is a downstream
+callee of the baseline top, clamped at 0), the baseline is not protected by
+cross-source consensus (metric top-1 equal to trace top-1), and — when the
+log top differs from the baseline top — the log top shows restart evidence or
+is a downstream callee of the baseline top in the supplied call topology.
 
 Optional directed call topology (`TraceTopology`, an array of
 `{ caller, callee }` edges) resolves disagreement causally. When the baseline
-top calls the log top, the log top is the downstream callee and wins; when
+top calls the log top, the log top is the downstream callee and wins (with a
+`logDownstreamMarginDiscount` reduction on the required log margin); when
 the log top calls the baseline top, the log top is an upstream cascade
 symptom and the baseline is kept. Bidirectional reachability or no path falls
 back to consensus. `resolveGrpcPeerService` extracts a peer service from gRPC
 operation names (`hipstershop.CartService/GetCart` → `cartservice`),
 `serviceTopologyKey` normalizes names and `isTraceReachable` runs a
-deterministic BFS over the edges. Ties break by service name (code-point
-order), keeping results deterministic.
+deterministic BFS over the edges. `scripts/export-rcaeval-traces.py` prefers
+gRPC operation-path edges when present and otherwise derives cross-service
+caller→callee edges from the `parentSpanID` hierarchy. Ties break by service
+name (code-point order), keeping results deterministic.
 
 ```typescript
 import {

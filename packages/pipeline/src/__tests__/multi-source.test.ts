@@ -223,7 +223,62 @@ describe('MultiSourceScorer', () => {
       minTraceMargin: 0.4,
       minSamplesPerWindow: 5,
       bucketMs: 1000,
+      logMinScore: 1.5,
+      logMinMargin: 0.5,
+      logDownstreamMarginDiscount: 0.1,
+      logRequireRestartForOverride: true,
     });
+  });
+
+  it('discounts the log margin gate for a downstream callee in trace topology', () => {
+    const ordered = [
+      { service: 'frontend', score: 10 },
+      { service: 'paymentservice', score: 1 },
+    ];
+    const templates = [
+      'exception alpha',
+      'exception beta',
+      'exception gamma',
+      'exception delta',
+      'exception epsilon',
+      'exception zeta',
+      'exception eta',
+    ];
+    const logs = [
+      { service: 'frontend', timestampMs: 100_000, message: 'normal' },
+      { service: 'paymentservice', timestampMs: 100_000, message: 'normal' },
+      { service: 'cartservice', timestampMs: 100_000, message: 'normal' },
+      { service: 'cartservice', timestampMs: 1_000_000, message: 'Starting the service' },
+      { service: 'cartservice', timestampMs: 1_000_100, message: 'exception zero' },
+      ...templates.map((message, index) => ({
+        service: 'paymentservice',
+        timestampMs: 1_000_000 + index,
+        message,
+      })),
+    ];
+    const topology: TraceTopology = [{ caller: 'frontend', callee: 'cartservice' }];
+    const out = new MultiSourceScorer().score(ordered, null, split, logs, topology);
+    expect(out.logMargin).toBeGreaterThan(0.4);
+    expect(out.logMargin).toBeLessThan(0.5);
+    expect(out.source).toBe('log');
+    expect(out.ranking[0]).toBe('cartservice');
+    expect(out.logTopologyRelation).toBe('downstream');
+    expect(out.reason).toContain('margin');
+    expect(out.reason).toContain('downstream');
+
+    for (const logDownstreamMarginDiscount of [0, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const strict = new MultiSourceScorer({ logDownstreamMarginDiscount }).score(
+        ordered,
+        null,
+        split,
+        logs,
+        topology,
+      );
+      expect(strict.source).toBe('metric');
+      expect(strict.ranking[0]).toBe('frontend');
+      expect(strict.logTop).toBe('cartservice');
+      expect(strict.reason).toContain('below gate');
+    }
   });
 
   it('keeps a confident metric ranking even when traces spike', () => {

@@ -23,10 +23,10 @@
     "uplot": "^1.6.0"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^4.1.10",
-    "happy-dom": "^20.11.1",
+    "@vitest/coverage-v8": "^4.1.12",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   },
   "license": "MIT",
   "repository": {

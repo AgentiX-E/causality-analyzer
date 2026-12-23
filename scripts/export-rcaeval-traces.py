@@ -11,9 +11,11 @@ Each span is aggregated into its UTC-minute bucket with the maximum duration
 (ms) and the number of spans. Cases without a traces.parquet file are omitted.
 
 When `edges_json` is given, the script also writes the directed service call
-topology inferred from gRPC operation paths (for example
+topology. Edges are inferred from gRPC operation paths (for example
 `hipstershop.CartService/GetCart` owned by `frontend` becomes the edge
-`frontend -> cartservice`):
+`frontend -> cartservice`); when a case has no gRPC operation paths, edges
+are derived from the parentSpanID hierarchy across services (parent service
+-> child service). The output shape is the same for both sources:
 
   { "<case_id>": [["<caller>", "<callee>"], ...] }
 """
@@ -50,6 +52,26 @@ def extract_edges(tr: pd.DataFrame) -> list[list[str]]:
     return [list(edge) for edge in sorted(edges)]
 
 
+def extract_parent_edges(tr: pd.DataFrame) -> list[list[str]]:
+    """Infer directed service call edges from parentSpanID linkage."""
+    needed = {'traceID', 'spanID', 'parentSpanID', 'serviceName'}
+    if not needed.issubset(tr.columns):
+        return []
+    spans = tr[['traceID', 'spanID', 'serviceName']].dropna()
+    children = tr[['traceID', 'parentSpanID', 'serviceName']].dropna()
+    if spans.empty or children.empty:
+        return []
+    parent_map = spans.drop_duplicates(['traceID', 'spanID']).set_index(
+        ['traceID', 'spanID'])['serviceName']
+    keys = pd.MultiIndex.from_arrays([children['traceID'], children['parentSpanID']])
+    parent_services = pd.Series(
+        parent_map.reindex(keys).to_numpy(), index=children.index)
+    child_services = children['serviceName']
+    mask = parent_services.notna() & child_services.notna() & (parent_services != child_services)
+    edges = set(zip(parent_services[mask].astype(str), child_services[mask].astype(str)))
+    return [list(edge) for edge in sorted(edges)]
+
+
 def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None = None,
            edges_json: str | None = None) -> None:
     cases_path = cases_file if os.path.isabs(cases_file) else os.path.join(dataset_dir, cases_file)
@@ -61,6 +83,8 @@ def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None =
     edges_out: dict[str, list[list[str]]] = {}
     with_traces = 0
     with_edges = 0
+    grpc_edge_cases = 0
+    parent_edge_cases = 0
     for case_id in df['case'].astype(str):
         path = os.path.join(dataset_dir, case_id, 'traces.parquet')
         if not os.path.exists(path):
@@ -68,7 +92,8 @@ def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None =
         try:
             columns = pq.read_schema(path).names
             selected = ['serviceName', 'duration', 'startTimeMillis']
-            if 'operationName' in columns:
+            has_op = 'operationName' in columns
+            if has_op:
                 selected.append('operationName')
             tr = pd.read_parquet(path, columns=selected)
         except Exception:
@@ -77,7 +102,21 @@ def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None =
         if len(tr) == 0:
             continue
         if edges_json:
-            edges = extract_edges(tr)
+            edges = extract_edges(tr) if has_op else []
+            if edges:
+                grpc_edge_cases += 1
+            else:
+                # Parent linkage is only read for cases without gRPC edges,
+                # keeping the heavy span ID columns out of the common path.
+                if all(c in columns for c in ('traceID', 'spanID', 'parentSpanID')):
+                    try:
+                        parents = pd.read_parquet(
+                            path, columns=['serviceName', 'traceID', 'spanID', 'parentSpanID'])
+                        edges = extract_parent_edges(parents)
+                    except Exception:
+                        edges = []
+                if edges:
+                    parent_edge_cases += 1
             if edges:
                 edges_out[case_id] = edges
                 with_edges += 1
@@ -102,6 +141,7 @@ def export(dataset_dir: str, cases_file: str, out_json: str, suite: str | None =
         with open(edges_json, 'w') as f:
             json.dump(edges_out, f, separators=(',', ':'))
         summary['casesWithEdges'] = with_edges
+        summary['edgesBySource'] = {'grpc': grpc_edge_cases, 'parentSpan': parent_edge_cases}
         summary['edgesOut'] = edges_json
     print(json.dumps(summary))
 
