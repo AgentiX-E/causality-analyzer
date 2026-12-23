@@ -1107,21 +1107,30 @@ const fusion = new FusionAnalyzer({
 const result = fusion.analyze(data, graph, anomalousNodes);
 ```
 
-### 5.7 Multi-Source Scoring (Metric + Trace) and Optional LLM Adjudication
+### 5.7 Multi-Source Scoring (Metric + Trace + Log) and Optional LLM Adjudication
 
-For RCAEval-style incident data with metrics plus traces, `MultiSourceScorer`
-keeps a confident metric ranking and only overrides it when two conditions
-hold: the metric top-1/top-2 relative margin is below `ambiguousMargin`
-(default 0.5), and one service shows an isolated worst-case span-duration
-spike (post/pre ratio >= `minTraceRatio`, default 2; relative margin >=
-`minTraceMargin`, default 0.4). Raw spans can be compressed to per-minute
-buckets to bound memory.
+For RCAEval-style incident data with metrics plus traces and/or logs,
+`MultiSourceScorer` keeps a confident metric ranking and only overrides it
+when two conditions hold: the metric top-1/top-2 relative margin is below
+`ambiguousMargin` (default 0.5), and one service shows an isolated worst-case
+span-duration spike (post/pre ratio >= `minTraceRatio`, default 2; relative
+margin >= `minTraceMargin`, default 0.4). Raw spans can be compressed to
+per-minute buckets to bound memory.
+
+Optional log entries are scored deterministically by `localizeLogRootCause`
+(template normalization + restart signatures, no LLM tokens). A log ranking
+replaces the baseline only when its score >= `logMinScore` (default 1.5) and
+top-1/top-2 margin >= `logMinMargin` (default 0.5), and metric and trace do
+not already agree on the same top-1 (`logConsensusVeto`, default true). On
+RE3 this raises AC@1 from 66.7% to 94.4% (Avg@5 0.798 → 0.984); on RE2 AC@1
+improves from 94.4% to 94.8%.
 
 ```typescript
 import {
   RobustScorer,
   MultiSourceScorer,
   bucketTraceSpans,
+  localizeLogRootCause,
   LLMServiceAdjudicator,
   createLLMProvider,
   RCAgent,
@@ -1131,8 +1140,9 @@ const scorer = new RobustScorer();               // linear default since 1.3.0
 const metric = scorer.scoreMatrix(data, columnNames, { splitIndex });
 
 const buckets = bucketTraceSpans(spans, 60_000);
-const fused = new MultiSourceScorer().score(metric.ranking, buckets, splitTimeMs);
-// fused.ranking, fused.source, fused.overridden, fused.reason
+const logEvidence = localizeLogRootCause(logs, splitTimeMs);
+const fused = new MultiSourceScorer().score(metric.ranking, buckets, splitTimeMs, logs);
+// fused.ranking, fused.source, fused.overridden, fused.logTop, fused.reason
 
 // The same fusion is available from the high-level agent API:
 const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
@@ -1140,8 +1150,9 @@ const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
   skipGraph: true,
   traceBuckets: buckets,
   splitTimeMs,
+  logs,                         // optional LogEntry[]
 });
-// diagnosis.multiSource?.overridden / .source / .reason
+// diagnosis.multiSource?.overridden / .source / .logTop / .reason
 
 // Optional: ask an LLM to break ties among low-margin candidates.
 // Prompts contain candidate metadata only; any failure falls back to top-1.

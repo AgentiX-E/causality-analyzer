@@ -87,7 +87,16 @@ jobs:
             benchmark-data/rcaeval cases.parquet \
             benchmark-data/rcaeval-traces-${SUITE}.json ${SUITE}
 
-      - name: Run multi-source benchmark (metric + trace fusion)
+      - name: Export log entries
+        if: matrix.suite != 'RE1'
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          python3 scripts/export-rcaeval-logs.py \
+            benchmark-data/rcaeval cases.parquet \
+            benchmark-data/rcaeval-logs-${SUITE} ${SUITE}
+
+      - name: Run multi-source benchmark (metric + trace fusion + log evidence)
         if: matrix.suite != 'RE1'
         env:
           SUITE: ${{ matrix.suite }}
@@ -96,7 +105,8 @@ jobs:
         run: |
           cd packages/pipeline
           ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache"
-          ARGS="${ARGS} --traces ../../benchmark-data/rcaeval-traces-${SUITE}.json --out benchmark-results"
+          ARGS="${ARGS} --traces ../../benchmark-data/rcaeval-traces-${SUITE}.json"
+          ARGS="${ARGS} --logs ../../benchmark-data/rcaeval-logs-${SUITE} --out benchmark-results"
           npx tsx benchmark/run-rcaeval-multisource.ts ${ARGS}
 
       - name: Upload benchmark results

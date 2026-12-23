@@ -16,7 +16,7 @@
 |---------|:---:|:---:|:---:|
 | Causal Discovery | ✗ | 10 algos | **28+ algos** (PC/FCI/GES/BOSS/GFCI/RFCI/LiNGAM/NOTEARS/DAGMA/GOLEM/Grow-Shrink/KCI/RCD/CD-NOD/MVPC/GRaSP/TS-ICD/PCMCI+ …) |
 | Causal Inference | ✓ | ✗ | **Backdoor (5 variants)/IV/PS/DR/Frontdoor** |
-| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer (RCAEval 91.0% AC@1) + trace fusion + LLM adjudication** |
+| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer (RCAEval 94.6% AC@1) + trace/log fusion + LLM adjudication** |
 | do-Calculus | ✓ | ✗ | **Full recursive ID algorithm + hedge criterion** |
 | SCM + Counterfactuals | ✓ | ✗ | **ANM/PN + auto-assign + abduction framework** |
 | Bayesian Networks | ✗ | ✗ | **5 inference engines + Dirichlet learning** |
@@ -29,7 +29,7 @@
 | Model Serialization | ✗ | ✗ | **CausalGraph + SCM + FFNMechanism JSON** |
 | Graph Similarity | ✗ | ✗ | **Causal structural fingerprint + Cosine** |
 | Deterministic Evaluation | ✗ | ✗ | **Versioned probe matrix + evidence artifact + ablation protocol** |
-| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4372) + Playwright E2E + Neo4j** |
+| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4392) + Playwright E2E + Neo4j** |
 
 ## Quick Start
 
@@ -113,7 +113,7 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer evaluate \
 
 **Causal Discovery**: PC (stable), FCI (R1-R10), **BOSS** (permutation+GST, NeurIPS 2023), **GFCI** (hybrid PAG), **RFCI** (fast PAG), GES (BIC), LiNGAM (non-Gaussian), NOTEARS (neural+L-BFGS), Grow-Shrink, KCI (kernel), RCD (hybrid BIC), CD-NOD (domain shifts), MVPC (missing values), GRaSP (L1-regularized), TS-ICD (time-series), targeted discovery, OnlinePC (streaming)
 
-**Root Cause Analysis**: HeuristicPathRCA, RandomWalkRCA, HTRCA, FPGrowthRCA, CIRCA pipeline, Shapley attribution, FusionAnalyzer (weighted/nested/voting), RobustScorer (linear default), MultiSourceScorer (metric + trace fusion gate), LLMServiceAdjudicator (provider-agnostic, optional)
+**Root Cause Analysis**: HeuristicPathRCA, RandomWalkRCA, HTRCA, FPGrowthRCA, CIRCA pipeline, Shapley attribution, FusionAnalyzer (weighted/nested/voting), RobustScorer (linear default), MultiSourceScorer (metric + trace + deterministic log fusion gate, logs exported with `scripts/export-rcaeval-logs.py`), LLMServiceAdjudicator (provider-agnostic, optional)
 
 **Causal Inference**: Backdoor adjustment (5 variants: minimal/maximal/efficient/exhaustive/mincost), Frontdoor, IV/2SLS, Propensity Score (IRLS), PS Matching, Doubly Robust (O(n) performance), CATE, IPW, Mediation (Baron-Kenny)
 
@@ -155,7 +155,7 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer evaluate \
 ```bash
 pnpm install
 pnpm run --filter @agentix-e/causality-analyzer-core build
-pnpm -r test       # 4372 tests (426 core + 3655 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
+pnpm -r test       # 4392 tests (426 core + 3675 pipeline + 44 embed + 25 browser + 78 remote + 144 visual)
 pnpm -r lint       # ESLint, 6 packages, 0 errors
 ```
 

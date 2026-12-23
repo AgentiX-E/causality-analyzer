@@ -20,8 +20,20 @@
  * Raw spans are never retained — callers may stream them through
  * {@link bucketTraceSpans} to keep memory bounded.
  *
+ * Optional raw-log evidence ({@link localizeLogRootCause}) is fused on
+ * top of the metric+trace decision behind a high-confidence gate: a log
+ * ranking replaces the baseline only when its score and top-1/top-2 margin
+ * clear `logMinScore`/`logMinMargin` and metric and trace do not already
+ * agree on the same top-1 (`logConsensusVeto`). Cross-source consensus marks
+ * a confident baseline; a diverging log top in that situation is usually a
+ * cascading victim rather than the root cause, so the baseline is kept.
+ * Otherwise the metric+trace result is kept unchanged.
+ *
  * @packageDocumentation
  */
+
+import { localizeLogRootCause } from './log-localizer.js';
+import type { LogEntry, LogLocalizationResult } from './log-localizer.js';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -64,6 +76,22 @@ export interface MultiSourceConfig {
   minSamplesPerWindow: number;
   /** Bucket width in milliseconds for {@link bucketTraceSpans} (default: 60000). */
   bucketMs: number;
+  /** Lookback window before the split for log evidence (default: 300000 ms). */
+  logLookbackMs: number;
+  /** Minimum baseline duration for log evidence (default: 300000 ms). */
+  logMinBaselineMs: number;
+  /** Weight of new error templates in the log score (default: 0.5). */
+  logTemplateWeight: number;
+  /** Weight of restart signatures in the log score (default: 3). */
+  logRestartWeight: number;
+  /** Restart lines needed for the full restart factor (default: 2). */
+  logMinRestartLines: number;
+  /** Minimum log score required to accept log evidence (default: 1.5). */
+  logMinScore: number;
+  /** Minimum top-1/top-2 log score margin required to accept log evidence (default: 0.5). */
+  logMinMargin: number;
+  /** Veto log overrides when metric and trace agree on the same top-1 (default: true). */
+  logConsensusVeto: boolean;
 }
 
 /** A single ranked metric candidate. */
@@ -76,10 +104,10 @@ export interface MetricCandidate {
 export interface MultiSourceResult {
   /** Ordered service ranking (best first). */
   ranking: string[];
-  /** True when the trace evidence replaced the metric top-1. */
+  /** True when a later modality (trace or log) replaced the metric top-1. */
   overridden: boolean;
-  /** Which modality produced the top-1 (`none` only when both inputs are empty). */
-  source: 'metric' | 'trace' | 'none';
+  /** Which modality produced the top-1 (`none` only when all inputs are empty). */
+  source: 'metric' | 'trace' | 'log' | 'none';
   /** Metric top-1 (empty when no metric candidates were supplied). */
   metricTop: string;
   /** Relative metric margin used by the gate. */
@@ -92,6 +120,12 @@ export interface MultiSourceResult {
   traceShifts: TraceShift[];
   /** Human-readable reason for the decision (useful for diagnostics). */
   reason: string;
+  /** Log top-1 when log evidence was supplied. */
+  logTop?: string | null;
+  /** Absolute top-1/top-2 log score margin when log evidence was supplied. */
+  logMargin?: number;
+  /** Full deterministic log localization evidence when logs were supplied. */
+  logEvidence?: LogLocalizationResult;
 }
 
 const DEFAULT_CONFIG: MultiSourceConfig = {
@@ -100,6 +134,14 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   minTraceMargin: 0.4,
   minSamplesPerWindow: 5,
   bucketMs: 60_000,
+  logLookbackMs: 300_000,
+  logMinBaselineMs: 300_000,
+  logTemplateWeight: 0.5,
+  logRestartWeight: 3,
+  logMinRestartLines: 2,
+  logMinScore: 1.5,
+  logMinMargin: 0.5,
+  logConsensusVeto: true,
 };
 
 // ── Bucketing ──────────────────────────────────────────────────────────
@@ -206,7 +248,7 @@ export class MultiSourceScorer {
   }
 
   /** Fingerprint of the active configuration for reports and audits. */
-  describe(): Record<string, number> {
+  describe(): Record<string, number | boolean> {
     return { ...this.config };
   }
 
@@ -220,7 +262,12 @@ export class MultiSourceScorer {
     metricRanking: ReadonlyArray<MetricCandidate>,
     traceBuckets: TraceBuckets | null | undefined,
     splitTimeMs: number,
+    logs?: ReadonlyArray<LogEntry>,
   ): MultiSourceResult {
+    if (logs !== undefined) {
+      const base = this.score(metricRanking, traceBuckets, splitTimeMs);
+      return this.applyLogEvidence(base, logs, splitTimeMs);
+    }
     const candidates = metricRanking
       .filter(c => Number.isFinite(c.score))
       .slice()
@@ -310,6 +357,66 @@ export class MultiSourceScorer {
       traceMargin,
       traceShifts,
       reason: `metric ranking kept (${blocking})`,
+    };
+  }
+
+  private applyLogEvidence(
+    base: MultiSourceResult,
+    logs: ReadonlyArray<LogEntry>,
+    splitTimeMs: number,
+  ): MultiSourceResult {
+    const localization = localizeLogRootCause(logs, splitTimeMs, {
+      lookbackMs: this.config.logLookbackMs,
+      minBaselineMs: this.config.logMinBaselineMs,
+      templateWeight: this.config.logTemplateWeight,
+      restartWeight: this.config.logRestartWeight,
+      minRestartLines: this.config.logMinRestartLines,
+    });
+    const top = localization.top;
+    if (top === null) {
+      return { ...base, logTop: null, logMargin: 0, logEvidence: localization };
+    }
+    const topScore = localization.scores[top] ?? 0;
+    const second = localization.ranking[1];
+    const margin = second === undefined
+      ? topScore
+      : topScore - (localization.scores[second] ?? 0);
+    const accepted = topScore >= this.config.logMinScore && margin >= this.config.logMinMargin;
+    if (!accepted) {
+      return {
+        ...base,
+        logTop: top,
+        logMargin: margin,
+        logEvidence: localization,
+        reason: `${base.reason}; log evidence below gate (score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
+      };
+    }
+    const previousTop = base.ranking[0] ?? '';
+    const consensus = base.traceTop !== null && base.metricTop === base.traceTop;
+    if (accepted && this.config.logConsensusVeto && consensus && previousTop !== top) {
+      return {
+        ...base,
+        logTop: top,
+        logMargin: margin,
+        logEvidence: localization,
+        reason:
+          `${base.reason}; log evidence vetoed: cross-source consensus on ${previousTop} ` +
+          `(log top ${top} score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
+      };
+    }
+    const ranking = [...localization.ranking];
+    return {
+      ...base,
+      ranking,
+      overridden: previousTop !== top,
+      source: 'log',
+      logTop: top,
+      logMargin: margin,
+      logEvidence: localization,
+      reason:
+        `log ranking accepted: score ${topScore.toFixed(2)} >= ${this.config.logMinScore}, ` +
+        `margin ${margin.toFixed(2)} >= ${this.config.logMinMargin}` +
+        (previousTop !== top ? `, replaced ${previousTop || 'empty top-1'}` : `, top-1 ${top} confirmed`),
     };
   }
 }

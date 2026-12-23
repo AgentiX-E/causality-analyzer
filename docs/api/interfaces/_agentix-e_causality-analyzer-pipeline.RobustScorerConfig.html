@@ -13,7 +13,7 @@
 <h1>Interface RobustScorerConfig</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RobustScorerConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#aggregation">aggregation</a><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RobustAggregation.html" class="tsd-signature-type tsd-kind-type-alias">RobustAggregation</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#clipscore">clipScore</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#cusumbaselinefraction">cusumBaselineFraction</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#cusumdrift">cusumDrift</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#cusumthreshold">cusumThreshold</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#excludeprefixes">excludePrefixes</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#excludesubstrings">excludeSubstrings</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#minsamples">minSamples</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#minscalefraction">minScaleFraction</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#scale">scale</a><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RobustScaleFallback.html" class="tsd-signature-type tsd-kind-type-alias">RobustScaleFallback</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#serviceextractor">serviceExtractor</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">column</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#topk">topK</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#transform">transform</a><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RobustTransform.html" class="tsd-signature-type tsd-kind-type-alias">RobustTransform</a><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L48">packages/pipeline/src/analyze/robust-scorer.ts:48</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L48">packages/pipeline/src/analyze/robust-scorer.ts:48</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -44,56 +44,56 @@
 <div class="tsd-comment tsd-typography"><p>How per-metric scores are combined within a service (default: <code>sum</code>).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L50">packages/pipeline/src/analyze/robust-scorer.ts:50</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L50">packages/pipeline/src/analyze/robust-scorer.ts:50</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="clipscore"><span>clip<wbr/>Score</span><a href="#clipscore" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">clipScore</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
 <div class="tsd-comment tsd-typography"><p>Optional cap applied to raw shift before transform; <code>null</code> = no cap.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L66">packages/pipeline/src/analyze/robust-scorer.ts:66</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L66">packages/pipeline/src/analyze/robust-scorer.ts:66</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="cusumbaselinefraction"><span>cusum<wbr/>Baseline<wbr/>Fraction</span><a href="#cusumbaselinefraction" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">cusumBaselineFraction</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>CUSUM baseline fraction used when detecting a changepoint.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L74">packages/pipeline/src/analyze/robust-scorer.ts:74</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L74">packages/pipeline/src/analyze/robust-scorer.ts:74</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="cusumdrift"><span>cusum<wbr/>Drift</span><a href="#cusumdrift" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">cusumDrift</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>CUSUM drift parameter (in robust σ units).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L76">packages/pipeline/src/analyze/robust-scorer.ts:76</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L76">packages/pipeline/src/analyze/robust-scorer.ts:76</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="cusumthreshold"><span>cusum<wbr/>Threshold</span><a href="#cusumthreshold" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">cusumThreshold</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>CUSUM decision threshold.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L78">packages/pipeline/src/analyze/robust-scorer.ts:78</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L78">packages/pipeline/src/analyze/robust-scorer.ts:78</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="excludeprefixes"><span>exclude<wbr/>Prefixes</span><a href="#excludeprefixes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">excludePrefixes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Metric-column prefixes excluded from scoring (infrastructure series).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L68">packages/pipeline/src/analyze/robust-scorer.ts:68</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L68">packages/pipeline/src/analyze/robust-scorer.ts:68</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="excludesubstrings"><span>exclude<wbr/>Substrings</span><a href="#excludesubstrings" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">excludeSubstrings</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Metric-column substrings excluded from scoring (queue/session noise).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L70">packages/pipeline/src/analyze/robust-scorer.ts:70</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L70">packages/pipeline/src/analyze/robust-scorer.ts:70</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="minsamples"><span>min<wbr/>Samples</span><a href="#minsamples" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">minSamples</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Minimum finite observations required in each window (default: 3).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L58">packages/pipeline/src/analyze/robust-scorer.ts:58</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L58">packages/pipeline/src/analyze/robust-scorer.ts:58</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="minscalefraction"><span>min<wbr/>Scale<wbr/>Fraction</span><a href="#minscalefraction" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">minScaleFraction</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -102,35 +102,35 @@ Prevents near-zero IQR/MAD scales on slowly moving or quantized series
 from turning tiny absolute changes into unbounded z-scores.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L64">packages/pipeline/src/analyze/robust-scorer.ts:64</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L64">packages/pipeline/src/analyze/robust-scorer.ts:64</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="scale"><span>scale</span><a href="#scale" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">scale</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RobustScaleFallback.html" class="tsd-signature-type tsd-kind-type-alias">RobustScaleFallback</a></div>
 <div class="tsd-comment tsd-typography"><p>Dispersion estimate for the normal window (default: <code>iqr</code>).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L56">packages/pipeline/src/analyze/robust-scorer.ts:56</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L56">packages/pipeline/src/analyze/robust-scorer.ts:56</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="serviceextractor"><code class="tsd-tag">Optional</code><span>service<wbr/>Extractor</span><a href="#serviceextractor" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">serviceExtractor</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">column</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
 <div class="tsd-comment tsd-typography"><p>Custom metric-name → service mapping; return <code>null</code> to skip a column.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L72">packages/pipeline/src/analyze/robust-scorer.ts:72</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L72">packages/pipeline/src/analyze/robust-scorer.ts:72</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="topk"><span>top<wbr/>K</span><a href="#topk" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">topK</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Number of metrics kept when <code>aggregation</code> is <code>topk</code> (default: 3).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L52">packages/pipeline/src/analyze/robust-scorer.ts:52</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L52">packages/pipeline/src/analyze/robust-scorer.ts:52</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="transform"><span>transform</span><a href="#transform" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">transform</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.RobustTransform.html" class="tsd-signature-type tsd-kind-type-alias">RobustTransform</a></div>
 <div class="tsd-comment tsd-typography"><p>Monotone compression applied to each metric shift (default: <code>linear</code>).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/analyze/robust-scorer.ts#L54">packages/pipeline/src/analyze/robust-scorer.ts:54</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/analyze/robust-scorer.ts#L54">packages/pipeline/src/analyze/robust-scorer.ts:54</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

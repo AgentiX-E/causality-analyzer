@@ -13,7 +13,7 @@
 <h1>Interface VARLiNGAMResult</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">VARLiNGAMResult</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#b0">B0</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Float64Array</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#instantaneousgraph">instantaneousGraph</a><span class="tsd-signature-symbol">:</span> <a href="../classes/_agentix-e_causality-analyzer-pipeline.CausalGraph.html" class="tsd-signature-type tsd-kind-class">CausalGraph</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#laggedmatrices">laggedMatrices</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Float64Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#order">order</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/graph/var-lingam.ts#L34">packages/pipeline/src/graph/var-lingam.ts:34</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/var-lingam.ts#L34">packages/pipeline/src/graph/var-lingam.ts:34</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -35,28 +35,28 @@
 <div class="tsd-comment tsd-typography"><p>Instantaneous weight matrix B₀</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/graph/var-lingam.ts#L38">packages/pipeline/src/graph/var-lingam.ts:38</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/var-lingam.ts#L38">packages/pipeline/src/graph/var-lingam.ts:38</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="instantaneousgraph"><span>instantaneous<wbr/>Graph</span><a href="#instantaneousgraph" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">instantaneousGraph</span><span class="tsd-signature-symbol">:</span> <a href="../classes/_agentix-e_causality-analyzer-pipeline.CausalGraph.html" class="tsd-signature-type tsd-kind-class">CausalGraph</a></div>
 <div class="tsd-comment tsd-typography"><p>Instantaneous causal graph (same-time)</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/graph/var-lingam.ts#L36">packages/pipeline/src/graph/var-lingam.ts:36</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/var-lingam.ts#L36">packages/pipeline/src/graph/var-lingam.ts:36</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="laggedmatrices"><span>lagged<wbr/>Matrices</span><a href="#laggedmatrices" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">laggedMatrices</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Float64Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Lagged coefficient matrices: B_τ[i,j] = effect from j[t-τ] to i[t]</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/graph/var-lingam.ts#L40">packages/pipeline/src/graph/var-lingam.ts:40</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/var-lingam.ts#L40">packages/pipeline/src/graph/var-lingam.ts:40</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="order"><span>order</span><a href="#order" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">order</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Causal order from LiNGAM</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/d184f214884a3e0f0b6e641dda6cfbdf5081c4b7/packages/pipeline/src/graph/var-lingam.ts#L42">packages/pipeline/src/graph/var-lingam.ts:42</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/14c27d4ce484f2048c7c133b7d1bd043436317a1/packages/pipeline/src/graph/var-lingam.ts#L42">packages/pipeline/src/graph/var-lingam.ts:42</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -368,6 +368,8 @@ pipeline/src/
 ├── analyze/         — Root Cause Analysis
 │   ├── rca.ts  — 4 RCA methods
 │   ├── robust-scorer.ts  — Metric-shift scorer (RCAEval SOTA baseline)
+│   ├── multi-source.ts  — Metric + trace + deterministic log fusion
+│   ├── log-localizer.ts  — Log template + restart root-cause localizer
 │   └── circa.ts  — CIRCA pipeline (multi-metric + diagnostics)
 ├── agent/           — End-to-end RCA agent (discover + detect + score + LLM)
 ├── llm/             — Pluggable LLM/Embedding provider abstraction

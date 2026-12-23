@@ -16,3 +16,10 @@ export type {
   TraceSpan, TraceBucket, TraceBuckets, TraceShift, MultiSourceConfig,
   MetricCandidate, MultiSourceResult,
 } from './multi-source.js';
+export {
+  DEFAULT_LOG_LOCALIZER_CONFIG, isErrorLogMessage, isRestartLogMessage,
+  localizeLogRootCause, normalizeLogTemplate,
+} from './log-localizer.js';
+export type {
+  LogEntry, LogLocalizerConfig, LogServiceEvidence, LogLocalizationResult,
+} from './log-localizer.js';

@@ -52,7 +52,7 @@ functions and lines. Current results are:
 | Package | Stmts | Branches | Funcs | Lines |
 |---------|-------|----------|-------|-------|
 | core | 99.65% | 99.05% | 100% | 100% |
-| pipeline | 98.71% | 95.88% | 99.24% | 99.23% |
+| pipeline | 98.7% | 95.85% | 99.24% | 99.23% |
 | storage-embed | 100% | 100% | 100% | 100% |
 | storage-browser | 100% | 95.23% | 100% | 100% |
 | storage-remote | 100% | 96.37% | 100% | 100% |

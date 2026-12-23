@@ -14,6 +14,7 @@
  *     --suite <name>     suite filter: RE1 | RE2 | RE3 (default: RE3)
  *     --split <mode>     oracle (inject_time) | detect (CUSUM) (default: detect)
  *     --traces <file>    trace bucket JSON from export-rcaeval-traces.py
+ *     --logs <dir>       per-case log JSON directory from export-rcaeval-logs.py
  *     --cache <dir>      binary metric cache directory (default: <datasetDir>/../rcaeval-cache)
  *     --out <dir>        report output directory (default: benchmark-results)
  *
@@ -26,6 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { RobustScorer } from '../src/analyze/robust-scorer.js';
 import { MultiSourceScorer } from '../src/analyze/multi-source.js';
 import type { TraceBuckets } from '../src/analyze/multi-source.js';
+import type { LogEntry } from '../src/analyze/log-localizer.js';
 
 interface MsRunnerOptions {
   datasetDir: string;
@@ -33,6 +35,7 @@ interface MsRunnerOptions {
   suite: string;
   split: 'oracle' | 'detect';
   tracesFile: string;
+  logsDir: string;
   cacheDir: string;
   outDir: string;
 }
@@ -49,6 +52,7 @@ function parseArgs(argv: string[]): MsRunnerOptions {
     suite: flag('suite', 'RE3'),
     split: flag('split', 'detect') === 'oracle' ? 'oracle' : 'detect',
     tracesFile: flag('traces', ''),
+    logsDir: flag('logs', ''),
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
     outDir: flag('out', 'benchmark-results'),
   };
@@ -100,14 +104,22 @@ interface MsCaseResult {
   fault: string;
   groundTruth: string;
   metricRanks: string[];
+  traceRanks: string[];
   fusedRanks: string[];
   metricRank: number;
+  traceRank: number;
   fusedRank: number;
   overridden: boolean;
   source: string;
   metricMargin: number;
   traceTop: string | null;
   traceMargin: number | null;
+  logTop: string | null;
+  logMargin: number | null;
+  logRank: number | null;
+  traceOverridden: boolean;
+  logOverridden: boolean;
+  logVetoed: boolean;
   reason: string;
   splitIndex: number;
 }
@@ -151,15 +163,22 @@ function renderMarkdown(
   elapsedMs: number,
 ): string {
   const metric = summarize(results, r => r.metricRank);
+  const traceOnly = summarize(results, r => r.traceRank);
   const fused = summarize(results, r => r.fusedRank);
-  const overrides = results.filter(r => r.overridden);
-  const fixed = overrides.filter(r => r.fusedRank === 1 && r.metricRank !== 1);
-  const broke = overrides.filter(r => r.metricRank === 1 && r.fusedRank !== 1);
+  const traceOverrides = results.filter(r => r.traceOverridden);
+  const logOverrides = results.filter(r => r.logOverridden);
+  const traceFixed = results.filter(r => r.traceRank === 1 && r.metricRank !== 1).length;
+  const traceBroke = results.filter(r => r.metricRank === 1 && r.traceRank !== 1).length;
+  const logFixed = logOverrides.filter(r => r.fusedRank === 1 && r.traceRank !== 1).length;
+  const logBroke = logOverrides.filter(r => r.traceRank === 1 && r.fusedRank !== 1).length;
+  const vetoed = results.filter(r => r.logVetoed).length;
+  const logCases = results.filter(r => r.logRank !== null);
   const lines: string[] = [
-    '# RCAEval Multi-Source (Metric + Trace) Benchmark Results',
+    '# RCAEval Multi-Source (Metric + Trace + Log) Benchmark Results',
     '',
     `> Dataset: phamquiluan/RCAEval (suite: ${opts.suite}, split: ${opts.split})`,
     `> Trace evidence: scripts/export-rcaeval-traces.py (per-minute worst-case duration buckets)`,
+    `> Log evidence: scripts/export-rcaeval-logs.py (deterministic template + restart localizer)`,
     `> Gate: ${JSON.stringify(scorer.describe())}`,
     '',
     '## Overall (service-level)',
@@ -167,37 +186,61 @@ function renderMarkdown(
     '| Pipeline | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |',
     '|----------|:---:|:---:|:---:|:---:|:---:|',
     `| RobustScorer (metric only) | ${metric.n} | ${pct(metric.ac1)} | ${pct(metric.ac3)} | ${pct(metric.ac5)} | ${metric.avg5.toFixed(3)} |`,
-    `| MultiSourceScorer (metric + trace) | ${fused.n} | ${pct(fused.ac1)} | ${pct(fused.ac3)} | ${pct(fused.ac5)} | ${fused.avg5.toFixed(3)} |`,
+    `| MultiSourceScorer (metric + trace) | ${traceOnly.n} | ${pct(traceOnly.ac1)} | ${pct(traceOnly.ac3)} | ${pct(traceOnly.ac5)} | ${traceOnly.avg5.toFixed(3)} |`,
+    `| MultiSourceScorer (+ log evidence) | ${fused.n} | ${pct(fused.ac1)} | ${pct(fused.ac3)} | ${pct(fused.ac5)} | ${fused.avg5.toFixed(3)} |`,
     '',
-    '## Trace overrides',
+    '## Evidence diagnostics',
     '',
     `- Cases with trace data: ${results.filter(r => r.traceTop !== null).length}/${results.length}`,
-    `- Overrides applied: ${overrides.length} (fixed top-1: ${fixed.length}, broke top-1: ${broke.length})`,
+    `- Cases with log data: ${logCases.length}/${results.length}`,
+    `- Standalone log localizer top-1 accuracy: ${logCases.filter(r => r.logRank === 1).length}/${logCases.length}`,
+    `- Metric+trace overrides: ${traceOverrides.length} (fixed top-1: ${traceFixed}, broke top-1: ${traceBroke})`,
+    `- Log overrides: ${logOverrides.length} (fixed top-1: ${logFixed}, broke top-1: ${logBroke})`,
+    `- Log overrides vetoed by cross-source consensus: ${vetoed}`,
     '',
     '## By dataset',
     '',
-    '| Dataset | Cases | Metric AC@1 | Fused AC@1 | Metric Avg@5 | Fused Avg@5 |',
+    '| Dataset | Cases | Metric AC@1 | Metric+trace AC@1 | +Log AC@1 | +Log Avg@5 |',
     '|---------|:---:|:---:|:---:|:---:|:---:|',
   ];
   for (const [name, list] of [...groupBy(results, r => r.dataset).entries()].sort()) {
     const m = summarize(list, r => r.metricRank);
+    const t = summarize(list, r => r.traceRank);
     const f = summarize(list, r => r.fusedRank);
-    lines.push(`| ${name} | ${list.length} | ${pct(m.ac1)} | ${pct(f.ac1)} | ${m.avg5.toFixed(3)} | ${f.avg5.toFixed(3)} |`);
+    lines.push(`| ${name} | ${list.length} | ${pct(m.ac1)} | ${pct(t.ac1)} | ${pct(f.ac1)} | ${f.avg5.toFixed(3)} |`);
   }
   lines.push(
     '',
     '## By fault type',
     '',
-    '| Fault | Cases | Metric AC@1 | Fused AC@1 | Metric Avg@5 | Fused Avg@5 |',
+    '| Fault | Cases | Metric AC@1 | Metric+trace AC@1 | +Log AC@1 | +Log Avg@5 |',
     '|-------|:---:|:---:|:---:|:---:|:---:|',
   );
   for (const [name, list] of [...groupBy(results, r => r.fault).entries()].sort()) {
     const m = summarize(list, r => r.metricRank);
+    const t = summarize(list, r => r.traceRank);
     const f = summarize(list, r => r.fusedRank);
-    lines.push(`| ${name} | ${list.length} | ${pct(m.ac1)} | ${pct(f.ac1)} | ${m.avg5.toFixed(3)} | ${f.avg5.toFixed(3)} |`);
+    lines.push(`| ${name} | ${list.length} | ${pct(m.ac1)} | ${pct(t.ac1)} | ${pct(f.ac1)} | ${f.avg5.toFixed(3)} |`);
   }
   lines.push('', `Wall time: ${(elapsedMs / 1000).toFixed(1)}s`, '');
   return lines.join('\n');
+}
+
+function loadLogEntries(dir: string, caseId: string): LogEntry[] | undefined {
+  const file = join(dir, caseId + '.json');
+  if (!existsSync(file)) return undefined;
+  const raw = JSON.parse(readFileSync(file, 'utf-8')) as unknown;
+  if (!Array.isArray(raw)) return undefined;
+  const entries: LogEntry[] = [];
+  for (const row of raw) {
+    if (!Array.isArray(row) || row.length < 3) continue;
+    const timestampMs = row[0];
+    const service = row[1];
+    const message = row[2];
+    if (typeof timestampMs !== 'number' || typeof service !== 'string' || typeof message !== 'string') continue;
+    entries.push({ service, timestampMs, message });
+  }
+  return entries;
 }
 
 function main(): void {
@@ -253,7 +296,11 @@ function main(): void {
     const timeStart = entry.timeStart ?? entry.injectTime;
     const timeStep = entry.timeStep && entry.timeStep > 0 ? entry.timeStep : 1;
     const splitTimeMs = (timeStart + split * timeStep) * 1000;
-    const fused = multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs);
+    const traceOnly = multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs);
+    const logs = opts.logsDir ? loadLogEntries(opts.logsDir, entry.caseId) : undefined;
+    const fused = logs !== undefined
+      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs)
+      : traceOnly;
     const gt = toService(entry.rootCauseService);
 
     results.push({
@@ -262,14 +309,22 @@ function main(): void {
       fault: entry.fault,
       groundTruth: gt,
       metricRanks,
+      traceRanks: traceOnly.ranking,
       fusedRanks: fused.ranking,
       metricRank: rankOf(metricRanks, gt),
+      traceRank: rankOf(traceOnly.ranking, gt),
       fusedRank: rankOf(fused.ranking, gt),
       overridden: fused.overridden,
       source: fused.source,
       metricMargin: fused.metricMargin,
       traceTop: fused.traceTop,
       traceMargin: fused.traceMargin,
+      logTop: fused.logTop ?? null,
+      logMargin: fused.logMargin ?? null,
+      logRank: fused.logTop ? rankOf(fused.logEvidence?.ranking ?? [], gt) : null,
+      traceOverridden: traceOnly.overridden,
+      logOverridden: fused.source === 'log' && fused.overridden,
+      logVetoed: fused.reason.includes('vetoed'),
       reason: fused.reason,
       splitIndex: split,
     });
@@ -277,10 +332,12 @@ function main(): void {
 
   const elapsed = performance.now() - started;
   const metric = summarize(results, r => r.metricRank);
+  const traceOnly = summarize(results, r => r.traceRank);
   const fused = summarize(results, r => r.fusedRank);
   console.log(
     `  metric AC@1=${pct(metric.ac1)} Avg@5=${metric.avg5.toFixed(3)} | ` +
-    `fused AC@1=${pct(fused.ac1)} Avg@5=${fused.avg5.toFixed(3)} | ` +
+    `metric+trace AC@1=${pct(traceOnly.ac1)} Avg@5=${traceOnly.avg5.toFixed(3)} | ` +
+    `+logs AC@1=${pct(fused.ac1)} Avg@5=${fused.avg5.toFixed(3)} | ` +
     `overrides=${results.filter(r => r.overridden).length}`,
   );
   const tag = `${opts.suite.toLowerCase()}-${opts.split}`;
@@ -291,6 +348,7 @@ function main(): void {
       split: opts.split,
       config: multi.describe(),
       metric,
+      traceOnly,
       fused,
       elapsedMs: Math.round(elapsed),
       cases: results,

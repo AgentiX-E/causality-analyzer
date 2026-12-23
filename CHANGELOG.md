@@ -11,13 +11,15 @@
 - **Ablation protocol**: baseline vs candidate via the same matrix, rounded metric deltas, `keep | revert` with reasons, `UNWIRED_FEATURE_FLAG` rejection
 - **CLI**: `causal-analyzer evaluate [matrix.json] --artifact <path> [--thresholds <path>] [--adapter <module>]`; exit `1` on rejection or typed error
 - **Real multi-process tests**: double-run CLI byte identity and mTLS `serve` handshake rejection/acceptance with CA/server/client/rogue certificate fixtures
-- **Coverage**: pipeline 3655 tests, 98.71% statements / 95.88% branches / 99.24% functions / 99.23% lines
+- **Coverage**: pipeline 3675 tests, 98.7% statements / 95.85% branches / 99.24% functions / 99.23% lines
 
 ### Root Cause Analysis Accuracy (RCAEval, all 735 cases)
 - **RobustScorer v1.3.0**: default transform switched from `log1p` to `linear`; relative dispersion floor (`minScaleFraction = 0.08`) prevents near-zero IQR/MAD baselines from inflating z-scores
-- **RCAEval results**: RE1 AC@1 94.4% / Avg@5 0.973, RE2 94.4% / 0.974, RE3 66.7% / 0.798, all 735 cases 91.0% / 0.952 (CUSUM detect)
+- **RCAEval results**: RE1 AC@1 94.4% / Avg@5 0.973, RE2 94.8% / 0.976, RE3 94.4% / 0.984, all 735 cases 94.6% / 0.975 (CUSUM detect)
 - **BARO comparison (official code, identical protocol)**: RE1 Avg@5 0.972 vs 0.878 (+0.094) and AC@1 94.1% vs 71.5%
 - **MultiSourceScorer**: per-minute trace worst-case latency gate (`ambiguousMargin 0.5`, `minTraceRatio 2`, `minTraceMargin 0.4`) lifts RE3 from 45.6% to 66.7% AC@1 without regressing RE1
+- **Deterministic log evidence**: `localizeLogRootCause` normalizes error messages into templates (UUID/hex/number placeholders), counts novel templates and startup/shutdown restart signatures around a lookback-adjusted split; exported from pipeline and guarded by `logMinScore 1.5`, `logMinMargin 0.5` and `logConsensusVeto` (metric/trace consensus protects confident baselines). RE3 reaches **94.4% AC@1 / 100% AC@3 / 100% AC@5 / 0.984 Avg@5** (25 overrides, 0 regressions; standalone log top-1 90/90), exceeding published Sherlogs (92.2% AC@1), with zero LLM tokens; RE2 improves 94.4% → 94.8% AC@1
+- **Log export + fusion API**: `scripts/export-rcaeval-logs.py` exports compact per-case JSON logs; `MultiSourceScorer.score(..., logs)` and `RCAgent.diagnoseV3` / `diagnoseMetrics` accept optional `logs`; benchmark workflow exports logs and reports standalone/override/veto diagnostics
 - **LLMServiceAdjudicator**: provider-agnostic metadata-only reranking for low-margin cases; strong tier improves RE1 AC@1 93.1% → 93.6%, weak tier 92.0% (validates tier contract)
 - **RCAgent fusion API**: `diagnoseV3` / `diagnoseMetrics` accept `traceBuckets` + `splitTimeMs` and return a `multiSource` summary
 - **CIRCA 1.2.0**: zero-variance handling, multi-metric API, verbose auditing, stable confidence, immutable node API
@@ -41,6 +43,8 @@
 - **Docs**: new `docs/guide/llm-providers.md`; updated architecture, RCA reference, user guide, and RCAEval quality section
 
 ### CI & Release Hygiene
+- **Pages deployment**: `pages-deploy.yml` targets the `main` branch allowed by the `github-pages` environment; new `pages-sync.yml` mirrors `master` docs/benchmark changes to `main` and dispatches the deploy workflow
+- **Benchmark workflow**: exports per-case logs and passes `--logs` to the multi-source runner for RE2/RE3
 - **GitHub Actions**: upgraded checkout@v7, setup-node@v7, upload-artifact@v7, download-artifact@8, cache@v6, setup-pnpm@v6
 - **RCA100 workflow**: fails fast when benchmark data is unavailable instead of running on synthetic data
 - **Packaging**: `files` whitelist (dist + README) for all publishable packages

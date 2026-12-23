@@ -294,7 +294,7 @@ console.log(result.ranking.slice(0, 3));
 
 ## MultiSourceScorer
 
-**Family:** Metric + trace fusion with conservative gating
+**Family:** Metric + trace + deterministic log fusion with conservative gating
 
 Upgrades a metric ranking with trace worst-case latency only when the metric
 decision is ambiguous **and** the trace evidence shows an isolated spike:
@@ -311,27 +311,57 @@ Raw spans are compressed per minute before scoring, so peak memory stays
 bounded and callers can stream spans into `bucketTraceSpans`. Confident
 metric rankings are never overridden.
 
+Optional raw log entries are fused through the deterministic
+`localizeLogRootCause` localizer (no LLM tokens):
+
+| Condition | Default | Meaning |
+|-----------|---------|---------|
+| `logLookbackMs` | `300000` | how far before the split the anomaly window may start |
+| `logMinBaselineMs` | `300000` | minimum baseline duration from the first log entry |
+| `logTemplateWeight` | `0.5` | weight of `ln(1 + newErrorTemplates)` in the log score |
+| `logRestartWeight` | `3` | weight of the restart signature factor |
+| `logMinRestartLines` | `2` | restart lines needed for the full restart factor |
+| `logMinScore` | `1.5` | minimum log top-1 score required for an override |
+| `logMinMargin` | `0.5` | minimum log top-1/top-2 margin required for an override |
+| `logConsensusVeto` | `true` | veto log overrides when metric and trace agree on the top-1 |
+
+Log entries are split at
+`max(splitTimeMs - logLookbackMs, firstTimestamp + logMinBaselineMs)`.
+Error messages are normalized into templates (UUID/hex/number placeholders),
+and services are scored by `logTemplateWeight * ln(1 + newErrorTemplates) +
+logRestartWeight * restartFactor`, where `restartFactor` is `1` for at least
+`logMinRestartLines` startup/shutdown banner lines, `0.5` for one, else `0`.
+A log ranking replaces the metric+trace ranking only when it clears both log
+thresholds and the baseline is not protected by cross-source consensus
+(metric top-1 equal to trace top-1). Ties break by service name (code-point
+order), keeping results deterministic.
+
 ```typescript
 import {
   MultiSourceScorer,
   bucketTraceSpans,
   traceShiftsFromBuckets,
+  localizeLogRootCause,
+  normalizeLogTemplate,
 } from '@agentix-e/causality-analyzer-pipeline';
 
 const buckets = bucketTraceSpans(spans, 60_000);        // TraceBuckets
 const shifts = traceShiftsFromBuckets(buckets, splitTimeMs, 5, 60_000);
+const logEvidence = localizeLogRootCause(logs, splitTimeMs);
 
 const scorer = new MultiSourceScorer({ ambiguousMargin: 0.5, minTraceRatio: 2 });
-const fused = scorer.score(result.ranking, buckets, splitTimeMs);
-console.log(fused.ranking, fused.source, fused.overridden, fused.reason);
+const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs);
+console.log(fused.ranking, fused.source, fused.overridden, fused.logTop, fused.reason);
 ```
 
 `score()` returns the final `ranking`, whether it was `overridden`,
-`source` (`metric` / `trace` / `none`), the margins used by the gate, all
-`traceShifts`, and a human-readable `reason` for audits.
+`source` (`metric` / `trace` / `log` / `none`), the margins used by the gate,
+all `traceShifts`, optional `logTop` / `logMargin` / `logEvidence`, and a
+human-readable `reason` for audits. Without `logs` the call is identical to
+the metric + trace fusion contract.
 
-The same fusion is available through the high-level agent API by passing both
-`traceBuckets` and `splitTimeMs`:
+The same fusion is available through the high-level agent API by passing
+`traceBuckets` and/or `logs` together with `splitTimeMs`:
 
 ```typescript
 const diagnosis = agent.diagnoseMetrics(data, columnNames, {
@@ -339,14 +369,15 @@ const diagnosis = agent.diagnoseMetrics(data, columnNames, {
   skipGraph: true,
   traceBuckets: buckets,
   splitTimeMs,
+  logs,                       // optional LogEntry[] for deterministic log evidence
   multiSourceConfig: { ambiguousMargin: 0.5 },
 });
 console.log(diagnosis.ranking[0], diagnosis.multiSource);
 ```
 
 `diagnosis.multiSource` (`overridden`, `source`, `metricTop`, `traceTop`,
-`reason`) is present whenever fusion ran, so callers can audit whether the
-top-1 came from metrics or traces.
+optional `logTop` / `logMargin`, `reason`) is present whenever fusion ran, so
+callers can audit which modality produced the top-1.
 
 ---
 

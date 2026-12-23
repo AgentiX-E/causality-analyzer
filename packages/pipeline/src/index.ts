@@ -67,6 +67,13 @@ export type {
   TraceSpan, TraceBucket, TraceBuckets, TraceShift, MultiSourceConfig,
   MetricCandidate, MultiSourceResult,
 } from './analyze/index.js';
+export {
+  DEFAULT_LOG_LOCALIZER_CONFIG, isErrorLogMessage, isRestartLogMessage,
+  localizeLogRootCause, normalizeLogTemplate,
+} from './analyze/index.js';
+export type {
+  LogEntry, LogLocalizerConfig, LogServiceEvidence, LogLocalizationResult,
+} from './analyze/index.js';
 
 // Agent
 export { RCAgent } from './agent/rca-agent.js';

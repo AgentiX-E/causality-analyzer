@@ -368,4 +368,35 @@ describe('RCAgent multi-source fusion', () => {
     expect(fused.ranking[0]!.component).toBe('b');
     expect(fused.multiSource!.overridden).toBe(true);
   });
+
+  it('fuses deterministic log evidence through diagnoseV3 without traces', () => {
+    const agent = new RCAgent();
+    const logs = [
+      { service: 'a', timestampMs: 100_000, message: 'normal' },
+      { service: 'b', timestampMs: 100_000, message: 'normal' },
+      { service: 'b', timestampMs: 1_200_000, message: 'Starting the service' },
+      { service: 'b', timestampMs: 1_201_000, message: 'listening on port 8080' },
+    ];
+    const fused = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+      splitTimeMs: 20 * 60_000,
+      logs,
+    });
+    expect(fused.ranking[0]!.component).toBe('b');
+    expect(fused.multiSource).toMatchObject({
+      overridden: true,
+      source: 'log',
+      logTop: 'b',
+      logMargin: 3,
+    });
+
+    const emptyLogs = agent.diagnoseV3(new Matrix(shiftMatrix()), ['a', 'b'], undefined, {
+      splitIndex: 10,
+      skipGraph: true,
+      splitTimeMs: 20 * 60_000,
+      logs: [],
+    });
+    expect(emptyLogs.multiSource).toBeUndefined();
+  });
 });

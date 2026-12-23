@@ -23,6 +23,7 @@ import { RobustScorer, defaultServiceExtractor } from '../analyze/robust-scorer.
 import type { RobustScoreOptions, RobustScoreResult, RobustScorerConfig } from '../analyze/robust-scorer.js';
 import { MultiSourceScorer } from '../analyze/multi-source.js';
 import type { MultiSourceConfig, MultiSourceResult, TraceBuckets } from '../analyze/multi-source.js';
+import type { LogEntry } from '../analyze/log-localizer.js';
 import { createLLMProvider, toProviderConfig } from '../llm/provider.js';
 import type { LLMProvider, ModelTier } from '../llm/provider.js';
 import type { CausalGraph } from '../graph/causal-graph.js';
@@ -52,6 +53,11 @@ export interface DiagnoseV3Options {
   scorerConfig?: Partial<RobustScorerConfig>;
   /** Optional trace worst-case latency buckets for metric + trace fusion. */
   traceBuckets?: TraceBuckets | null;
+  /**
+   * Optional raw log entries for deterministic log-evidence fusion.
+   * Combined with `splitTimeMs`; trace buckets are optional when logs are given.
+   */
+  logs?: readonly LogEntry[];
   /**
    * Split timestamp in epoch milliseconds used by {@link MultiSourceScorer}.
    * Fusion is applied only when both `traceBuckets` and `splitTimeMs` are set.
@@ -110,9 +116,13 @@ export interface RCARankEntry {
 /** Compact trace-fusion outcome attached to a diagnosis when traces are used. */
 export interface MultiSourceSummary {
   overridden: boolean;
-  source: 'metric' | 'trace' | 'none';
+  source: 'metric' | 'trace' | 'log' | 'none';
   metricTop: string;
   traceTop: string | null;
+  /** Log localizer top-1 when log evidence was supplied, if any. */
+  logTop?: string | null;
+  /** Top-1/top-2 log score margin when log evidence was supplied, if any. */
+  logMargin?: number | null;
   reason: string;
 }
 
@@ -565,14 +575,17 @@ Output strictly as JSON (no markdown, no extra text):
     return this.buildDiagnosis(result, services, graph, options, fused);
   }
 
-  /** Apply optional metric + trace fusion when both trace evidence and a split time are given. */
+  /** Apply optional metric + trace + log fusion when evidence and a split time are given. */
   private fuseTraces(result: RobustScoreResult, options: DiagnoseV3Options): MultiSourceResult | undefined {
-    if (!options.traceBuckets || options.splitTimeMs === undefined) return undefined;
+    const hasTraces = options.traceBuckets !== null && options.traceBuckets !== undefined;
+    const hasLogs = options.logs !== undefined && options.logs.length > 0;
+    if ((!hasTraces && !hasLogs) || options.splitTimeMs === undefined) return undefined;
     const multi = new MultiSourceScorer(options.multiSourceConfig);
     return multi.score(
       result.ranking.map(r => ({ service: r.service, score: r.score })),
-      options.traceBuckets,
+      options.traceBuckets ?? null,
       options.splitTimeMs,
+      options.logs,
     );
   }
 
@@ -618,6 +631,7 @@ Output strictly as JSON (no markdown, no extra text):
         metricTop: fused.metricTop,
         traceTop: fused.traceTop,
         reason: fused.reason,
+        ...(fused.logTop !== undefined ? { logTop: fused.logTop, logMargin: fused.logMargin ?? null } : {}),
       };
     }
     return diagnosis;
