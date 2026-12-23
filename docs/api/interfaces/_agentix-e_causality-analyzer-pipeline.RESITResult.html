@@ -13,7 +13,7 @@
 <h1>Interface RESITResult</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RESITResult</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#confidence">confidence</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#direction">direction</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;X→Y&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;Y→X&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;uncertain&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#pvaluexy">pValueXY</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#pvalueyx">pValueYX</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/gcm/resit.ts#L27">packages/pipeline/src/gcm/resit.ts:27</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/gcm/resit.ts#L27">packages/pipeline/src/gcm/resit.ts:27</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -35,28 +35,28 @@
 <div class="tsd-comment tsd-typography"><p>Confidence score: |log10(pYX) - log10(pXY)|</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/gcm/resit.ts#L35">packages/pipeline/src/gcm/resit.ts:35</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/gcm/resit.ts#L35">packages/pipeline/src/gcm/resit.ts:35</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="direction"><span>direction</span><a href="#direction" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">direction</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;X→Y&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;Y→X&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;uncertain&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Inferred causal direction: &quot;X→Y&quot; or &quot;Y→X&quot; or &quot;uncertain&quot;</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/gcm/resit.ts#L29">packages/pipeline/src/gcm/resit.ts:29</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/gcm/resit.ts#L29">packages/pipeline/src/gcm/resit.ts:29</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="pvaluexy"><span>p<wbr/>Value<wbr/>XY</span><a href="#pvaluexy" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">pValueXY</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>p-value for X→Y (independence of residuals)</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/gcm/resit.ts#L31">packages/pipeline/src/gcm/resit.ts:31</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/gcm/resit.ts#L31">packages/pipeline/src/gcm/resit.ts:31</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="pvalueyx"><span>p<wbr/>Value<wbr/>YX</span><a href="#pvalueyx" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">pValueYX</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>p-value for Y→X</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/gcm/resit.ts#L33">packages/pipeline/src/gcm/resit.ts:33</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/gcm/resit.ts#L33">packages/pipeline/src/gcm/resit.ts:33</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -15,14 +15,14 @@
 <div class="tsd-comment tsd-typography"><p>Configuration for the nonlinear VAR generator.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">NonlinearVARConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#coeffmatrices">coeffMatrices</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> (<span class="tsd-signature-keyword">readonly</span> (<span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span>)<span class="tsd-signature-symbol">[]</span>)<span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#contemporaneouscoeffs">contemporaneousCoeffs</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-keyword">readonly</span> (<span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span>)<span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#d">d</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxlag">maxLag</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#noisestd">noiseStd</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#nonlinearity">nonlinearity</a><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.NonlinearityType.html" class="tsd-signature-type tsd-kind-type-alias">NonlinearityType</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#nonlinearitystrength">nonlinearityStrength</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#seed">seed</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#t">T</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="11177">
+<section class="tsd-panel tsd-hierarchy" data-refl="11209">
 <h4>Hierarchy (<a href="../hierarchy.html#@agentix-e/causality-analyzer-pipeline.NonlinearVARConfig">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html" class="tsd-signature-type tsd-kind-interface">VARGeneratorConfig</a>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">NonlinearVARConfig</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L50">packages/pipeline/src/graph/ts-data-generators.ts:50</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L50">packages/pipeline/src/graph/ts-data-generators.ts:50</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -51,7 +51,7 @@ coeffMatrices[lag][source][target] = effect of X_source[t-(lag+1)] → X_target[
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#coeffmatrices">coeffMatrices</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L34">packages/pipeline/src/graph/ts-data-generators.ts:34</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L34">packages/pipeline/src/graph/ts-data-generators.ts:34</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="contemporaneouscoeffs"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>contemporaneous<wbr/>Coeffs</span><a href="#contemporaneouscoeffs" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">contemporaneousCoeffs</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-keyword">readonly</span> (<span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span>)<span class="tsd-signature-symbol">[]</span></div>
@@ -60,7 +60,7 @@ contemporaneousCoeffs[source][target] = effect of X_source[t] → X_target[t]</p
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#contemporaneouscoeffs">contemporaneousCoeffs</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L39">packages/pipeline/src/graph/ts-data-generators.ts:39</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L39">packages/pipeline/src/graph/ts-data-generators.ts:39</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="d"><code class="tsd-tag">Readonly</code><span>d</span><a href="#d" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">d</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -68,7 +68,7 @@ contemporaneousCoeffs[source][target] = effect of X_source[t] → X_target[t]</p
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#d">d</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L27">packages/pipeline/src/graph/ts-data-generators.ts:27</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L27">packages/pipeline/src/graph/ts-data-generators.ts:27</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="maxlag"><code class="tsd-tag">Readonly</code><span>max<wbr/>Lag</span><a href="#maxlag" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxLag</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -76,7 +76,7 @@ contemporaneousCoeffs[source][target] = effect of X_source[t] → X_target[t]</p
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#maxlag">maxLag</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L29">packages/pipeline/src/graph/ts-data-generators.ts:29</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L29">packages/pipeline/src/graph/ts-data-generators.ts:29</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="noisestd"><code class="tsd-tag">Readonly</code><span>noise<wbr/>Std</span><a href="#noisestd" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">noiseStd</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-keyword">readonly</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">[]</span></div>
@@ -84,21 +84,21 @@ contemporaneousCoeffs[source][target] = effect of X_source[t] → X_target[t]</p
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#noisestd">noiseStd</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L41">packages/pipeline/src/graph/ts-data-generators.ts:41</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L41">packages/pipeline/src/graph/ts-data-generators.ts:41</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="nonlinearity"><code class="tsd-tag">Readonly</code><span>nonlinearity</span><a href="#nonlinearity" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">nonlinearity</span><span class="tsd-signature-symbol">:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.NonlinearityType.html" class="tsd-signature-type tsd-kind-type-alias">NonlinearityType</a></div>
 <div class="tsd-comment tsd-typography"><p>Nonlinear transformation to apply to parent contributions</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L52">packages/pipeline/src/graph/ts-data-generators.ts:52</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L52">packages/pipeline/src/graph/ts-data-generators.ts:52</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="nonlinearitystrength"><code class="tsd-tag">Readonly</code><span>nonlinearity<wbr/>Strength</span><a href="#nonlinearitystrength" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">nonlinearityStrength</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Strength of nonlinear contribution [0, 1] (0 = purely linear, 1 = purely nonlinear)</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L54">packages/pipeline/src/graph/ts-data-generators.ts:54</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L54">packages/pipeline/src/graph/ts-data-generators.ts:54</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="seed"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>seed</span><a href="#seed" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">seed</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
@@ -106,7 +106,7 @@ contemporaneousCoeffs[source][target] = effect of X_source[t] → X_target[t]</p
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#seed">seed</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L43">packages/pipeline/src/graph/ts-data-generators.ts:43</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L43">packages/pipeline/src/graph/ts-data-generators.ts:43</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="t"><code class="tsd-tag">Readonly</code><span>T</span><a href="#t" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">T</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -114,7 +114,7 @@ contemporaneousCoeffs[source][target] = effect of X_source[t] → X_target[t]</p
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html">VARGeneratorConfig</a>.<a href="_agentix-e_causality-analyzer-pipeline.VARGeneratorConfig.html#t">T</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/graph/ts-data-generators.ts#L25">packages/pipeline/src/graph/ts-data-generators.ts:25</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/graph/ts-data-generators.ts#L25">packages/pipeline/src/graph/ts-data-generators.ts:25</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

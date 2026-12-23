@@ -11,9 +11,9 @@
 <li><a href="../modules/_agentix-e_causality-analyzer-pipeline.html">@agentix-e/causality-analyzer-pipeline</a></li>
 <li><a href="" aria-current="page">RobustScoreOptions</a></li></ul>
 <h1>Interface RobustScoreOptions</h1></div>
-<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RobustScoreOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#detectsplit">detectSplit</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#splitindex">splitIndex</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
+<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RobustScoreOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#detectsplit">detectSplit</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#faulthint">faultHint</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#splitindex">splitIndex</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#tracetopology">traceTopology</a><span class="tsd-signature-symbol">?:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.TraceTopology.html" class="tsd-signature-type tsd-kind-type-alias">TraceTopology</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L174">packages/pipeline/src/analyze/robust-scorer.ts:174</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L210">packages/pipeline/src/analyze/robust-scorer.ts:210</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -22,7 +22,9 @@
 <section class="tsd-index-section">
 <h3 class="tsd-index-heading tsd-anchor-link" id="properties">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-index-list"><a href="#detectsplit" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>detect<wbr/>Split</span></a>
+<a href="#faulthint" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>fault<wbr/>Hint?</span></a>
 <a href="#splitindex" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>split<wbr/>Index?</span></a>
+<a href="#tracetopology" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>trace<wbr/>Topology?</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="properties-1">Properties<a href="#properties-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
@@ -33,14 +35,31 @@
 <div class="tsd-comment tsd-typography"><p>If true, detect the split with CUSUM when <code>splitIndex</code> is omitted.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L178">packages/pipeline/src/analyze/robust-scorer.ts:178</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L214">packages/pipeline/src/analyze/robust-scorer.ts:214</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="faulthint"><code class="tsd-tag">Optional</code><span>fault<wbr/>Hint</span><a href="#faulthint" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">faultHint</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
+<div class="tsd-comment tsd-typography"><p>Optional incident fault category. Only <code>loss</code> and <code>delay</code> (case
+insensitive) enable <code>callHierarchyTransfer</code>; other values leave the
+metric ranking unchanged.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L225">packages/pipeline/src/analyze/robust-scorer.ts:225</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="splitindex"><code class="tsd-tag">Optional</code><span>split<wbr/>Index</span><a href="#splitindex" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">splitIndex</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Explicit split index; overrides changepoint detection when provided.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L176">packages/pipeline/src/analyze/robust-scorer.ts:176</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L212">packages/pipeline/src/analyze/robust-scorer.ts:212</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="tracetopology"><code class="tsd-tag">Optional</code><span>trace<wbr/>Topology</span><a href="#tracetopology" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">traceTopology</span><span class="tsd-signature-symbol">?:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.TraceTopology.html" class="tsd-signature-type tsd-kind-type-alias">TraceTopology</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
+<div class="tsd-comment tsd-typography"><p>Optional directed service call topology (caller -&gt; callee) used by
+<code>callHierarchyTransfer</code>. No ranking changes when omitted or empty.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L219">packages/pipeline/src/analyze/robust-scorer.ts:219</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -57,7 +76,7 @@
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details">
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Properties</summary>
-<div><a href="#detectsplit"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>detect<wbr/>Split</span></a><a href="#splitindex"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>split<wbr/>Index</span></a></div></details></div></details></div>
+<div><a href="#detectsplit"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>detect<wbr/>Split</span></a><a href="#faulthint"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>fault<wbr/>Hint</span></a><a href="#splitindex"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>split<wbr/>Index</span></a><a href="#tracetopology"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>trace<wbr/>Topology</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../modules.html">Causality Analyzer</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

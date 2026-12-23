@@ -21,7 +21,7 @@ what [<code>pattern</code>] and the absolute deltas let the model compare.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">CandidateLatencyEvidence</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#baseline">baseline</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#baselinepercentile">baselinePercentile</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#p50post">p50Post</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#p50pre">p50Pre</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#p50rawscore">p50RawScore</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#p90post">p90Post</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#p90pre">p90Pre</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#p90rawscore">p90RawScore</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#pattern">pattern</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;tail&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;broad&quot;</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L77">packages/pipeline/src/agent/llm-adjudicator.ts:77</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L79">packages/pipeline/src/agent/llm-adjudicator.ts:79</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -48,63 +48,63 @@ what [<code>pattern</code>] and the absolute deltas let the model compare.</p>
 <div class="tsd-comment tsd-typography"><p>Median normal-window latency baseline across the service's latency columns.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L79">packages/pipeline/src/agent/llm-adjudicator.ts:79</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L81">packages/pipeline/src/agent/llm-adjudicator.ts:81</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="baselinepercentile"><code class="tsd-tag">Optional</code><span>baseline<wbr/>Percentile</span><a href="#baselinepercentile" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">baselinePercentile</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Ascending rank (<code>0..1</code>) of <code>baseline</code> among candidates with latency evidence.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L81">packages/pipeline/src/agent/llm-adjudicator.ts:81</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L83">packages/pipeline/src/agent/llm-adjudicator.ts:83</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="p50post"><code class="tsd-tag">Optional</code><span>p50<wbr/>Post</span><a href="#p50post" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">p50Post</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Incident-window median of the p50 latency column, when present.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L85">packages/pipeline/src/agent/llm-adjudicator.ts:85</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L87">packages/pipeline/src/agent/llm-adjudicator.ts:87</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="p50pre"><code class="tsd-tag">Optional</code><span>p50<wbr/>Pre</span><a href="#p50pre" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">p50Pre</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Normal-window median of the p50 latency column, when present.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L83">packages/pipeline/src/agent/llm-adjudicator.ts:83</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L85">packages/pipeline/src/agent/llm-adjudicator.ts:85</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="p50rawscore"><span>p50<wbr/>Raw<wbr/>Score</span><a href="#p50rawscore" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">p50RawScore</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Summed p50 latency raw score (<code>0</code> when absent or non-finite).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L91">packages/pipeline/src/agent/llm-adjudicator.ts:91</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L93">packages/pipeline/src/agent/llm-adjudicator.ts:93</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="p90post"><code class="tsd-tag">Optional</code><span>p90<wbr/>Post</span><a href="#p90post" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">p90Post</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Incident-window median of the p90 latency column, when present.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L89">packages/pipeline/src/agent/llm-adjudicator.ts:89</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L91">packages/pipeline/src/agent/llm-adjudicator.ts:91</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="p90pre"><code class="tsd-tag">Optional</code><span>p90<wbr/>Pre</span><a href="#p90pre" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">p90Pre</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Normal-window median of the p90 latency column, when present.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L87">packages/pipeline/src/agent/llm-adjudicator.ts:87</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L89">packages/pipeline/src/agent/llm-adjudicator.ts:89</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="p90rawscore"><span>p90<wbr/>Raw<wbr/>Score</span><a href="#p90rawscore" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">p90RawScore</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Summed p90 latency raw score (<code>0</code> when absent or non-finite).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L93">packages/pipeline/src/agent/llm-adjudicator.ts:93</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L95">packages/pipeline/src/agent/llm-adjudicator.ts:95</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="pattern"><span>pattern</span><a href="#pattern" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">pattern</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;tail&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;broad&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p><code>broad</code> when the median moves with the tail; <code>tail</code> when only the tail moves.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/agent/llm-adjudicator.ts#L95">packages/pipeline/src/agent/llm-adjudicator.ts:95</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/agent/llm-adjudicator.ts#L97">packages/pipeline/src/agent/llm-adjudicator.ts:97</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

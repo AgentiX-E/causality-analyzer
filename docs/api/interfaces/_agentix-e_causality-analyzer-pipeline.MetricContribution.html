@@ -13,7 +13,7 @@
 <h1>Interface MetricContribution</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">MetricContribution</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#column">column</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#postmedian">postMedian</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#premedian">preMedian</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#presamples">preSamples</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#prescale">preScale</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#rawscore">rawScore</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#scalesource">scaleSource</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;std&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mad&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;iqr&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;floor&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#score">score</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#service">service</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L127">packages/pipeline/src/analyze/robust-scorer.ts:127</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L163">packages/pipeline/src/analyze/robust-scorer.ts:163</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -40,63 +40,63 @@
 <div class="tsd-comment tsd-typography"><p>Metric column name.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L129">packages/pipeline/src/analyze/robust-scorer.ts:129</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L165">packages/pipeline/src/analyze/robust-scorer.ts:165</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="postmedian"><span>post<wbr/>Median</span><a href="#postmedian" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">postMedian</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Median of the incident window.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L139">packages/pipeline/src/analyze/robust-scorer.ts:139</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L175">packages/pipeline/src/analyze/robust-scorer.ts:175</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="premedian"><span>pre<wbr/>Median</span><a href="#premedian" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">preMedian</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Median of the normal window.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L135">packages/pipeline/src/analyze/robust-scorer.ts:135</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L171">packages/pipeline/src/analyze/robust-scorer.ts:171</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="presamples"><span>pre<wbr/>Samples</span><a href="#presamples" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">preSamples</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Number of finite normal-window samples used.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L133">packages/pipeline/src/analyze/robust-scorer.ts:133</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L169">packages/pipeline/src/analyze/robust-scorer.ts:169</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="prescale"><span>pre<wbr/>Scale</span><a href="#prescale" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">preScale</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Robust dispersion estimate of the normal window.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L137">packages/pipeline/src/analyze/robust-scorer.ts:137</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L173">packages/pipeline/src/analyze/robust-scorer.ts:173</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="rawscore"><span>raw<wbr/>Score</span><a href="#rawscore" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">rawScore</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Uncompressed robust shift |postMedian − preMedian| / preScale.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L141">packages/pipeline/src/analyze/robust-scorer.ts:141</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L177">packages/pipeline/src/analyze/robust-scorer.ts:177</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="scalesource"><span>scale<wbr/>Source</span><a href="#scalesource" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">scaleSource</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;std&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;mad&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;iqr&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;floor&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Which dispersion estimate was used (<code>floor</code> when the relative floor dominated), or <code>none</code> for zero-variance data.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L145">packages/pipeline/src/analyze/robust-scorer.ts:145</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L181">packages/pipeline/src/analyze/robust-scorer.ts:181</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="score"><span>score</span><a href="#score" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">score</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Compressed score (after <code>transform</code> and optional <code>clipScore</code>).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L143">packages/pipeline/src/analyze/robust-scorer.ts:143</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L179">packages/pipeline/src/analyze/robust-scorer.ts:179</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="service"><span>service</span><a href="#service" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">service</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Extracted service name.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/7871f4e8c859a5099ebc5fc44aece335ad8a9956/packages/pipeline/src/analyze/robust-scorer.ts#L131">packages/pipeline/src/analyze/robust-scorer.ts:131</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L167">packages/pipeline/src/analyze/robust-scorer.ts:167</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

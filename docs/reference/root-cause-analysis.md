@@ -302,6 +302,21 @@ shift marks direct latency injection rather than inherited tail
 amplification, so the lowest-baseline services and direct-injection victims
 keep their full score.
 
+`callHierarchyTransfer` (default `0.5`, clamped to `[0, 1]`, v1.5.0) addresses
+loss/delay cases where a retrying caller's tail latency masks the root
+service's own signature. When `scoreSplit`/`scoreMatrix`/`scoreSeries` receive
+`{ traceTopology, faultHint }` with `faultHint` equal to `loss` or `delay` and a
+non-empty directed topology, a caller with latency evidence that is not
+tail-shaped (`p90Score > 0` and `p50Score > maxCallerTailRatio × p90Score`
+excludes it) transfers `callHierarchyTransfer × latencyScore` to the strongest
+reachable downstream candidate that has latency evidence, carries at least
+`callHierarchyMinDownstreamShare` of the caller's total score and at least
+`callHierarchyMinDownstreamP50Share` of its p50 score (ties break by total
+score then service name). Transfers are summed in a second pass and applied
+before the latency hierarchy discount, so the discount still sees the final
+scores. Without topology or a matching fault hint the scorer is byte-for-byte
+unchanged from v1.4.0. Non-finite/clamped config values fall back safely.
+
 ```typescript
 import { RobustScorer } from '@agentix-e/causality-analyzer-pipeline';
 
@@ -311,9 +326,14 @@ const scorer = new RobustScorer({
   minScaleFraction: 0.3,
   negativeShiftWeight: 0.5,
   latencyHierarchyDiscount: 0.4,
+  callHierarchyTransfer: 0.5,
 });
-const result = scorer.scoreMatrix(data, columnNames, { splitIndex });
-console.log(scorer.describe());       // version + config fingerprint (1.3.0)
+const result = scorer.scoreMatrix(data, columnNames, {
+  splitIndex,
+  traceTopology: [{ caller: 'frontend', callee: 'checkout' }],
+  faultHint: 'loss',
+});
+console.log(scorer.describe());       // version + config fingerprint (1.5.0)
 console.log(result.ranking.slice(0, 3));
 ```
 
@@ -337,6 +357,7 @@ evidence shows an isolated spike:
 | `bucketMs` | `60000` | bucket width used when compressing raw spans |
 | `traceBucketQuantile` | `0.95` | quantile of per-minute worst-case bucket maxima used as each window's legacy robust peak |
 | `traceMetricTopCalmRatio` | `2` | maximum operation ratio of the metric top for the downstream-callee relaxation |
+| `traceMetricTopDominanceRatio` | `5` | minimum ratio between a non-downstream trace top and the metric top's own operation ratio for a confident-metric override |
 
 Raw spans are compressed per minute before scoring, so peak memory stays
 bounded and callers can stream spans into `bucketTraceSpans` or
@@ -352,13 +373,16 @@ requires at least `minSamplesPerWindow` spans in both windows per channel.
 Operation evidence takes precedence over legacy buckets when it yields at
 least one shift; legacy bucket windows use the `traceBucketQuantile` robust
 peak of per-minute maximum durations. Confident metric rankings are never
-overridden unless operation evidence shows the metric top's own operation
-ratio below `traceMetricTopCalmRatio` and the trace top is its strictly
-downstream callee in directed topology. A trace top that is an entry root
-caller (`isTraceRoot`: no incoming edges, at least one outgoing edge) and can
-reach the metric top through the call topology is rejected as an end-to-end
-cascade symptom, and service names are compared canonically via
-`serviceTopologyKey` across metric, trace and log rankings.
+overridden unless operation evidence shows either (a) the metric top's own
+operation ratio below `traceMetricTopCalmRatio` and the trace top is its
+strictly downstream callee in directed topology, or (b) the metric top ratio is
+positive and a trace top that is not a downstream callee has an operation ratio
+at least `traceMetricTopDominanceRatio` times larger (cyclic topology
+additionally requires the metric top ratio to meet the calm ceiling). A trace
+top that is an entry root caller (`isTraceRoot`: no incoming edges, at least
+one outgoing edge) and can reach the metric top through the call topology is
+rejected as an end-to-end cascade symptom, and service names are compared
+canonically via `serviceTopologyKey` across metric, trace and log rankings.
 
 Optional raw log entries are fused through the deterministic
 `localizeLogRootCause` localizer (no LLM tokens):
@@ -514,7 +538,16 @@ because the leader's peak raw may come from a downward shift; when the leader
 has no rising evidence, the chosen candidate needs either rising evidence or
 peak-raw dominance (`minEvidenceRatio`). For `loss`/`delay` faults a `tail`
 candidate cannot displace a `broad` leader unless its absolute p50 increase is
-larger. When `reasoning: true` (the strong tier), the adjudicator runs a
+larger, and an upstream caller cannot displace a rising downstream callee
+through call topology. Code-fault hints (`f1`–`f5`, `code`, `code-*`) add
+`risingRaw`, verified candidate topology edges and propagated-symptom rules to
+the prompt and a stricter guard: upstream callers cannot displace a
+downstream leader, downstream-callee overrides need rising direct
+(non-latency) self-evidence, and overriding a downward-dominated leader needs
+direct rising evidence of at least `codeFaultDownwardLeaderMinRatio`
+(default `0.75`) times the leader peak. Other faults keep the original prompt
+and omit `risingRaw`/topology lines. When `reasoning: true` (the strong tier),
+the adjudicator runs a
 propose-and-audit protocol: after the first-pass selection, a second call
 compares the statistical leader directly against a challenger — the
 first-pass pick when it differs from the leader, otherwise the candidate with
@@ -540,6 +573,7 @@ const adjudicator = new LLMServiceAdjudicator({
   provider,
   maxCandidates: 5,
   maxMetricsPerCandidate: 3,
+  codeFaultDownwardLeaderMinRatio: 0.75,
   reasoning: true,         // defaults to a 1,024-token completion budget
 });
 

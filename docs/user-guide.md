@@ -1128,7 +1128,9 @@ Two trace evidence levels are available:
   `max(self ratio) × max(network ratio)`. When operation buckets yield
   shifts they take precedence over legacy buckets, and they may also relax
   the ambiguity gate for a strictly downstream callee when the metric top's
-  own operation ratio is below `traceMetricTopCalmRatio` (default 2).
+  own operation ratio is below `traceMetricTopCalmRatio` (default 2), or when
+  a non-downstream trace top's operation ratio dominates the metric top's ratio
+  by at least `traceMetricTopDominanceRatio` (default 5).
 - **Legacy worst-case buckets** (`bucketTraceSpans`): per-minute maximum span
   durations distilled into each window's `traceBucketQuantile` quantile
   (default 0.95), using only the strict ambiguity gate.
@@ -1165,8 +1167,15 @@ baseline top is rejected as an upstream cascade symptom. Topology JSON from
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
 falls back to cross-service `parentSpanID` edges. On RE3 the log stage reaches
 100.0% AC@1 / AC@3 / AC@5 (Avg@5 1.000) with 52 overrides and 0 regressions;
-on RE2 AC@1 improves from metric 95.6% → 99.3% (metric + trace) → 99.6%
-(+ logs; loss family 100.0%, 45/45).
+on RE2 AC@1 improves from metric 96.3% → 99.3% (metric + trace) → 99.6%
+(+ logs; loss family 100.0%, 45/45). `RobustScorer` v1.5.0 adds optional
+loss/delay call-hierarchy transfer (`callHierarchyTransfer`, default 0.5) that
+uses a directed `traceTopology` to move part of a non-tail-shaped caller's
+latency evidence to the strongest reachable downstream candidate before the
+latency hierarchy discount; without topology or a `loss`/`delay` fault hint
+the ranking is unchanged. The static benchmark call graph lives in
+`packages/pipeline/benchmark/rcaeval-topologies.json` and is injected through
+`--edges` (real/LLM runners) or `--call-graph` (multi-source runner).
 `resolveGrpcPeerService`, `serviceTopologyKey`, `isTraceReachable` and
 `isTraceRoot` are exported for building and querying the topology graph.
 
@@ -1185,7 +1194,11 @@ import {
 } from '@agentix-e/causality-analyzer-pipeline';
 
 const scorer = new RobustScorer();               // linear default since 1.3.0
-const metric = scorer.scoreMatrix(data, columnNames, { splitIndex });
+const metric = scorer.scoreMatrix(data, columnNames, {
+  splitIndex,
+  traceTopology: [{ caller: 'frontend', callee: 'cartservice' }],
+  faultHint: 'loss',
+});
 
 const buckets = bucketTraceSpans(spans, 60_000);
 const operationBuckets = bucketTraceOperations(spans, 60_000);
@@ -1230,7 +1243,14 @@ must at least match it (the peak-raw floor is then not required because the
 leader's peak may be a downward shift); when the leader has no rising
 evidence, the chosen candidate needs either rising evidence or peak-raw
 dominance. For `loss`/`delay` faults a `tail` candidate needs a larger
-absolute p50 increase before it can displace a `broad` leader. When `reasoning: true`, a
+absolute p50 increase before it can displace a `broad` leader, and an upstream
+caller cannot displace a rising downstream callee through call topology.
+Code-fault hints (`f1`–`f5`, `code`, `code-*`) render `risingRaw` and verified
+candidate call edges and add stricter guards: upstream callers cannot displace
+a downstream leader, downstream-callee overrides need rising direct
+(non-latency) own-service evidence, and overriding a downward-dominated leader
+needs direct rising evidence of at least `codeFaultDownwardLeaderMinRatio`
+(default `0.75`) times the leader peak. When `reasoning: true`, a
 propose-and-audit pass compares the leader against the strongest rising-raw
 challenger that clears the guard (the first-pass pick when it differs,
 otherwise the best rising-evidence runner-up) and either confirms or revises
