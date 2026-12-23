@@ -2015,6 +2015,29 @@ const mechanism = scm.getMechanism('Y'); // FFNMechanism
 const mechJson = mechanism.toJSON();
 ```
 
+#### Deterministic Graph Output and Canonical Digests
+
+`CausalGraph.toJSON()` is deterministic for a given node order: nodes keep their
+insertion order and edges are emitted in row-major node-index order with
+`weight: 1` and `directed` derived from bidirected adjacency. It contains no
+wall-clock fields; keep metadata such as `computedAt` outside the hashed payload
+when comparing runs. For byte-identical artifacts across machines, serialize
+through the exported canonical helpers:
+
+```typescript
+import { canonicalJson, digestOf } from '@agentix-e/causality-analyzer-pipeline';
+
+const graphPayload = graph.toJSON();          // { nodes, adjacency, edges }
+const canonical = canonicalJson(graphPayload); // sorted keys, compact JSON
+const digest = digestOf(graphPayload);         // SHA-256 hex of canonical JSON
+```
+
+Supported graph export shapes are the full JSON object above and the edge list
+(`graph.edges`, an array of `{ source, target, weight, directed }`). Both are
+plain JSON values; object keys are sorted and `undefined` properties are
+omitted by `canonicalJson`. Non-finite numbers fail closed with
+`NON_FINITE_NUMBER` rather than producing unstable output.
+
 ### 12.7 Programmatic Pipeline Execution
 
 Build and execute custom analysis pipelines:
