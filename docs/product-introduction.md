@@ -280,7 +280,7 @@ DoWhy (Microsoft, MIT) is the most popular Python causal inference library. It e
 | Browser Support | No | **Yes (WASM + OPFS)** |
 | HTTP API | No (Flask optional) | **Built-in: 9 endpoints, OpenAPI 3.1** |
 | Security | None | **mTLS + Bearer + AES-256-GCM + audit** |
-| Tests | Proprietary CI | **4464 public tests, CI badge** |
+| Tests | Proprietary CI | **4468 public tests, CI badge** |
 | Visualization | matplotlib/graphviz | **Web Components (Lit 3 + Canvas2D)** |
 
 **Key Advantages over DoWhy:**
@@ -324,7 +324,7 @@ causal-js (Kanaries, Apache 2.0, v1) is the **only other TypeScript causal disco
 | Storage | Runtime facades (not full backends) | **3 production storage tiers** |
 | Visualization | No | **Lit 3 Web Components** |
 | HTTP API | No | **9 endpoints + pluggable storage** |
-| Tests | Undocumented | **4464 tests, CI badge** |
+| Tests | Undocumented | **4468 tests, CI badge** |
 | Graph Types | DAG only | **DAG + CPDAG + PAG + MAG** |
 | Latent Confounders | No (no FCI) | **FCI + GFCI + RFCI** |
 | Time Series | No | **PCMCI + tsFCI + VAR-LiNGAM** |
@@ -911,12 +911,12 @@ the independent RCAEval harness can re-score them.
 | Package | Tests | Stmts | Branch | Funcs | Lines |
 |---------|:-----:|:-----:|:------:|:-----:|:-----:|
 | `core` | 426 | 99.65% | 99.05% | 100% | 100% |
-| `pipeline` | 3733 | 98.69% | 95.82% | 99.25% | 99.24% |
+| `pipeline` | 3737 | 98.68% | 95.82% | 99.25% | 99.24% |
 | `storage-embed` | 44 | 100% | 100% | 100% | 100% |
 | `storage-browser` | 25 | 100% | 95.23% | 100% | 100% |
 | `storage-remote` | 78 (+11 integration) | 100% | 96.37% | 100% | 100% |
 | `visual` | 158 | 99.75% | 98.33% | 100% | 100% |
-| **Total** | **4464** | — | — | — | — |
+| **Total** | **4468** | — | — | — | — |
 
 Every package enforces the 95% threshold on statements, branches, functions
 and lines. The 11 skipped `storage-remote` tests are Neo4j integration cases
@@ -927,7 +927,7 @@ All tests run on every commit via GitHub Actions CI. Playwright E2E tests cover 
 ### CI/CD Pipeline
 
 ```
-GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4464)
+GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4468)
                  → Playwright E2E → Neo4j Integration → Coverage Report
                  → Cross-Platform (ubuntu + windows + macos)
                  → CodeQL Security Scan
@@ -969,7 +969,7 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4464)
   (9 endpoints total)
 - **Visual Enhancements** — `WebGLRenderer` batches nodes, edges and
   arrowheads for 500+ node graphs with Canvas2D fallback (`createGraphRenderer`)
-- **Quality gates** — 4464 tests, ≥95% statements/branches/functions/lines in
+- **Quality gates** — 4468 tests, ≥95% statements/branches/functions/lines in
   every package; CLI `causal-analyzer` shippable via npm bin
 - **Runtime scope** — Node.js server and browser/edge deployment; Docker/Helm
   packaging removed

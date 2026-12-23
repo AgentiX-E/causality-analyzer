@@ -17,7 +17,7 @@
 - **Benchmark pipeline**: `scripts/export-rcaeval-traces.py` accepts an optional sixth `operations_json` argument; `run-rcaeval-multisource.ts` adds `--trace-operations <file>` and reports operation-evidence coverage; the RCAEval workflow exports and consumes per-suite operation buckets
 - **RCAEval results (CUSUM detect)**: RE1 **95.2%** AC@1 / 97.9% AC@3 / 99.5% AC@5 / 0.976 Avg@5 (loss 78.7%, delay 97.3%; OB 92.8%, SS 96.0%, TT 96.8%); RE2 **99.6%** AC@1 / 99.6% AC@3 / 100.0% AC@5 / 0.998 Avg@5 (loss family **45/45 = 100%**); RE3 **100.0%** AC@1 / AC@3 / AC@5 / 1.000 Avg@5; all 735 cases **97.4%** (716/735) / 98.8% AC@3 / 99.7% AC@5 / 0.987 Avg@5
 - **BARO comparison (oracle split, official code, identical protocol)**: RE1 94.9% AC@1 / 97.6% AC@3 / 99.5% AC@5 / 0.974 Avg@5 vs BARO 71.5% / 90.9% / 96.3% / 0.878 (+0.096 Avg@5, +23.4 AC@1)
-- **Coverage**: pipeline 3733 tests, 98.69% statements / 95.82% branches / 99.25% functions / 99.24% lines; visual 158 tests, 99.75% / 98.33% / 100% / 100%; total 4464 tests
+- **Coverage**: pipeline 3737 tests, 98.68% statements / 95.82% branches / 99.25% functions / 99.24% lines; visual 158 tests, 99.75% / 98.33% / 100% / 100%; total 4468 tests
 
 ### Robust RCA Refinements (RCAEval 96.5% AC@1 across all 735 cases)
 - **Negative-shift discount**: `RobustScorer` adds `negativeShiftWeight` (default `0.5`, clamped to `[0, 1]`, non-finite fallback `0.5`) scaling shifts whose post median falls below the baseline median, since downward resource/workload shifts are often traffic side-effects of an upstream fault; the weight is part of the `describe()` fingerprint

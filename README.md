@@ -29,7 +29,7 @@
 | Model Serialization | ✗ | ✗ | **CausalGraph + SCM + FFNMechanism JSON** |
 | Graph Similarity | ✗ | ✗ | **Causal structural fingerprint + Cosine** |
 | Deterministic Evaluation | ✗ | ✗ | **Versioned probe matrix + evidence artifact + ablation protocol** |
-| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4464) + Playwright E2E + Neo4j** |
+| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4468) + Playwright E2E + Neo4j** |
 
 ## Quick Start
 
@@ -155,7 +155,7 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer evaluate \
 ```bash
 pnpm install
 pnpm run --filter @agentix-e/causality-analyzer-core build
-pnpm -r test       # 4464 tests (426 core + 3733 pipeline + 44 embed + 25 browser + 78 remote + 158 visual)
+pnpm -r test       # 4468 tests (426 core + 3737 pipeline + 44 embed + 25 browser + 78 remote + 158 visual)
 pnpm -r lint       # ESLint, 6 packages, 0 errors
 ```
 
