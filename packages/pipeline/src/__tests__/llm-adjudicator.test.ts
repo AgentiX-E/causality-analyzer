@@ -131,6 +131,58 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('median before->after');
   });
 
+  it('renders latency hierarchy evidence with absolute deltas and pattern', () => {
+    const out = buildAdjudicationMessages(
+      {
+        candidates: [
+          candidate('orders', 5, {
+            latency: {
+              baseline: 0.35,
+              baselinePercentile: 0.8,
+              p50Pre: 0.35,
+              p50Post: 1.57,
+              p50RawScore: 11.6,
+              p90Pre: 1.6353,
+              p90Post: 2.3315,
+              p90RawScore: 1.4,
+              pattern: 'broad',
+            },
+          }),
+          candidate('payment', 6, {
+            latency: {
+              baseline: 0.00264,
+              baselinePercentile: Number.NaN,
+              p50Pre: 0.01,
+              p50Post: 0.00264,
+              p90RawScore: 153,
+              p50RawScore: 0,
+              pattern: 'tail',
+            },
+          }),
+          candidate('plain', 3),
+        ],
+      },
+      5,
+      3,
+    );
+    expect(out.user).toContain(
+      'latency: baseline=0.35, pct=0.80, ' +
+      'p50 0.35->1.57 (d=+1.22, raw=11.60), ' +
+      'p90 1.64->2.33 (d=+0.696, raw=1.40), pattern=broad',
+    );
+    // Non-finite percentile is omitted; missing p90 pre/post falls back to raw only;
+    // a downward median delta keeps the explicit minus sign.
+    expect(out.user).toContain(
+      'latency: baseline=0.00264, p50 0.01->0.00264 (d=-0.00736, raw=0.00), ' +
+      'p90 (raw=153.00), pattern=tail',
+    );
+    expect(out.user).not.toContain('pct=NaN');
+    expect(out.user).toContain('3. plain score=3.00 share=0.50 | metrics:');
+    expect(out.user).not.toContain('plain | metrics: plain | latency');
+    expect(out.user).toContain('A caller latency inherits its callees');
+    expect(out.user).toContain('A broad latency pattern');
+  });
+
   it('treats zero caps as at least one candidate and one metric', () => {
     const out = buildAdjudicationMessages(
       { candidates: [candidate('a', 1), candidate('b', 2)] },
@@ -429,6 +481,100 @@ describe('LLMServiceAdjudicator', () => {
       expect(decision.usedFallback).toBe(false);
       expect(decision.confidence).toBe(0.8);
     }
+  });
+
+  it('accepts a broad median latency override over a tail-only leader', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'orders', confidence: 0.72, reason: 'median shift' })),
+    );
+    const base = candidate('payment', 6, {
+      topMetrics: [{ column: 'payment_latency-90', score: 153, rawScore: 153, scaleSource: 'floor' }],
+      latency: {
+        baseline: 0.00264,
+        p50RawScore: 9.3,
+        p90RawScore: 153,
+        pattern: 'tail',
+      },
+    });
+    const broad = candidate('orders', 5, {
+      topMetrics: [{ column: 'orders_latency-50', score: 11.6, rawScore: 11.6, scaleSource: 'floor' }],
+      latency: {
+        baseline: 0.35,
+        p50Pre: 0.35,
+        p50Post: 1.57,
+        p50RawScore: 11.6,
+        p90RawScore: 1.4,
+        pattern: 'broad',
+      },
+    });
+    const accepted = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [base, broad],
+    });
+    expect(accepted.service).toBe('orders');
+    expect(accepted.usedFallback).toBe(false);
+
+    // A broad candidate with weaker p50 evidence than the tail-only leader is rejected.
+    const weaker = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [base, { ...broad, latency: { ...broad.latency!, p50RawScore: 5 } }],
+    });
+    expect(weaker.service).toBe('payment');
+    expect(weaker.usedFallback).toBe(true);
+    expect(weaker.error).toContain('override rejected');
+
+    // No latency evidence on the leader or zero p50 evidence cannot unlock the rule.
+    const strongPeakLeader = candidate('payment', 6, {
+      topMetrics: [{ column: 'payment_latency-90', score: 20, rawScore: 20, scaleSource: 'floor' }],
+    });
+    const noLeaderLatency = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [strongPeakLeader, broad],
+    });
+    expect(noLeaderLatency.service).toBe('payment');
+    expect(noLeaderLatency.usedFallback).toBe(true);
+    const zeroP50 = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [base, { ...broad, latency: { ...broad.latency!, p50RawScore: 0 } }],
+    });
+    expect(zeroP50.service).toBe('payment');
+    const missingLatency = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [base, candidate('orders', 5, { topMetrics: [] })],
+    });
+    expect(missingLatency.service).toBe('payment');
+  });
+
+  it('requires strictly stronger p50 evidence when both candidates are broad', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.6, reason: 'broad too' })),
+    );
+    const leader = candidate('a', 6, {
+      topMetrics: [{ column: 'a_latency-50', score: 10, rawScore: 10, scaleSource: 'floor' }],
+      latency: { baseline: 0.2, p50RawScore: 10, p90RawScore: 10, pattern: 'broad' },
+    });
+    const equal = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [leader, candidate('b', 5, {
+        topMetrics: [{ column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+        latency: { baseline: 0.1, p50RawScore: 10, p90RawScore: 10, pattern: 'broad' },
+      })],
+    });
+    expect(equal.service).toBe('a');
+    expect(equal.usedFallback).toBe(true);
+    const stronger = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [leader, candidate('b', 5, {
+        topMetrics: [{ column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+        latency: { baseline: 0.1, p50RawScore: 12, p90RawScore: 12, pattern: 'broad' },
+      })],
+    });
+    expect(stronger.service).toBe('b');
+    expect(stronger.usedFallback).toBe(false);
+    // Non-finite p50 evidence on the leader is rejected outright.
+    const invalidLeader = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        { ...leader, latency: { ...leader.latency!, p50RawScore: Number.NaN } },
+        candidate('b', 5, {
+          topMetrics: [{ column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+          latency: { baseline: 0.1, p50RawScore: 12, p90RawScore: 12, pattern: 'broad' },
+        }),
+      ],
+    });
+    expect(invalidLeader.service).toBe('a');
   });
 
   it('honours a custom evidence ratio and ignores non-finite raw scores', async () => {

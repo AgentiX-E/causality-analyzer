@@ -8,6 +8,15 @@
  * such ties using compact, metadata-only evidence (no raw time series) and
  * returns a validated service decision.
  *
+ * Latency candidates may carry {@link CandidateLatencyEvidence} (baseline,
+ * p50/p90 medians and a broad-vs-tail pattern). A caller inherits its callees'
+ * latency, so a tail-only shift on a tiny baseline can show a large relative
+ * raw score from a small absolute delay; a broad median shift with a larger
+ * absolute increase is direct delay evidence. The override guard accepts an
+ * override backed either by peak raw evidence (`minEvidenceRatio`) or by that
+ * direct-latency evidence, so reasoning models can correct inherited-tail
+ * rankings without opening the door to arbitrary overrides.
+ *
  * Design constraints:
  *   - Provider-agnostic: any {@link LLMProvider} (DeepSeek, Zhipu GLM,
  *     OpenAI-compatible or a user-supplied implementation) can be injected.
@@ -43,6 +52,43 @@ export interface AdjudicationCandidate {
     /** Dispersion estimate used as the denominator (`0` when unavailable). */
     preScale?: number;
   }>;
+  /**
+   * Optional aggregated latency evidence (baseline, p50/p90 medians and the
+   * broad-vs-tail pattern). Callers that compute it from the full contribution
+   * list let the model distinguish direct median shifts from inherited tail
+   * amplification; when omitted the prompt simply skips the summary.
+   */
+  latency?: CandidateLatencyEvidence;
+}
+
+/**
+ * Aggregated latency-hierarchy evidence for one candidate.
+ *
+ * A caller's end-to-end latency inherits its callees' latency, so a service
+ * with a tiny baseline can show a huge relative tail (p90) shift from a small
+ * absolute delay. A direct delay injection moves the median (p50) broadly
+ * together with the tail and produces a larger absolute increase, which is
+ * what [`pattern`] and the absolute deltas let the model compare.
+ */
+export interface CandidateLatencyEvidence {
+  /** Median normal-window latency baseline across the service's latency columns. */
+  baseline: number;
+  /** Ascending rank (`0..1`) of `baseline` among candidates with latency evidence. */
+  baselinePercentile?: number;
+  /** Normal-window median of the p50 latency column, when present. */
+  p50Pre?: number;
+  /** Incident-window median of the p50 latency column, when present. */
+  p50Post?: number;
+  /** Normal-window median of the p90 latency column, when present. */
+  p90Pre?: number;
+  /** Incident-window median of the p90 latency column, when present. */
+  p90Post?: number;
+  /** Summed p50 latency raw score (`0` when absent or non-finite). */
+  p50RawScore: number;
+  /** Summed p90 latency raw score (`0` when absent or non-finite). */
+  p90RawScore: number;
+  /** `broad` when the median moves with the tail; `tail` when only the tail moves. */
+  pattern: 'broad' | 'tail';
 }
 
 /** Input for one adjudication decision. */
@@ -177,9 +223,11 @@ export function buildAdjudicationMessages(
         return `${m.column}${transition} (raw=${num(m.rawScore)}, score=${num(m.score)}, scale=${m.scaleSource})`;
       })
       .join('; ');
+    const latency = formatLatencyEvidence(c.latency);
     lines.push(
       `${i + 1}. ${c.service} score=${num(c.score)} share=${num(c.confidence)}` +
-      (metrics ? ` | metrics: ${metrics}` : ''),
+      (metrics ? ` | metrics: ${metrics}` : '') +
+      (latency ? ` | ${latency}` : ''),
     );
   });
   lines.push(
@@ -190,11 +238,52 @@ export function buildAdjudicationMessages(
     '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
+    '- A caller latency inherits its callees: a tail-only pattern (p90 moved, p50 flat) on a tiny baseline can produce a large relative raw score from a small absolute delay.',
+    '- A broad latency pattern (p50 moved together with p90) with a larger absolute increase (d=) is stronger evidence of direct latency injection than a tail-only candidate, even when the tail-only candidate has a larger relative raw score.',
     '- Do not assume a call direction you cannot verify from the candidate list.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
 
   return { system, user: lines.join('\n'), shown };
+}
+
+/** Format optional latency-hierarchy evidence for one prompt line. */
+function formatLatencyEvidence(latency: CandidateLatencyEvidence | undefined): string {
+  if (!latency) return '';
+  const parts: string[] = [`baseline=${compact(latency.baseline)}`];
+  if (typeof latency.baselinePercentile === 'number' && Number.isFinite(latency.baselinePercentile)) {
+    parts.push(`pct=${num(latency.baselinePercentile)}`);
+  }
+  const window = (label: string, pre: number | undefined, post: number | undefined, raw: number): string => {
+    if (typeof pre === 'number' && typeof post === 'number' && Number.isFinite(pre) && Number.isFinite(post)) {
+      const delta = post - pre;
+      const sign = delta >= 0 ? '+' : '-';
+      return `${label} ${compact(pre)}->${compact(post)} (d=${sign}${compact(Math.abs(delta))}, raw=${num(raw)})`;
+    }
+    return `${label} (raw=${num(raw)})`;
+  };
+  parts.push(window('p50', latency.p50Pre, latency.p50Post, latency.p50RawScore));
+  parts.push(window('p90', latency.p90Pre, latency.p90Post, latency.p90RawScore));
+  parts.push(`pattern=${latency.pattern}`);
+  return `latency: ${parts.join(', ')}`;
+}
+
+/**
+ * True when a latency-based override is backed by direct-evidence semantics:
+ * the chosen candidate has a broad median shift with at least as much p50 raw
+ * evidence as the statistical leader (strictly more when the leader is also
+ * broad). Tail-only leaders are never protected by this rule because their
+ * relative raw score can be an artifact of a tiny baseline latency.
+ */
+function latencyOverrideSupported(chosen: AdjudicationCandidate, leader: AdjudicationCandidate): boolean {
+  const c = chosen.latency;
+  const l = leader.latency;
+  if (!c || !l) return false;
+  if (c.pattern !== 'broad' || !(Number.isFinite(c.p50RawScore) && c.p50RawScore > 0)) return false;
+  if (!Number.isFinite(l.p50RawScore)) return false;
+  return l.pattern === 'tail'
+    ? c.p50RawScore >= l.p50RawScore
+    : c.p50RawScore > l.p50RawScore;
 }
 
 /** Strongest finite single-metric raw score for a candidate (0 when absent). */
@@ -332,7 +421,8 @@ export class LLMServiceAdjudicator {
     if (match.service !== top.service) {
       const chosenPeak = peakRawScore(match);
       const leaderPeak = peakRawScore(top);
-      if (chosenPeak < leaderPeak * this.minEvidenceRatio) {
+      const supportedByPeak = chosenPeak >= leaderPeak * this.minEvidenceRatio;
+      if (!supportedByPeak && !latencyOverrideSupported(match, top)) {
         return fallback(
           `override rejected: ${match.service} peak raw ${num(chosenPeak)} is below ` +
           `${top.service} peak raw ${num(leaderPeak)}`,

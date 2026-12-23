@@ -30,8 +30,9 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { RobustScorer } from '../src/analyze/robust-scorer.js';
+import type { ServiceScore } from '../src/analyze/robust-scorer.js';
 import { LLMServiceAdjudicator } from '../src/agent/llm-adjudicator.js';
-import type { AdjudicationCandidate } from '../src/agent/llm-adjudicator.js';
+import type { AdjudicationCandidate, CandidateLatencyEvidence } from '../src/agent/llm-adjudicator.js';
 import {
   CachingLLMProvider,
   MeteredLLMProvider,
@@ -88,6 +89,88 @@ function parseArgs(argv: string[]): LlmRunnerOptions {
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
     outDir: flag('out', 'benchmark-results'),
     maxTotalTokens: Number.isFinite(maxTotalTokens) && maxTotalTokens > 0 ? maxTotalTokens : 200000,
+  };
+}
+
+// ── Latency evidence ───────────────────────────────────────────────────
+
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/**
+ * Median normal-window latency baseline per service (median across the
+ * service's latency columns), mirroring `RobustScorer`'s hierarchy prior.
+ */
+function latencyBaselines(ranking: ServiceScore[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of ranking) {
+    const values = r.contributions
+      .filter(c => /latency/i.test(c.column) && Number.isFinite(c.preMedian))
+      .map(c => c.preMedian);
+    if (values.length > 0) out.set(r.service, median(values));
+  }
+  return out;
+}
+
+/** Ascending percentile (0..1) per service; ties share the average rank. */
+function baselinePercentiles(baselines: Map<string, number>): Map<string, number> {
+  const items = [...baselines.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+  const out = new Map<string, number>();
+  const maxRank = Math.max(1, items.length - 1);
+  for (let i = 0; i < items.length; ) {
+    let j = i;
+    while (j + 1 < items.length && Math.abs(items[j + 1]![1] - items[i]![1]) <= 1e-12) j++;
+    const pct = ((i + j) / 2) / maxRank;
+    for (let k = i; k <= j; k++) out.set(items[k]![0], pct);
+    i = j + 1;
+  }
+  return out;
+}
+
+/** Aggregated latency evidence for one candidate, when it exposes latency columns. */
+function latencyEvidenceFor(
+  service: ServiceScore,
+  baselines: Map<string, number>,
+  percentiles: Map<string, number>,
+): CandidateLatencyEvidence | undefined {
+  let p50Score = 0;
+  let p90Score = 0;
+  let p50RawScore = 0;
+  let p90RawScore = 0;
+  let p50: { pre: number; post: number } | undefined;
+  let p90: { pre: number; post: number } | undefined;
+  for (const c of service.contributions) {
+    if (/latency-50/i.test(c.column)) {
+      p50Score += Math.max(0, c.score);
+      p50RawScore += Number.isFinite(c.rawScore) ? Math.max(0, c.rawScore) : 0;
+      if (!p50 && Number.isFinite(c.preMedian) && Number.isFinite(c.postMedian)) {
+        p50 = { pre: c.preMedian, post: c.postMedian };
+      }
+    } else if (/latency-90/i.test(c.column)) {
+      p90Score += Math.max(0, c.score);
+      p90RawScore += Number.isFinite(c.rawScore) ? Math.max(0, c.rawScore) : 0;
+      if (!p90 && Number.isFinite(c.preMedian) && Number.isFinite(c.postMedian)) {
+        p90 = { pre: c.preMedian, post: c.postMedian };
+      }
+    }
+  }
+  const baseline = baselines.get(service.service);
+  if (baseline === undefined) return undefined;
+  const pattern = p50Score > 0 && (p90Score <= 0 || p50Score >= 0.5 * p90Score) ? 'broad' : 'tail';
+  return {
+    baseline,
+    baselinePercentile: percentiles.get(service.service),
+    p50Pre: p50?.pre,
+    p50Post: p50?.post,
+    p90Pre: p90?.pre,
+    p90Post: p90?.post,
+    p50RawScore,
+    p90RawScore,
+    pattern,
   };
 }
 
@@ -375,6 +458,8 @@ async function main(): Promise<void> {
     let latencyMs = 0;
 
     if (shouldAdjudicate) {
+      const baselines = latencyBaselines(result.ranking);
+      const percentiles = baselinePercentiles(baselines);
       const candidates: AdjudicationCandidate[] = result.ranking.slice(0, 5).map(r => ({
         service: r.service,
         score: r.score,
@@ -388,6 +473,7 @@ async function main(): Promise<void> {
           postMedian: c.postMedian,
           preScale: c.preScale,
         })),
+        latency: latencyEvidenceFor(r, baselines, percentiles),
       }));
       const decision = await adjudicator.adjudicate({
         candidates,

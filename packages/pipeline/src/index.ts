@@ -89,6 +89,7 @@ export type {
 export { LLMServiceAdjudicator, buildAdjudicationMessages } from './agent/llm-adjudicator.js';
 export type {
   AdjudicationCandidate, AdjudicationInput, AdjudicationDecision, LLMAdjudicatorConfig,
+  CandidateLatencyEvidence,
 } from './agent/llm-adjudicator.js';
 
 // Causal Inference
