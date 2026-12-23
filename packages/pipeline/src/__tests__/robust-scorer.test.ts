@@ -432,22 +432,23 @@ describe('RobustScorer.describe', () => {
       aggregation: 'max',
       transform: 'sqrt',
       scale: 'mad',
-      minScaleFraction: 0.08,
+      minScaleFraction: 0.3,
       negativeShiftWeight: 0.5,
       version: '1.3.0',
     });
   });
 
   it('applies the relative dispersion floor and reports the floor source', () => {
-    // Baseline 100 with IQR ~0.1 -> floor 8 overrides the tiny IQR, so a shift
-    // of 8 yields rawScore ~1 instead of ~80.
+    // Baseline 100 with IQR ~0.1 -> floor 30 overrides the tiny IQR, so a
+    // shift of 30 yields rawScore ~1 instead of ~300.
     const pre = Array.from({ length: 20 }, (_, i) => [100 + (i % 2 === 0 ? 0 : 0.1)]);
-    const post = [[108], [108], [108], [108]];
+    const post = [[130], [130], [130], [130]];
     const col = new RobustScorer().scoreSplit(pre, post, ['svc_lat']).columns[0]!;
     expect(col.scaleSource).toBe('floor');
-    expect(col.preScale).toBeGreaterThan(7.9);
-    expect(col.preScale).toBeLessThan(8.1);
-    expect(col.rawScore).toBeLessThan(2);
+    expect(col.preScale).toBeGreaterThan(29.9);
+    expect(col.preScale).toBeLessThan(30.1);
+    expect(col.rawScore).toBeGreaterThan(0.99);
+    expect(col.rawScore).toBeLessThan(1.01);
 
     // Invalid floor values fall back to no floor (fraction 0).
     const raw = new RobustScorer({ minScaleFraction: Number.NaN })
@@ -564,9 +565,9 @@ describe('RCAgent.diagnoseV3', () => {
 });
 describe('RobustScorer negativeShiftWeight', () => {
   it('discounts downward shifts while preserving upward shifts', () => {
-    const pre = Array.from({ length: 20 }, (_, i) => [90 + (i % 2) * 20]);
-    const down = [[80], [80], [80], [80]];
-    const up = [[120], [120], [120], [120]];
+    const pre = Array.from({ length: 20 }, (_, i) => [80 + (i % 2) * 40]);
+    const down = [[60], [60], [60], [60]];
+    const up = [[140], [140], [140], [140]];
     const downCol = new RobustScorer().scoreSplit(pre, down, ['svc_lat']).columns[0]!;
     const upCol = new RobustScorer().scoreSplit(pre, up, ['svc_lat']).columns[0]!;
     expect(downCol.rawScore).toBeCloseTo(1, 12);
@@ -576,8 +577,8 @@ describe('RobustScorer negativeShiftWeight', () => {
   });
 
   it('clamps out-of-range weights and falls back for non-finite values', () => {
-    const pre = Array.from({ length: 20 }, (_, i) => [90 + (i % 2) * 20]);
-    const down = [[80], [80], [80], [80]];
+    const pre = Array.from({ length: 20 }, (_, i) => [80 + (i % 2) * 40]);
+    const down = [[60], [60], [60], [60]];
     const score = (negativeShiftWeight: number): number =>
       new RobustScorer({ negativeShiftWeight }).scoreSplit(pre, down, ['svc_lat']).columns[0]!.score;
     expect(score(2)).toBeCloseTo(1, 12);

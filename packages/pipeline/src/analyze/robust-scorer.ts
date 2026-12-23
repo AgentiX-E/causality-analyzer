@@ -24,20 +24,23 @@
  *
  * A `log1p` or `sqrt` transform is available when extreme spikes must be
  * compressed; on RCAEval full-suite evaluation the linear transform scores
- * higher overall (AC@1 88.2% vs 87.1% default detection split) because the
- * relative dispersion floor already bounds individual metric shifts.
+ * higher overall because the relative dispersion floor already bounds
+ * individual metric shifts. The default floor is 0.3 of the normal median:
+ * shifts smaller than the floor map to rawScore < 1, which keeps
+ * heavy-tailed latency columns from drowning out multi-metric resource
+ * evidence.
  *
- * Multi-metric evidence matters: on the RCAEval RE1 benchmark, scoring all
- * metric families (CPU, memory, disk I/O, latency, errors, workload) and
- * summing per service reaches AC@1 = 0.880 (Online Boutique), 0.928
- * (Sock Shop), 0.840 (Train Ticket) — see
- * `docs/evaluation-methodology.md`. Using a single metric per service
+ * Multi-metric evidence matters: on the RCAEval RE1 benchmark (CUSUM detect),
+ * scoring all metric families (CPU, memory, disk I/O, latency, errors,
+ * workload) and summing per service reaches AC@1 = 0.928 (Online Boutique),
+ * 0.960 (Sock Shop), 0.968 (Train Ticket) — see
+ * `docs/product-introduction.md`. Using a single metric per service
  * (e.g. latency only) drops accuracy sharply because resource faults
  * (CPU / memory / disk) may barely move request latency.
  *
  * The design follows the robust-scoring idea of BARO (Pham et al., FSE
  * 2024) but replaces max-deviation-over-post with a median-shift statistic
- * and log-compressed cross-metric summation, which are substantially less
+ * and linear cross-metric summation, which are substantially less
  * sensitive to isolated spikes.
  *
  * @packageDocumentation
@@ -63,9 +66,11 @@ export interface RobustScorerConfig {
   /** Minimum finite observations required in each window (default: 3). */
   minSamples: number;
   /**
-   * Relative dispersion floor as a fraction of |preMedian| (default: 0.08).
+   * Relative dispersion floor as a fraction of |preMedian| (default: 0.3).
    * Prevents near-zero IQR/MAD scales on slowly moving or quantized series
-   * from turning tiny absolute changes into unbounded z-scores.
+   * from turning tiny absolute changes into unbounded z-scores, and keeps
+   * heavy-tailed latency columns from drowning out multi-metric resource
+   * evidence: a shift smaller than the floor maps to rawScore < 1.
    */
   minScaleFraction: number;
   /**
@@ -163,7 +168,7 @@ const DEFAULT_EXCLUDE_SUBSTRINGS = ['rabbitmq'] as const;
 const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
   aggregation: 'sum',
   topK: 3,
-  minScaleFraction: 0.08,
+  minScaleFraction: 0.3,
   negativeShiftWeight: 0.5,
   transform: 'linear',
   scale: 'iqr',

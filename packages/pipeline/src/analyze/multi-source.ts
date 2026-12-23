@@ -1,29 +1,38 @@
 /**
- * Multi-source root cause scoring: metric + trace worst-case latency fusion.
+ * Multi-source root cause scoring: metric + trace latency fusion.
  *
  * {@link RobustScorer} ranks services from metric columns alone. Code-level
  * faults (e.g. RCAEval RE3 `f1`–`f4`) can leave a weak metric signature while
- * one service's worst-case request latency explodes far beyond its peers.
- * This module distils trace spans into compact per-minute worst-case
- * buckets, computes each service's post/pre ratio of a robust peak (the
- * `traceBucketQuantile` quantile of per-minute worst-case durations, default
- * 0.95 so a single bucket outlier cannot dominate), and upgrades the metric
- * ranking only when:
+ * one service's request latency explodes far beyond its peers. This module
+ * distils trace spans into two compact evidence levels that stay bounded in
+ * memory (raw spans are never retained):
+ *
+ *  - **Operation-level call-tree buckets** ({@link bucketTraceOperations}):
+ *    each span is split into server self time and client network time using
+ *    the span call tree, so client waits over a failing callee are attributed
+ *    to that callee. Per-operation post/pre mean ratios are aggregated per
+ *    service as the product of the strongest self and network channel ratios.
+ *    When operation buckets yield at least one shift they take precedence
+ *    over legacy buckets.
+ *  - **Legacy worst-case buckets** ({@link bucketTraceSpans}): per-minute
+ *    worst-case durations distilled into each window's
+ *    `traceBucketQuantile` quantile (default 0.95) so one outlier bucket
+ *    cannot dominate.
+ *
+ * A trace spike upgrades the metric ranking only when:
  *
  *   1. the metric ranking is ambiguous — its top-1/top-2 relative margin is
- *      below `ambiguousMargin` (default 0.5);
- *   2. one service shows a decisive trace spike — ratio at least
- *      `minTraceRatio` (default 2x) and relative isolation margin at least
- *      `minTraceMargin` (default 0.4) over the runner-up;
+ *      below `ambiguousMargin` (default 0.5) — or, for operation evidence
+ *      only, the metric top's own operation ratio stays below
+ *      `traceMetricTopCalmRatio` (default 2) while the trace top is a
+ *      strictly downstream callee in directed call topology;
+ *   2. one service shows a decisive spike — ratio at least `minTraceRatio`
+ *      (default 2x) and relative isolation margin at least `minTraceMargin`
+ *      (default 0.4) over the runner-up;
  *   3. that service differs from the metric top-1;
  *   4. the trace top is not an entry root whose end-to-end latency can simply
  *      cascade from the metric top (an entry caller with no incoming call
  *      edge that reaches the metric top cannot override the metric top).
- *
- * The gate is deliberately conservative: confident metric rankings are never
- * overridden, and ambiguous traces without an isolated spike are ignored.
- * Raw spans are never retained — callers may stream them through
- * {@link bucketTraceSpans} to keep memory bounded.
  *
  * Optional raw-log evidence ({@link localizeLogRootCause}) is fused on
  * top of the metric+trace decision behind a high-confidence gate: a log
@@ -33,9 +42,10 @@
  * top calls the log top, the log top is the downstream callee and wins;
  * when the log top calls the baseline top, the log top is an upstream
  * cascade symptom and the baseline wins. Without a directed relation,
- * cross-source consensus marks a confident baseline and vetoes a diverging
- * log top (`logConsensusVeto`). Otherwise the metric+trace result is kept
- * unchanged.
+ * cross-source consensus marks a confident baseline only when trace evidence
+ * corroborates the metric top with ratio at least `minTraceRatio`, and vetoes
+ * a diverging log top (`logConsensusVeto`). Otherwise the metric+trace result
+ * is kept unchanged.
  *
  * @packageDocumentation
  */
@@ -59,6 +69,12 @@ export interface TraceSpan {
    * service (`cartservice`) because client span duration measures the peer.
    */
   operationName?: string;
+  /** Optional span identifier, paired with `parentSpanId` for call-tree analysis. */
+  spanId?: string;
+  /** Optional parent span identifier within the same trace. */
+  parentSpanId?: string;
+  /** Optional trace identifier that scopes span ids for call-tree pairing. */
+  traceId?: string;
 }
 
 /** One directed service call edge inferred from trace topology. */
@@ -77,6 +93,46 @@ export type TraceBucket = [timestampMs: number, maxDurationMs: number, spanCount
 
 /** Per-service time buckets, keyed by service name. */
 export type TraceBuckets = Record<string, TraceBucket[]>;
+
+/**
+ * One per-minute aggregate of operation-scoped trace time:
+ * `[bucketTimestampMs, selfDurationSumMs, selfSpanCount, networkDurationSumMs, networkSpanCount]`.
+ *
+ * `self` is the processing time of a span after subtracting its direct child
+ * spans; for a client call it is attributed to the callee service and the
+ * excess duration over the callee server span is accumulated as `network`
+ * time. Both channels are summed with their span counts so the pre/post mean
+ * can be recovered at any split time without retaining raw spans.
+ */
+export type TraceOperationBucket = [
+  timestampMs: number,
+  selfDurationSumMs: number,
+  selfSpanCount: number,
+  networkDurationSumMs: number,
+  networkSpanCount: number,
+];
+
+/** Per-service, per-operation time buckets keyed by service then operation. */
+export type TraceOperationBuckets = Record<string, Record<string, TraceOperationBucket[]>>;
+
+/** Operation-level trace shift for one service: self-time and network-time ratios. */
+export interface TraceOperationShift {
+  service: string;
+  /** Maximum post/pre mean self-duration ratio across eligible operations (1 when absent). */
+  selfRatio: number;
+  /** Operation that produced `selfRatio`, or `null` when no self operations qualified. */
+  selfOperation: string | null;
+  /** Total pre+post spans supporting `selfOperation`. */
+  selfSamples: number;
+  /** Maximum post/pre mean network-duration ratio across eligible operations (1 when absent). */
+  networkRatio: number;
+  /** Operation that produced `networkRatio`, or `null` when no network operations qualified. */
+  networkOperation: string | null;
+  /** Total pre+post calls supporting `networkOperation`. */
+  networkSamples: number;
+  /** Product `selfRatio * networkRatio`, used to rank services. */
+  ratio: number;
+}
 
 /** Robust latency peak shift for one service. */
 export interface TraceShift {
@@ -109,6 +165,15 @@ export interface MultiSourceConfig {
    * tail suppresses one-minute outliers while sustained spikes remain.
    */
   traceBucketQuantile: number;
+  /**
+   * Calmness ceiling for the metric top's own operation-level trace ratio
+   * (default: 2). When operation evidence is supplied, a non-ambiguous metric
+   * top whose trace ratio stays below this ceiling may still be replaced by
+   * an isolated trace top that is a strictly downstream callee in directed
+   * topology: the metric caller looks elevated only because it waits on the
+   * callee, and the callee's own processing/network evidence dominates.
+   */
+  traceMetricTopCalmRatio: number;
   /** Lookback window before the split for log evidence (default: 300000 ms). */
   logLookbackMs: number;
   /** Minimum baseline duration for log evidence (default: 300000 ms). */
@@ -169,8 +234,10 @@ export interface MultiSourceResult {
   traceTop: string | null;
   /** Relative margin of the trace ranking. */
   traceMargin: number | null;
-  /** All trace shifts sorted by decreasing ratio. */
+  /** Legacy bucket-based trace shifts sorted by decreasing ratio. */
   traceShifts: TraceShift[];
+  /** Operation-level trace shifts when they supplied the active trace evidence. */
+  traceOperationShifts?: TraceOperationShift[];
   /** Human-readable reason for the decision (useful for diagnostics). */
   reason: string;
   /** Log top-1 when log evidence was supplied. */
@@ -195,6 +262,7 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   minSamplesPerWindow: 5,
   bucketMs: 60_000,
   traceBucketQuantile: 0.95,
+  traceMetricTopCalmRatio: 2,
   logLookbackMs: 300_000,
   logMinBaselineMs: 300_000,
   logTemplateWeight: 0.5,
@@ -427,6 +495,294 @@ export function traceShiftsFromBuckets(
   return shifts;
 }
 
+// ── Operation-level trace evidence ─────────────────────────────────────
+
+interface OperationSpanRecord {
+  service: string;
+  operationName: string;
+  durationMs: number;
+  timestampMs: number;
+  spanKey: string | null;
+  parentKey: string | null;
+  sameChildSum: number;
+  diffChildSum: number;
+  callee: string;
+  maxDiffDuration: number;
+}
+
+type OperationAccumulator = Map<string, Map<string, Map<number, [number, number, number, number]>>>;
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function spanScopeKey(traceId: string, spanId: string): string {
+  return `${traceId}\u0000${spanId}`;
+}
+
+function operationBucketOf(
+  acc: OperationAccumulator,
+  service: string,
+  operation: string,
+  bucket: number,
+): [number, number, number, number] {
+  let serviceMap = acc.get(service);
+  if (!serviceMap) {
+    serviceMap = new Map();
+    acc.set(service, serviceMap);
+  }
+  let opMap = serviceMap.get(operation);
+  if (!opMap) {
+    opMap = new Map();
+    serviceMap.set(operation, opMap);
+  }
+  let bucketAcc = opMap.get(bucket);
+  if (!bucketAcc) {
+    bucketAcc = [0, 0, 0, 0];
+    opMap.set(bucket, bucketAcc);
+  }
+  return bucketAcc;
+}
+
+/**
+ * Aggregate raw spans into per-service, per-operation time buckets.
+ *
+ * Spans are paired through optional `traceId`/`spanId`/`parentSpanId` fields:
+ * a span with at least one child owned by a different service is treated as a
+ * client call whose duration measures the callee. Its network time (duration
+ * minus the summed child durations) is attributed to the callee service
+ * chosen by the longest child span, keyed by the client operation name.
+ * Every other span is treated as a server/internal span and contributes its
+ * self time (duration minus direct child durations, clamped at zero) to its
+ * own service and operation. Spans without ids are always self spans.
+ *
+ * Buckets preserve duration sums and span counts so pre/post means can be
+ * computed for any split time later; invalid spans and non-finite values are
+ * ignored.
+ */
+export function bucketTraceOperations(
+  spans: ReadonlyArray<TraceSpan>,
+  bucketMs = 60_000,
+): TraceOperationBuckets {
+  const width = Number.isFinite(bucketMs) && bucketMs > 0 ? bucketMs : 60_000;
+  const records: OperationSpanRecord[] = [];
+  const keyToIndex = new Map<string, number>();
+  for (const span of spans) {
+    if (
+      typeof span.service !== 'string' ||
+      span.service.length === 0 ||
+      !Number.isFinite(span.timestampMs) ||
+      !Number.isFinite(span.durationMs) ||
+      span.durationMs < 0
+    ) {
+      continue;
+    }
+    const spanId = nonEmptyString(span.spanId);
+    const parentSpanId = nonEmptyString(span.parentSpanId);
+    const traceId = typeof span.traceId === 'string' ? span.traceId : '';
+    const spanKey = spanId === null ? null : spanScopeKey(traceId, spanId);
+    const parentKey = spanId !== null && parentSpanId !== null
+      ? spanScopeKey(traceId, parentSpanId)
+      : null;
+    const record: OperationSpanRecord = {
+      service: span.service,
+      operationName: typeof span.operationName === 'string' ? span.operationName : '',
+      durationMs: span.durationMs,
+      timestampMs: span.timestampMs,
+      spanKey,
+      parentKey,
+      sameChildSum: 0,
+      diffChildSum: 0,
+      callee: '',
+      maxDiffDuration: -1,
+    };
+    const index = records.length;
+    records.push(record);
+    if (spanKey !== null && !keyToIndex.has(spanKey)) keyToIndex.set(spanKey, index);
+  }
+
+  for (const record of records) {
+    if (record.parentKey === null) continue;
+    const parentIndex = keyToIndex.get(record.parentKey);
+    if (parentIndex === undefined) continue;
+    const parent = records[parentIndex];
+    if (!parent) continue;
+    if (record.service === parent.service) {
+      parent.sameChildSum += record.durationMs;
+      continue;
+    }
+    parent.diffChildSum += record.durationMs;
+    if (
+      record.durationMs > parent.maxDiffDuration ||
+      (record.durationMs === parent.maxDiffDuration && record.service < parent.callee)
+    ) {
+      parent.maxDiffDuration = record.durationMs;
+      parent.callee = record.service;
+    }
+  }
+
+  const acc: OperationAccumulator = new Map();
+  for (const record of records) {
+    const bucket = Math.floor(record.timestampMs / width) * width;
+    if (record.callee.length > 0) {
+      const net = Math.max(0, record.durationMs - record.diffChildSum);
+      const bucketAcc = operationBucketOf(acc, record.callee, record.operationName, bucket);
+      bucketAcc[2] += net;
+      bucketAcc[3] += 1;
+    } else {
+      const self = Math.max(0, record.durationMs - (record.sameChildSum + record.diffChildSum));
+      const bucketAcc = operationBucketOf(acc, record.service, record.operationName, bucket);
+      bucketAcc[0] += self;
+      bucketAcc[1] += 1;
+    }
+  }
+
+  const out: TraceOperationBuckets = {};
+  for (const service of [...acc.keys()].sort((a, b) => a.localeCompare(b))) {
+    const serviceMap = acc.get(service);
+    if (!serviceMap) continue;
+    const operations: Record<string, TraceOperationBucket[]> = {};
+    for (const operation of [...serviceMap.keys()].sort((a, b) => a.localeCompare(b))) {
+      const buckets = serviceMap.get(operation);
+      if (!buckets) continue;
+      operations[operation] = [...buckets.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([ts, values]) => [
+          ts,
+          values[0],
+          values[1],
+          values[2],
+          values[3],
+        ] as TraceOperationBucket);
+    }
+    out[service] = operations;
+  }
+  return out;
+}
+
+/**
+ * Collapse operation-level trace buckets into per-service self/network ratios.
+ *
+ * Buckets before the minute containing `splitTimeMs` count as pre-window and
+ * the rest as post-window. For each operation with at least `minSamples`
+ * spans in both windows, `(postMean + 1) / (preMean + 1)` is computed for self
+ * time and network time independently; a service takes the maximum ratio per
+ * channel (defaulting to 1 when a channel has no eligible operation) and ranks
+ * by the product `selfRatio * networkRatio`. Results are sorted by decreasing
+ * ratio with a deterministic service-name tie-break.
+ */
+export function traceOperationShiftsFromBuckets(
+  operationBuckets: TraceOperationBuckets,
+  splitTimeMs: number,
+  minSamples = 5,
+  bucketMs = 60_000,
+): TraceOperationShift[] {
+  if (!Number.isFinite(splitTimeMs)) return [];
+  if (!operationBuckets || typeof operationBuckets !== 'object') return [];
+  const width = Number.isFinite(bucketMs) && bucketMs > 0 ? bucketMs : 60_000;
+  const cut = Math.floor(splitTimeMs / width) * width;
+  const floorSamples = Number.isFinite(minSamples) && minSamples > 0 ? Math.floor(minSamples) : 0;
+  const shifts: TraceOperationShift[] = [];
+  for (const [service, operations] of Object.entries(operationBuckets)) {
+    if (service.length === 0 || !operations || typeof operations !== 'object') continue;
+    let selfRatio = 1;
+    let selfOperation: string | null = null;
+    let selfSamples = 0;
+    let networkRatio = 1;
+    let networkOperation: string | null = null;
+    let networkSamples = 0;
+    for (const operation of Object.keys(operations).sort((a, b) => a.localeCompare(b))) {
+      const series = operations[operation];
+      if (!Array.isArray(series)) continue;
+      let preSelfSum = 0;
+      let preSelfCount = 0;
+      let postSelfSum = 0;
+      let postSelfCount = 0;
+      let preNetSum = 0;
+      let preNetCount = 0;
+      let postNetSum = 0;
+      let postNetCount = 0;
+      for (const bucket of series) {
+        if (!Array.isArray(bucket) || bucket.length < 5) continue;
+        const [ts, selfSum, selfCount, netSum, netCount] = bucket;
+        if (
+          !Number.isFinite(ts) ||
+          !Number.isFinite(selfSum) ||
+          !Number.isFinite(selfCount) ||
+          !Number.isFinite(netSum) ||
+          !Number.isFinite(netCount) ||
+          selfSum < 0 ||
+          netSum < 0 ||
+          selfCount < 0 ||
+          netCount < 0
+        ) {
+          continue;
+        }
+        const pre = ts < cut;
+        if (selfCount > 0) {
+          if (pre) {
+            preSelfSum += selfSum;
+            preSelfCount += selfCount;
+          } else {
+            postSelfSum += selfSum;
+            postSelfCount += selfCount;
+          }
+        }
+        if (netCount > 0) {
+          if (pre) {
+            preNetSum += netSum;
+            preNetCount += netCount;
+          } else {
+            postNetSum += netSum;
+            postNetCount += netCount;
+          }
+        }
+      }
+      if (
+        preSelfCount > 0 &&
+        postSelfCount > 0 &&
+        preSelfCount >= floorSamples &&
+        postSelfCount >= floorSamples
+      ) {
+        const candidate = (postSelfSum / postSelfCount + 1) / (preSelfSum / preSelfCount + 1);
+        if (Number.isFinite(candidate) && (selfOperation === null || candidate > selfRatio)) {
+          selfRatio = candidate;
+          selfOperation = operation;
+          selfSamples = preSelfCount + postSelfCount;
+        }
+      }
+      if (
+        preNetCount > 0 &&
+        postNetCount > 0 &&
+        preNetCount >= floorSamples &&
+        postNetCount >= floorSamples
+      ) {
+        const candidate = (postNetSum / postNetCount + 1) / (preNetSum / preNetCount + 1);
+        if (Number.isFinite(candidate) && (networkOperation === null || candidate > networkRatio)) {
+          networkRatio = candidate;
+          networkOperation = operation;
+          networkSamples = preNetCount + postNetCount;
+        }
+      }
+    }
+    if (selfOperation === null && networkOperation === null) continue;
+    const ratio = selfRatio * networkRatio;
+    if (!Number.isFinite(ratio)) continue;
+    shifts.push({
+      service,
+      selfRatio,
+      selfOperation,
+      selfSamples,
+      networkRatio,
+      networkOperation,
+      networkSamples,
+      ratio,
+    });
+  }
+  shifts.sort((a, b) => b.ratio - a.ratio || a.service.localeCompare(b.service));
+  return shifts;
+}
+
 // ── Scorer ─────────────────────────────────────────────────────────────
 
 function finiteMargin(top: number, second: number): number {
@@ -452,6 +808,10 @@ export class MultiSourceScorer {
    *
    * `metricRanking` should be ordered best-first (e.g. `RobustScoreResult.ranking`).
    * `traceBuckets` may be `null`/omitted when traces are unavailable.
+   * `traceOperationBuckets` (see {@link bucketTraceOperations}) takes
+   * precedence over `traceBuckets` whenever it yields at least one shift and
+   * may additionally relax the ambiguity gate for a caught-in-the-act
+   * downstream callee.
    */
   score(
     metricRanking: ReadonlyArray<MetricCandidate>,
@@ -459,9 +819,10 @@ export class MultiSourceScorer {
     splitTimeMs: number,
     logs?: ReadonlyArray<LogEntry>,
     topology?: TraceTopology | null,
+    traceOperationBuckets?: TraceOperationBuckets | null,
   ): MultiSourceResult {
     if (logs !== undefined) {
-      const base = this.score(metricRanking, traceBuckets, splitTimeMs, undefined, topology);
+      const base = this.score(metricRanking, traceBuckets, splitTimeMs, undefined, topology, traceOperationBuckets);
       return this.applyLogEvidence(base, logs, splitTimeMs, topology);
     }
     const candidates = metricRanking
@@ -482,7 +843,21 @@ export class MultiSourceScorer {
         this.config.traceBucketQuantile,
       )
       : [];
-    const traceBest = traceShifts[0];
+    const operationShifts = traceOperationBuckets
+      ? traceOperationShiftsFromBuckets(
+        traceOperationBuckets,
+        splitTimeMs,
+        this.config.minSamplesPerWindow,
+        this.config.bucketMs,
+      )
+      : [];
+    const useOperations = operationShifts.length > 0;
+    const activeShifts: ReadonlyArray<{ service: string; ratio: number }> =
+      useOperations ? operationShifts : traceShifts;
+    const operationFields: { traceOperationShifts?: TraceOperationShift[] } = useOperations
+      ? { traceOperationShifts: operationShifts }
+      : {};
+    const traceBest = activeShifts[0];
     if (!traceBest) {
       return {
         ranking: candidates.map(c => c.service),
@@ -496,14 +871,14 @@ export class MultiSourceScorer {
         reason: candidates.length > 0 ? 'no trace evidence; metric ranking kept' : 'no evidence available',
       };
     }
-    const traceMargin = traceShifts.length > 1
-      ? finiteMargin(traceBest.ratio, traceShifts[1]!.ratio)
+    const traceMargin = activeShifts.length > 1
+      ? finiteMargin(traceBest.ratio, activeShifts[1]!.ratio)
       : 1;
 
     // No metric candidates: fall back to the trace ranking alone.
     if (candidates.length === 0) {
       return {
-        ranking: traceShifts.map(s => s.service),
+        ranking: activeShifts.map(s => s.service),
         overridden: false,
         source: 'trace',
         metricTop,
@@ -511,6 +886,7 @@ export class MultiSourceScorer {
         traceTop: traceBest.service,
         traceMargin,
         traceShifts,
+        ...operationFields,
         reason: 'no metric candidates; trace ranking used',
       };
     }
@@ -521,13 +897,31 @@ export class MultiSourceScorer {
     const traceBestKey = serviceTopologyKey(traceBest.service);
     const metricTopKey = serviceTopologyKey(metricTop);
     const different = traceBestKey !== metricTopKey;
-    const rootCascade = different && topology !== null && topology !== undefined
+    const hasTopology = topology !== null && topology !== undefined;
+    const rootCascade = different && hasTopology
       && isTraceRoot(topology, traceBest.service)
       && isTraceReachable(topology, traceBest.service, metricTop);
 
-    if (ambiguous && strongRatio && isolated && different && !rootCascade) {
+    // Operation-level evidence may relax the ambiguity gate for a strictly
+    // downstream callee while the metric top's own trace ratio stays calm.
+    const metricTopRatio = useOperations
+      ? operationShifts.find(s => serviceTopologyKey(s.service) === metricTopKey)?.ratio ?? 1
+      : 1;
+    const calmCeiling = this.config.traceMetricTopCalmRatio;
+    const downstreamCalm = useOperations
+      && different
+      && hasTopology
+      && metricTopRatio < calmCeiling
+      && isTraceReachable(topology, metricTop, traceBest.service)
+      && !isTraceReachable(topology, traceBest.service, metricTop);
+
+    if ((ambiguous || downstreamCalm) && strongRatio && isolated && different && !rootCascade) {
       const metricLabel = candidates.find(c => serviceTopologyKey(c.service) === traceBestKey)?.service;
       const label = metricLabel ?? traceBest.service;
+      const gateNote = ambiguous
+        ? `metric margin ${metricMargin.toFixed(2)} < ${this.config.ambiguousMargin}`
+        : `metric top ${metricTop} is calm (operation ratio ${metricTopRatio.toFixed(1)}x < ${calmCeiling}) ` +
+          `and trace top is its downstream callee`;
       return {
         ranking: [
           label,
@@ -542,8 +936,9 @@ export class MultiSourceScorer {
         traceTop: traceBest.service,
         traceMargin,
         traceShifts,
+        ...operationFields,
         reason:
-          `trace override: metric margin ${metricMargin.toFixed(2)} < ${this.config.ambiguousMargin}, ` +
+          `trace override: ${gateNote}, ` +
           `ratio ${traceBest.ratio.toFixed(1)}x >= ${this.config.minTraceRatio}, ` +
           `isolation ${traceMargin.toFixed(2)} >= ${this.config.minTraceMargin}`,
       };
@@ -564,6 +959,7 @@ export class MultiSourceScorer {
       traceTop: traceBest.service,
       traceMargin,
       traceShifts,
+      ...operationFields,
       reason: `metric ranking kept (${blocking})`,
     };
   }
@@ -647,8 +1043,19 @@ export class MultiSourceScorer {
         };
       }
     }
+    const consensusShifts = base.traceOperationShifts ?? base.traceShifts;
+    const consensusTop = base.traceTop === null
+      ? undefined
+      : consensusShifts.find(
+        shift => serviceTopologyKey(shift.service) === serviceTopologyKey(base.traceTop ?? ''),
+      );
+    // Cross-source consensus only counts when the trace ranking independently
+    // corroborates the metric top with a shift that clears `minTraceRatio`;
+    // a flat trace that merely happens to rank the metric top first is not
+    // evidence and must not veto a decisive log override.
     const consensus = base.traceTop !== null
-      && serviceTopologyKey(base.metricTop) === serviceTopologyKey(base.traceTop);
+      && serviceTopologyKey(base.metricTop) === serviceTopologyKey(base.traceTop)
+      && (consensusTop?.ratio ?? 0) >= this.config.minTraceRatio;
     if (this.config.logConsensusVeto && consensus && previousTop !== top && topologyRelation !== 'downstream') {
       return {
         ...base,

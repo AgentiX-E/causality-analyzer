@@ -86,7 +86,8 @@ jobs:
           python3 scripts/export-rcaeval-traces.py \
             benchmark-data/rcaeval cases.parquet \
             benchmark-data/rcaeval-traces-${SUITE}.json ${SUITE} \
-            benchmark-data/rcaeval-edges-${SUITE}.json
+            benchmark-data/rcaeval-edges-${SUITE}.json \
+            benchmark-data/rcaeval-trace-operations-${SUITE}.json
 
       - name: Export log entries
         if: matrix.suite != 'RE1'
@@ -107,6 +108,7 @@ jobs:
           cd packages/pipeline
           ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache"
           ARGS="${ARGS} --traces ../../benchmark-data/rcaeval-traces-${SUITE}.json"
+          ARGS="${ARGS} --trace-operations ../../benchmark-data/rcaeval-trace-operations-${SUITE}.json"
           ARGS="${ARGS} --edges ../../benchmark-data/rcaeval-edges-${SUITE}.json"
           ARGS="${ARGS} --logs ../../benchmark-data/rcaeval-logs-${SUITE} --out benchmark-results"
           npx tsx benchmark/run-rcaeval-multisource.ts ${ARGS}

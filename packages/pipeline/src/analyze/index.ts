@@ -11,10 +11,12 @@ export type {
 } from './robust-scorer.js';
 export {
   MultiSourceScorer, bucketTraceSpans, traceShiftsFromBuckets,
+  bucketTraceOperations, traceOperationShiftsFromBuckets,
   isTraceReachable, isTraceRoot, resolveGrpcPeerService, serviceTopologyKey,
 } from './multi-source.js';
 export type {
-  TraceSpan, TraceBucket, TraceBuckets, TraceShift, MultiSourceConfig,
+  TraceSpan, TraceBucket, TraceBuckets, TraceShift, TraceOperationBucket,
+  TraceOperationBuckets, TraceOperationShift, MultiSourceConfig,
   TraceCallEdge, TraceTopology, MetricCandidate, MultiSourceResult,
 } from './multi-source.js';
 export {

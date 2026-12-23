@@ -1111,22 +1111,40 @@ const result = fusion.analyze(data, graph, anomalousNodes);
 
 For RCAEval-style incident data with metrics plus traces and/or logs,
 `MultiSourceScorer` keeps a confident metric ranking and only overrides it
-when two conditions hold: the metric top-1/top-2 relative margin is below
-`ambiguousMargin` (default 0.5), and one service shows an isolated robust
-span-duration peak (post/pre ratio >= `minTraceRatio`, default 2; relative
-margin >= `minTraceMargin`, default 0.4). Each window's robust peak is the
-`traceBucketQuantile` quantile (default 0.95) of its per-minute worst-case
-duration buckets, suppressing single-minute outliers while preserving
-sustained spikes. Raw spans can be compressed to per-minute buckets to bound
-memory. A trace top that is an entry root caller (`isTraceRoot`) able to reach
-the metric top is rejected as an end-to-end cascade symptom, and service
-names are compared canonically (`serviceTopologyKey`, e.g. `frontend` and
-`frontendservice`).
+when trace evidence is decisive: one service shows an isolated spike
+(post/pre ratio >= `minTraceRatio`, default 2; relative margin >=
+`minTraceMargin`, default 0.4), it differs from the metric top, and the
+metric top-1/top-2 relative margin is below `ambiguousMargin` (default 0.5).
+
+Two trace evidence levels are available:
+
+- **Operation-level call-tree buckets** (`bucketTraceOperations`): spans are
+  linked by `(traceId, spanId, parentSpanId)` into call trees. A span with a
+  different-service child is a client call whose network time is attributed
+  to the longest different-service child's service keyed by the client
+  operation; every other span contributes server self time to its own service
+  and operation. `traceOperationShiftsFromBuckets` computes per-operation
+  post/pre mean ratios and ranks each service by
+  `max(self ratio) × max(network ratio)`. When operation buckets yield
+  shifts they take precedence over legacy buckets, and they may also relax
+  the ambiguity gate for a strictly downstream callee when the metric top's
+  own operation ratio is below `traceMetricTopCalmRatio` (default 2).
+- **Legacy worst-case buckets** (`bucketTraceSpans`): per-minute maximum span
+  durations distilled into each window's `traceBucketQuantile` quantile
+  (default 0.95), using only the strict ambiguity gate.
+
+Raw spans can be compressed to per-minute buckets to bound memory. A trace
+top that is an entry root caller (`isTraceRoot`) able to reach the metric top
+is rejected as an end-to-end cascade symptom, and service names are compared
+canonically (`serviceTopologyKey`, e.g. `frontend` and `frontendservice`).
 
 `RobustScorer` discounts downward median shifts by `negativeShiftWeight`
 (default 0.5): a falling resource/workload metric is often a traffic
 side-effect of an upstream fault, whereas rising resource and latency shifts
-are direct stress signatures; `score(s) = Σ raw(c) · weight(c)`.
+are direct stress signatures; `score(s) = Σ raw(c) · weight(c)`. The relative
+dispersion floor `minScaleFraction` defaults to 0.3 of the baseline median,
+so shifts smaller than 30% map to rawScore < 1 and heavy-tailed latency
+columns cannot drown out multi-metric resource evidence.
 
 Optional log entries are scored deterministically by `localizeLogRootCause`
 (template normalization, novel-template line frequency and restart
@@ -1136,18 +1154,19 @@ top-1/top-2 margin >= `logMinMargin` (default 0.5; reduced by
 `logDownstreamMarginDiscount`, default 0.1, when the log top is a downstream
 callee of the baseline top; a downstream callee can also pass with score >=
 `logDownstreamMinScore`, default 0.5, when its margin meets the full
-`logMinMargin`), metric and trace do not already agree on the
-same top-1 (`logConsensusVeto`, default true), and — when the log top differs
+`logMinMargin`), trace evidence does not independently corroborate the
+metric top-1 with ratio >= `minTraceRatio` (`logConsensusVeto`, default
+true), and — when the log top differs
 from the baseline top — the log top shows restart evidence or is a downstream
 callee in the optional call topology (`logRequireRestartForOverride`, default
 true). With directed topology edges (`TraceTopology`), a log top called by
 the baseline top wins as a downstream callee; a log top that calls the
 baseline top is rejected as an upstream cascade symptom. Topology JSON from
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
-falls back to cross-service `parentSpanID` edges. On RE3 this raises AC@1
-from 60.0% to 100.0% (Avg@5 0.769 → 1.000) with 36 overrides and 0
-regressions; on RE2 AC@1 improves from metric 94.1% → 95.9% (metric + trace)
-→ 97.8% (+ logs; loss 91.1%, 41/45).
+falls back to cross-service `parentSpanID` edges. On RE3 the log stage reaches
+100.0% AC@1 / AC@3 / AC@5 (Avg@5 1.000) with 49 overrides and 0 regressions;
+on RE2 AC@1 improves from metric 94.8% → 99.3% (metric + trace) → 99.6%
+(+ logs; loss family 100.0%, 45/45).
 `resolveGrpcPeerService`, `serviceTopologyKey`, `isTraceReachable` and
 `isTraceRoot` are exported for building and querying the topology graph.
 
@@ -1156,8 +1175,8 @@ import {
   RobustScorer,
   MultiSourceScorer,
   bucketTraceSpans,
+  bucketTraceOperations,
   localizeLogRootCause,
-  resolveGrpcPeerService,
   isTraceReachable,
   isTraceRoot,
   LLMServiceAdjudicator,
@@ -1169,10 +1188,11 @@ const scorer = new RobustScorer();               // linear default since 1.3.0
 const metric = scorer.scoreMatrix(data, columnNames, { splitIndex });
 
 const buckets = bucketTraceSpans(spans, 60_000);
+const operationBuckets = bucketTraceOperations(spans, 60_000);
 const logEvidence = localizeLogRootCause(logs, splitTimeMs);
 const topology = [{ caller: 'frontend', callee: 'cartservice' }];
 const fused = new MultiSourceScorer().score(
-  metric.ranking, buckets, splitTimeMs, logs, topology,
+  metric.ranking, buckets, splitTimeMs, logs, topology, operationBuckets,
 );
 // fused.ranking, fused.source, fused.overridden, fused.logTop,
 // fused.logTopologyRelation ('downstream' | 'upstream' | null), fused.reason

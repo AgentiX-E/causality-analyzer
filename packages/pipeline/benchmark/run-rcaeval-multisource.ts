@@ -14,6 +14,7 @@
  *     --suite <name>     suite filter: RE1 | RE2 | RE3 (default: RE3)
  *     --split <mode>     oracle (inject_time) | detect (CUSUM) (default: detect)
  *     --traces <file>    trace bucket JSON from export-rcaeval-traces.py
+ *     --trace-operations <file> optional operation-level trace buckets JSON
  *     --edges <file>     optional per-case call topology JSON (gRPC or parentSpanID edges)
  *     --logs <dir>       per-case log JSON directory from export-rcaeval-logs.py
  *     --cache <dir>      binary metric cache directory (default: <datasetDir>/../rcaeval-cache)
@@ -27,7 +28,9 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { RobustScorer } from '../src/analyze/robust-scorer.js';
 import { MultiSourceScorer } from '../src/analyze/multi-source.js';
-import type { TraceBuckets, TraceCallEdge } from '../src/analyze/multi-source.js';
+import type {
+  TraceBuckets, TraceCallEdge, TraceOperationBuckets,
+} from '../src/analyze/multi-source.js';
 import type { LogEntry } from '../src/analyze/log-localizer.js';
 
 interface MsRunnerOptions {
@@ -36,6 +39,7 @@ interface MsRunnerOptions {
   suite: string;
   split: 'oracle' | 'detect';
   tracesFile: string;
+  traceOperationsFile: string;
   edgesFile: string;
   logsDir: string;
   cacheDir: string;
@@ -54,6 +58,7 @@ function parseArgs(argv: string[]): MsRunnerOptions {
     suite: flag('suite', 'RE3'),
     split: flag('split', 'detect') === 'oracle' ? 'oracle' : 'detect',
     tracesFile: flag('traces', ''),
+    traceOperationsFile: flag('trace-operations', ''),
     edgesFile: flag('edges', ''),
     logsDir: flag('logs', ''),
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
@@ -122,6 +127,7 @@ interface MsCaseResult {
   logRank: number | null;
   logTopologyRelation: 'downstream' | 'upstream' | null;
   traceOverridden: boolean;
+  traceOperationShifts: number;
   logOverridden: boolean;
   logVetoed: boolean;
   reason: string;
@@ -200,6 +206,7 @@ function renderMarkdown(
     '## Evidence diagnostics',
     '',
     `- Cases with trace data: ${results.filter(r => r.traceTop !== null).length}/${results.length}`,
+    `- Cases with operation-level trace evidence: ${results.filter(r => r.traceOperationShifts > 0).length}/${results.length} (${opts.traceOperationsFile ? 'enabled' : 'not supplied'})`,
     `- Cases with log data: ${logCases.length}/${results.length}`,
     `- Standalone log localizer top-1 accuracy: ${logCases.filter(r => r.logRank === 1).length}/${logCases.length}`,
     `- Metric+trace overrides: ${traceOverrides.length} (fixed top-1: ${traceFixed}, broke top-1: ${traceBroke})`,
@@ -276,6 +283,16 @@ function main(): void {
     process.exit(1);
   }
   const traceBuckets = JSON.parse(readFileSync(opts.tracesFile, 'utf-8')) as Record<string, TraceBuckets>;
+  let operationByCase: Record<string, TraceOperationBuckets> = {};
+  if (opts.traceOperationsFile) {
+    if (!existsSync(opts.traceOperationsFile)) {
+      console.error(`Trace operations file not found: ${opts.traceOperationsFile}`);
+      process.exit(1);
+    }
+    operationByCase = JSON.parse(
+      readFileSync(opts.traceOperationsFile, 'utf-8'),
+    ) as Record<string, TraceOperationBuckets>;
+  }
   let topologyByCase: Record<string, Array<[string, string]>> = {};
   if (opts.edgesFile) {
     if (!existsSync(opts.edgesFile)) {
@@ -326,11 +343,21 @@ function main(): void {
     const timeStart = entry.timeStart ?? entry.injectTime;
     const timeStep = entry.timeStep && entry.timeStep > 0 ? entry.timeStep : 1;
     const splitTimeMs = (timeStart + split * timeStep) * 1000;
-    const traceOnly = multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs);
+    const operationBuckets = opts.traceOperationsFile
+      ? operationByCase[entry.caseId]
+      : undefined;
     const logs = opts.logsDir ? loadLogEntries(opts.logsDir, entry.caseId) : undefined;
     const topology = loadTopology(topologyByCase[entry.caseId]);
+    const traceOnly = multi.score(
+      metricRanking,
+      traceBuckets[entry.caseId],
+      splitTimeMs,
+      undefined,
+      topology,
+      operationBuckets,
+    );
     const fused = logs !== undefined
-      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs, topology)
+      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs, topology, operationBuckets)
       : traceOnly;
     const gt = toService(entry.rootCauseService);
 
@@ -355,6 +382,7 @@ function main(): void {
       logRank: fused.logTop ? rankOf(fused.logEvidence?.ranking ?? [], gt) : null,
       logTopologyRelation: fused.logTopologyRelation ?? null,
       traceOverridden: traceOnly.overridden,
+      traceOperationShifts: fused.traceOperationShifts?.length ?? 0,
       logOverridden: fused.source === 'log' && fused.overridden,
       logVetoed: fused.reason.includes('vetoed'),
       reason: fused.reason,

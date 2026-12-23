@@ -16,7 +16,7 @@
 |---------|:---:|:---:|:---:|
 | Causal Discovery | ✗ | 10 algos | **28+ algos** (PC/FCI/GES/BOSS/GFCI/RFCI/LiNGAM/NOTEARS/DAGMA/GOLEM/Grow-Shrink/KCI/RCD/CD-NOD/MVPC/GRaSP/TS-ICD/PCMCI+ …) |
 | Causal Inference | ✓ | ✗ | **Backdoor (5 variants)/IV/PS/DR/Frontdoor** |
-| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer (RCAEval 96.5% AC@1) + trace/log fusion + LLM adjudication** |
+| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer + operation-level trace & log fusion (RCAEval 97.4% AC@1) + LLM adjudication** |
 | do-Calculus | ✓ | ✗ | **Full recursive ID algorithm + hedge criterion** |
 | SCM + Counterfactuals | ✓ | ✗ | **ANM/PN + auto-assign + abduction framework** |
 | Bayesian Networks | ✗ | ✗ | **5 inference engines + Dirichlet learning** |
@@ -29,7 +29,7 @@
 | Model Serialization | ✗ | ✗ | **CausalGraph + SCM + FFNMechanism JSON** |
 | Graph Similarity | ✗ | ✗ | **Causal structural fingerprint + Cosine** |
 | Deterministic Evaluation | ✗ | ✗ | **Versioned probe matrix + evidence artifact + ablation protocol** |
-| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4436) + Playwright E2E + Neo4j** |
+| CI Quality | Basic | None | **Lint(6 pkgs) + Build(6) + Test(4464) + Playwright E2E + Neo4j** |
 
 ## Quick Start
 
@@ -155,7 +155,7 @@ npx --package @agentix-e/causality-analyzer-pipeline causal-analyzer evaluate \
 ```bash
 pnpm install
 pnpm run --filter @agentix-e/causality-analyzer-core build
-pnpm -r test       # 4436 tests (426 core + 3705 pipeline + 44 embed + 25 browser + 78 remote + 158 visual)
+pnpm -r test       # 4464 tests (426 core + 3733 pipeline + 44 embed + 25 browser + 78 remote + 158 visual)
 pnpm -r lint       # ESLint, 6 packages, 0 errors
 ```
 

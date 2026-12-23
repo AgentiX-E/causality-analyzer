@@ -276,10 +276,13 @@ console.log(consolidated.rootCauses); // Top-5 across all modalities
 
 Scores every service from the pre/post anomaly split of each metric column:
 median shift normalized by the interquartile range (MAD/std fallback), plus
-a relative dispersion floor (`minScaleFraction = 0.08`) to avoid amplifying
-flat counters. The default aggregation sums the per-column normalized shifts
-and the default transform is `linear` (v1.3.0) — `sqrt` and `log1p` remain
-optionally available for extremely spiky signals. Downward shifts (post
+a relative dispersion floor (`minScaleFraction = 0.3`) to avoid amplifying
+flat counters: shifts smaller than 30% of the baseline median map to
+rawScore < 1, which keeps heavy-tailed latency columns from drowning out
+multi-metric resource evidence. The default aggregation sums the per-column
+normalized shifts and the default transform is `linear` (v1.3.0) — `sqrt`
+and `log1p` remain optionally available for extremely spiky signals.
+Downward shifts (post
 median below the baseline median) are scaled by `negativeShiftWeight`
 (default `0.5`, clamped to `[0, 1]`): falling resource/workload usage is
 often a traffic side-effect of an upstream fault, while rising resource and
@@ -292,7 +295,7 @@ import { RobustScorer } from '@agentix-e/causality-analyzer-pipeline';
 const scorer = new RobustScorer({
   transform: 'linear',
   aggregation: 'sum',
-  minScaleFraction: 0.08,
+  minScaleFraction: 0.3,
   negativeShiftWeight: 0.5,
 });
 const result = scorer.scoreMatrix(data, columnNames, { splitIndex });
@@ -306,28 +309,42 @@ console.log(result.ranking.slice(0, 3));
 
 **Family:** Metric + trace + deterministic log fusion with conservative gating
 
-Upgrades a metric ranking with trace robust-peak latency only when the metric
-decision is ambiguous **and** the trace evidence shows an isolated spike:
+Upgrades a metric ranking with trace latency evidence only when the metric
+decision is ambiguous (or, for operation evidence, a calm metric top is an
+upstream caller of a strictly downstream trace spike) **and** the trace
+evidence shows an isolated spike:
 
 | Condition | Default | Meaning |
 |-----------|---------|---------|
-| `ambiguousMargin` | `0.5` | metric top-1/top-2 relative margin must be below this |
-| `minTraceRatio` | `2` | post/pre robust-peak span duration ratio must be at least this |
+| `ambiguousMargin` | `0.5` | metric top-1/top-2 relative margin must be below this unless the calm-caller rule applies |
+| `minTraceRatio` | `2` | post/pre trace ratio must be at least this |
 | `minTraceMargin` | `0.4` | relative margin between the top two trace ratios |
-| `minSamplesPerWindow` | `5` | spans required in both pre and post windows |
+| `minSamplesPerWindow` | `5` | samples required in both pre and post windows |
 | `bucketMs` | `60000` | bucket width used when compressing raw spans |
-| `traceBucketQuantile` | `0.95` | quantile of per-minute worst-case bucket maxima used as each window's robust peak |
+| `traceBucketQuantile` | `0.95` | quantile of per-minute worst-case bucket maxima used as each window's legacy robust peak |
+| `traceMetricTopCalmRatio` | `2` | maximum operation ratio of the metric top for the downstream-callee relaxation |
 
 Raw spans are compressed per minute before scoring, so peak memory stays
-bounded and callers can stream spans into `bucketTraceSpans`. Each window's
-robust peak is a linearly interpolated quantile (`traceBucketQuantile`,
-default 0.95) of its per-minute maximum durations, suppressing single-bucket
-outliers without erasing sustained latency spikes. Confident metric rankings
-are never overridden. A trace top that is an entry root caller (`isTraceRoot`:
-no incoming edges, at least one outgoing edge) and can reach the metric top
-through the call topology is rejected as an end-to-end cascade symptom, and
-service names are compared canonically via `serviceTopologyKey` across metric,
-trace and log rankings.
+bounded and callers can stream spans into `bucketTraceSpans` or
+`bucketTraceOperations`. Operation-level buckets split each span over the call
+tree into server self time (`duration − summed child durations`, attributed to
+the span's own service) and client network time (`duration − summed
+different-service child durations`, attributed to the longest
+different-service child's service and keyed by the client operation); spans
+are linked by `(traceId, spanId, parentSpanId)`. `traceOperationShiftsFromBuckets`
+computes per-operation `(postMean + 1) / (preMean + 1)` ratios in each
+channel, ranks each service by `max(self ratio) × max(network ratio)`, and
+requires at least `minSamplesPerWindow` spans in both windows per channel.
+Operation evidence takes precedence over legacy buckets when it yields at
+least one shift; legacy bucket windows use the `traceBucketQuantile` robust
+peak of per-minute maximum durations. Confident metric rankings are never
+overridden unless operation evidence shows the metric top's own operation
+ratio below `traceMetricTopCalmRatio` and the trace top is its strictly
+downstream callee in directed topology. A trace top that is an entry root
+caller (`isTraceRoot`: no incoming edges, at least one outgoing edge) and can
+reach the metric top through the call topology is rejected as an end-to-end
+cascade symptom, and service names are compared canonically via
+`serviceTopologyKey` across metric, trace and log rankings.
 
 Optional raw log entries are fused through the deterministic
 `localizeLogRootCause` localizer (no LLM tokens):
@@ -344,7 +361,7 @@ Optional raw log entries are fused through the deterministic
 | `logMinMargin` | `0.5` | minimum log top-1/top-2 margin required for an override |
 | `logDownstreamMarginDiscount` | `0.1` | margin discount when the log top is a downstream callee of the baseline top |
 | `logDownstreamMinScore` | `0.5` | lower score threshold for a downstream callee whose margin meets the undiscounted `logMinMargin` |
-| `logConsensusVeto` | `true` | veto log overrides when metric and trace agree on the top-1 |
+| `logConsensusVeto` | `true` | veto log overrides when trace evidence corroborates the metric top-1 with ratio >= `minTraceRatio` |
 | `logRequireRestartForOverride` | `true` | require restart evidence (or a downstream topology relation) before replacing a different baseline top-1 |
 
 Log entries are split at
@@ -362,7 +379,8 @@ it clears both log thresholds: score ≥ `logMinScore` with margin ≥
 a downstream callee of the baseline top, clamped at 0), or — for a downstream
 callee — score ≥ `logDownstreamMinScore` with margin ≥ the undiscounted
 `logMinMargin`. The baseline must also not be protected by cross-source
-consensus (canonical metric top-1 equal to canonical trace top-1), and — when
+consensus (canonical metric top-1 equal to canonical trace top-1 with a
+corroborating trace ratio >= `minTraceRatio`), and — when
 the log top differs from the baseline top — the log top shows restart
 evidence or is a downstream callee of the baseline top in the supplied call
 topology. The recursive metric+trace evaluation inside log gating receives
@@ -381,27 +399,34 @@ operation names (`hipstershop.CartService/GetCart` → `cartservice`),
 `serviceTopologyKey` normalizes names, `isTraceRoot` identifies entry caller
 roots and `isTraceReachable` runs a deterministic BFS over the edges.
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges when
-present and otherwise derives cross-service caller→callee edges from the
-`parentSpanID` hierarchy. Ties break by service name (code-point order),
-keeping results deterministic.
+present, otherwise derives cross-service caller→callee edges from the
+`parentSpanID` hierarchy, and optionally exports the operation-level call-tree
+bucket JSON (`{caseId: {service: {operation: [[ts, selfSum, selfCount,
+netSum, netCount], ...]}}}`) consumed as the sixth argument of `score()` /
+`--trace-operations` in the benchmark runner. Ties break by service name
+(code-point order), keeping results deterministic.
 
 ```typescript
 import {
   MultiSourceScorer,
   bucketTraceSpans,
+  bucketTraceOperations,
   traceShiftsFromBuckets,
+  traceOperationShiftsFromBuckets,
   localizeLogRootCause,
   normalizeLogTemplate,
   isTraceRoot,
 } from '@agentix-e/causality-analyzer-pipeline';
 
 const buckets = bucketTraceSpans(spans, 60_000);        // TraceBuckets
+const opBuckets = bucketTraceOperations(spans, 60_000); // TraceOperationBuckets
 const shifts = traceShiftsFromBuckets(buckets, splitTimeMs, 5, 60_000, 0.95);
+const opShifts = traceOperationShiftsFromBuckets(opBuckets, splitTimeMs, 5, 60_000);
 const logEvidence = localizeLogRootCause(logs, splitTimeMs);
 
 const scorer = new MultiSourceScorer({ ambiguousMargin: 0.5, minTraceRatio: 2 });
 const topology = [{ caller: 'frontend', callee: 'cartservice' }];
-const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs, topology);
+const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs, topology, opBuckets);
 console.log(
   fused.ranking, fused.source, fused.overridden,
   fused.logTop, fused.logTopologyRelation, fused.reason,
@@ -410,10 +435,12 @@ console.log(
 
 `score()` returns the final `ranking`, whether it was `overridden`,
 `source` (`metric` / `trace` / `log` / `none`), the margins used by the gate,
-all `traceShifts`, optional `logTop` / `logMargin` / `logEvidence` /
+all `traceShifts`, optional `traceOperationShifts` (present when operation
+buckets yielded shifts), optional `logTop` / `logMargin` / `logEvidence` /
 `logTopologyRelation` (`downstream` / `upstream` / `null`), and a
 human-readable `reason` for audits. Without `logs` the call is identical to
-the metric + trace fusion contract.
+the metric + trace fusion contract; without operation buckets the legacy
+bucket contract is unchanged.
 
 The same fusion is available through the high-level agent API by passing
 `traceBuckets` and/or `logs` together with `splitTimeMs`:
