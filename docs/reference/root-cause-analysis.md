@@ -471,10 +471,21 @@ callers can audit which modality produced the top-1.
 `LLMServiceAdjudicator` asks a configured `LLMProvider` to choose among the
 top statistical candidates when the metric margin is small. The prompt only
 contains candidate metadata (service name, score, share, top metric
-contributions) — never raw series or ground-truth labels. Any provider
+contributions, and the pre/post window medians of those metrics when the
+caller supplies them) — never raw series or ground-truth labels. Any provider
 failure, non-JSON response or out-of-list choice falls back to the
 statistical top-1 with `usedFallback: true`, so the component can only be as
 harmful as the model output it is allowed to accept.
+
+Overrides must also clear an evidence-dominance check: the chosen
+candidate's strongest single-metric `rawScore` must be at least
+`minEvidenceRatio` (default `1`) times the statistical leader's, otherwise
+the proposal is rejected and the leader is kept (`usedFallback: true`). The
+prompt itself is fault-aware and conservative: candidates default to rank 1,
+overrides cannot be justified by a guessed call direction, network faults
+(`loss`, `delay`) weight latency/error evidence over resource counters, and
+resource faults (`cpu`, `mem`, `diskio`) weight the matching own-resource
+metric.
 
 Completion budgets adapt to model capability: 220 tokens for chat models and
 1,024 tokens when `reasoning` is enabled, because reasoning tokens consume
@@ -506,7 +517,10 @@ if (adjudicator.isConfigured) {
 
 `buildAdjudicationMessages(input, maxCandidates, maxMetricsPerCandidate)` is
 exported for prompt inspection and token-budget tests without a network call.
-Providers are pluggable (`deepseek`, `zhipu`, `openai-compatible`) and API
-keys are read from environment variables only.
+The benchmark runner (`benchmark/run-rcaeval-llm.ts`) records each decision's
+`llmConfidence` and `llmRationale` in its JSON report so overrides can be
+audited alongside the statistical ranking. Providers are pluggable
+(`deepseek`, `zhipu`, `openai-compatible`) and API keys are read from
+environment variables only.
 
 [← Back to User Guide](../user-guide.md)

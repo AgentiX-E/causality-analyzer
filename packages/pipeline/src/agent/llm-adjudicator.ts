@@ -89,6 +89,13 @@ export interface LLMAdjudicatorConfig {
   temperature?: number;
   /** Maximum rationale length kept in the result (default: 240). */
   maxRationaleChars?: number;
+  /**
+   * Minimum ratio between the chosen candidate's strongest single-metric
+   * `rawScore` and the statistical leader's. Proposals below this ratio
+   * contradict the peak metric evidence and fall back to the leader
+   * (default: 1, i.e. the chosen candidate must at least match the leader).
+   */
+  minEvidenceRatio?: number;
 }
 
 const DEFAULT_MAX_CANDIDATES = 5;
@@ -97,6 +104,7 @@ const DEFAULT_MAX_TOKENS = 220;
 const DEFAULT_REASONING_MAX_TOKENS = 1024;
 const MAX_RETRY_MAX_TOKENS = 2048;
 const DEFAULT_MAX_RATIONALE_CHARS = 240;
+const DEFAULT_MIN_EVIDENCE_RATIO = 1;
 
 const ZERO_USAGE: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
 
@@ -179,12 +187,22 @@ export function buildAdjudicationMessages(
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
     '- Metric values show the median before->after the incident onset.',
-    '- A service whose own resource metrics (cpu, mem, diskio) shift strongly is a stronger root cause than a service that only shows propagated latency or errors.',
-    '- Prefer the service that best explains the other anomalous candidates rather than a downstream victim.',
+    '- Default to candidate 1 unless another candidate has clearly stronger direct metric evidence; never override from a guessed call direction.',
+    '- For loss or delay faults, latency and error shifts are primary evidence; CPU or memory shifts may be absent or secondary.',
+    '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
 
   return { system, user: lines.join('\n'), shown };
+}
+
+/** Strongest finite single-metric raw score for a candidate (0 when absent). */
+function peakRawScore(candidate: AdjudicationCandidate): number {
+  let peak = 0;
+  for (const metric of candidate.topMetrics) {
+    if (Number.isFinite(metric.rawScore) && metric.rawScore > peak) peak = metric.rawScore;
+  }
+  return peak;
 }
 
 /** Extract the first JSON object from a model reply, tolerating code fences. */
@@ -216,6 +234,7 @@ export class LLMServiceAdjudicator {
   private readonly reasoning: boolean;
   private readonly temperature: number;
   private readonly maxRationaleChars: number;
+  private readonly minEvidenceRatio: number;
 
   constructor(config: LLMAdjudicatorConfig) {
     this.provider = config.provider;
@@ -226,6 +245,10 @@ export class LLMServiceAdjudicator {
       ?? (this.reasoning ? DEFAULT_REASONING_MAX_TOKENS : DEFAULT_MAX_TOKENS);
     this.temperature = config.temperature ?? 0;
     this.maxRationaleChars = config.maxRationaleChars ?? DEFAULT_MAX_RATIONALE_CHARS;
+    const ratio = config.minEvidenceRatio;
+    this.minEvidenceRatio = typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0
+      ? ratio
+      : DEFAULT_MIN_EVIDENCE_RATIO;
   }
 
   /** True when the injected provider has credentials and can serve requests. */
@@ -304,6 +327,18 @@ export class LLMServiceAdjudicator {
     const match = shown.find(c => c.service.toLowerCase() === proposed.toLowerCase());
     if (!match) {
       return fallback(`service not in candidate list: ${proposed || '(empty)'}`, usage, latencyMs);
+    }
+    if (match.service !== top.service) {
+      const chosenPeak = peakRawScore(match);
+      const leaderPeak = peakRawScore(top);
+      if (chosenPeak < leaderPeak * this.minEvidenceRatio) {
+        return fallback(
+          `override rejected: ${match.service} peak raw ${num(chosenPeak)} is below ` +
+          `${top.service} peak raw ${num(leaderPeak)}`,
+          usage,
+          latencyMs,
+        );
+      }
     }
 
     return {

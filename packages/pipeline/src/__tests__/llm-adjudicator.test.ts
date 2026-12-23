@@ -70,6 +70,9 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('a_cpu (raw=4.20, score=2.10, scale=iqr)');
     expect(out.user).toContain('a_mem (raw=2.20, score=1.10, scale=floor)');
     expect(out.user).toContain('2. b score=3.10 share=0.50');
+    expect(out.user).toContain('Default to candidate 1');
+    expect(out.user).toContain('loss or delay faults');
+    expect(out.user).toContain('cpu, mem or diskio faults');
     expect(out.shown.map(c => c.service)).toEqual(['a', 'b']);
   });
 
@@ -175,7 +178,10 @@ describe('LLMServiceAdjudicator', () => {
       system: 'Sock Shop',
       candidates: [
         candidate('alpha', 3, { confidence: 0.6 }),
-        candidate('Beta', 2, { confidence: 0.4 }),
+        candidate('Beta', 2, {
+          confidence: 0.4,
+          topMetrics: [{ column: 'Beta_cpu', score: 2, rawScore: 6, scaleSource: 'iqr' }],
+        }),
       ],
     });
     expect(decision).toMatchObject({
@@ -331,7 +337,14 @@ describe('LLMServiceAdjudicator', () => {
       };
     });
     const decision = await new LLMServiceAdjudicator({ provider, reasoning: true })
-      .adjudicate({ candidates: [candidate('a', 2), candidate('b', 1)] });
+      .adjudicate({
+        candidates: [
+          candidate('a', 2),
+          candidate('b', 1, {
+            topMetrics: [{ column: 'b_cpu', score: 1, rawScore: 4, scaleSource: 'iqr' }],
+          }),
+        ],
+      });
     expect(decision.service).toBe('b');
     expect(decision.usedFallback).toBe(false);
     expect(decision.usage).toEqual({ promptTokens: 210, completionTokens: 260, totalTokens: 470 });
@@ -378,5 +391,71 @@ describe('LLMServiceAdjudicator', () => {
     expect(decision.usedFallback).toBe(true);
     expect(decision.error).toBe('invalid JSON response');
     expect(provider.requests).toHaveLength(1);
+  });
+
+  it('rejects an override that contradicts the peak raw metric evidence', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.9, reason: 'guess' })),
+    );
+    const adj = new LLMServiceAdjudicator({ provider });
+    const decision = await adj.adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_latency-90', score: 4, rawScore: 9, scaleSource: 'floor' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: 5, scaleSource: 'floor' }] }),
+      ],
+    });
+    expect(decision.service).toBe('a');
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.error).toContain('override rejected: b peak raw 5.00 is below a peak raw 9.00');
+    expect(decision.usage.totalTokens).toBe(100);
+  });
+
+  it('accepts an override supported by an equal or stronger peak raw score', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'larger raw spike' })),
+    );
+    const decisions = [];
+    for (const raw of [9, 12]) {
+      decisions.push(await new LLMServiceAdjudicator({ provider }).adjudicate({
+        candidates: [
+          candidate('a', 4, { topMetrics: [{ column: 'a_latency-90', score: 4, rawScore: 9, scaleSource: 'floor' }] }),
+          candidate('b', 3, { topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: raw, scaleSource: 'floor' }] }),
+        ],
+      }));
+    }
+    for (const decision of decisions) {
+      expect(decision.service).toBe('b');
+      expect(decision.usedFallback).toBe(false);
+      expect(decision.confidence).toBe(0.8);
+    }
+  });
+
+  it('honours a custom evidence ratio and ignores non-finite raw scores', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.7, reason: 'x' })),
+    );
+    const strict = await new LLMServiceAdjudicator({ provider, minEvidenceRatio: 1.5 }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 10, scaleSource: 'iqr' }] }),
+        candidate('b', 3, {
+          topMetrics: [
+            { column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' },
+            { column: 'b_mem', score: 1, rawScore: Number.NaN, scaleSource: 'none' },
+          ],
+        }),
+      ],
+    });
+    expect(strict.service).toBe('a');
+    expect(strict.usedFallback).toBe(true);
+    expect(strict.error).toContain('override rejected');
+
+    const noEvidence = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 1, { topMetrics: [] }),
+        candidate('b', 0.5, { topMetrics: [] }),
+      ],
+    });
+    expect(noEvidence.service).toBe('b');
+    expect(noEvidence.usedFallback).toBe(false);
   });
 });

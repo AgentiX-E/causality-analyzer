@@ -254,7 +254,7 @@ function renderReport(opts: LlmRunnerOptions, cases: RankedCase[], model: string
     `- Base on subset: AC@1 ${pct(adjBase.ac1)}, Avg@5 ${adjBase.avg5.toFixed(3)}`,
     `- After LLM on subset: AC@1 ${pct(adjFinal.ac1)}, Avg@5 ${adjFinal.avg5.toFixed(3)}`,
     `- Overrides: ${overridden.length} (corrected ${corrected.length}, broken ${broken.length})`,
-    `- Fallbacks (API/parse failures): ${failures}`,
+    `- Fallbacks / rejected overrides: ${failures}`,
     ...(overridden.length > 0
       ? [
         '',
