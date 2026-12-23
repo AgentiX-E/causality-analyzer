@@ -154,10 +154,17 @@ export interface LLMAdjudicatorConfig {
    * (default: 1, i.e. the chosen candidate must at least match the leader).
    */
   minEvidenceRatio?: number;
+  /**
+   * For code-fault hints overriding a downward-dominated leader, the chosen
+   * candidate's strongest direct (non-latency) rising raw score must reach
+   * this fraction of the leader's peak raw score (default: 0.75).
+   */
+  codeFaultDownwardLeaderMinRatio?: number;
 }
 
 const DEFAULT_MAX_CANDIDATES = 5;
 const DEFAULT_MAX_METRICS = 3;
+const DEFAULT_CODE_FAULT_DOWNWARD_RATIO = 0.75;
 const DEFAULT_MAX_TOKENS = 220;
 const DEFAULT_REASONING_MAX_TOKENS = 1024;
 const MAX_RETRY_MAX_TOKENS = 2048;
@@ -363,6 +370,22 @@ function risingPeakScore(candidate: AdjudicationCandidate): number {
 }
 
 /** Absolute p50 median change when both windows are available. */
+/**
+ * Strongest single-metric raw score backed by a rising median on a direct
+ * own-service metric (cpu, mem, diskio, socket, error, workload). Latency
+ * columns are excluded because callers inherit callee latency too.
+ */
+function risingDirectPeakScore(candidate: AdjudicationCandidate): number {
+  let peak = 0;
+  for (const metric of candidate.topMetrics) {
+    if (metricRises(metric) && !/latency/i.test(metric.column) &&
+        Number.isFinite(metric.rawScore) && metric.rawScore > peak) {
+      peak = metric.rawScore;
+    }
+  }
+  return peak;
+}
+
 function latencyMedianDelta(latency: CandidateLatencyEvidence): number | undefined {
   const pre = latency.p50Pre;
   const post = latency.p50Post;
@@ -390,6 +413,7 @@ function overrideRejection(
   chosen: AdjudicationCandidate,
   faultHint: string | undefined,
   minEvidenceRatio: number,
+  codeFaultDownwardRatio = DEFAULT_CODE_FAULT_DOWNWARD_RATIO,
   topology?: TraceTopology | null,
 ): string | null {
   if (chosen.service === top.service) return null;
@@ -398,15 +422,46 @@ function overrideRejection(
   const rawOk = chosenPeak >= leaderPeak * minEvidenceRatio;
   const leaderRising = risingPeakScore(top);
   const chosenRising = risingPeakScore(chosen);
-  // Code-level faults propagate latency/errors upstream: a downstream callee
-  // with meaningful rising evidence may override even a larger caller peak.
+  if (isCodeFaultHint(faultHint)) {
+    // Upstream callers propagate errors and latency from a failing downstream
+    // callee, so a caller with a larger peak must not displace a downstream top.
+    if (topology != null && isTraceReachable(topology, chosen.service, top.service)) {
+      return `override rejected: ${chosen.service} is an upstream caller of ${top.service}`;
+    }
+    // A downstream callee may override an upstream caller when it has rising
+    // direct own-service evidence (latency-only propagation is not enough).
+    if (
+      chosenRising > 0 &&
+      (leaderRising <= 0 || chosenRising >= leaderRising * 0.1) &&
+      isTraceReachable(topology ?? null, top.service, chosen.service)
+    ) {
+      if (risingDirectPeakScore(chosen) <= 0) {
+        return `override rejected: ${chosen.service} rising evidence is latency-only ` +
+          `and lacks rising direct own-service evidence`;
+      }
+      return null;
+    }
+    // A downward-dominated leader may be a genuine root whose own resources
+    // fell; overriding it requires substantial direct rising evidence.
+    if (leaderRising <= 0) {
+      const direct = risingDirectPeakScore(chosen);
+      if (direct <= 0) {
+        return `override rejected: ${chosen.service} lacks rising direct own-service evidence`;
+      }
+      if (direct < leaderPeak * codeFaultDownwardRatio) {
+        return `override rejected: ${chosen.service} direct rising evidence ${num(direct)} is below ` +
+          `${num(leaderPeak * codeFaultDownwardRatio)} (${codeFaultDownwardRatio}x ${top.service} peak)`;
+      }
+    }
+  }
   if (
-    isCodeFaultHint(faultHint) &&
-    chosenRising > 0 &&
-    (leaderRising <= 0 || chosenRising >= leaderRising * 0.1) &&
-    isTraceReachable(topology ?? null, top.service, chosen.service)
+    (faultHint === 'loss' || faultHint === 'delay') &&
+    leaderRising > 0 &&
+    topology != null &&
+    isTraceReachable(topology, chosen.service, top.service)
   ) {
-    return null;
+    return `override rejected: ${chosen.service} is an upstream caller of ${top.service} ` +
+      `whose rising evidence dominates caller-inherited latency`;
   }
   if (leaderRising > 0) {
     // Rising evidence is authoritative when both candidates have it: a
@@ -467,6 +522,7 @@ export class LLMServiceAdjudicator {
   private readonly temperature: number;
   private readonly maxRationaleChars: number;
   private readonly minEvidenceRatio: number;
+  private readonly codeFaultDownwardLeaderMinRatio: number;
 
   constructor(config: LLMAdjudicatorConfig) {
     this.provider = config.provider;
@@ -481,6 +537,11 @@ export class LLMServiceAdjudicator {
     this.minEvidenceRatio = typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0
       ? ratio
       : DEFAULT_MIN_EVIDENCE_RATIO;
+    const codeRatio = config.codeFaultDownwardLeaderMinRatio;
+    this.codeFaultDownwardLeaderMinRatio = typeof codeRatio === 'number' &&
+      Number.isFinite(codeRatio) && codeRatio >= 0
+      ? codeRatio
+      : DEFAULT_CODE_FAULT_DOWNWARD_RATIO;
   }
 
   /** True when the injected provider has credentials and can serve requests. */
@@ -560,7 +621,14 @@ export class LLMServiceAdjudicator {
     if (!match) {
       return fallback(`service not in candidate list: ${proposed || '(empty)'}`, usage, latencyMs);
     }
-    const rejection = overrideRejection(top, match, input.faultHint, this.minEvidenceRatio, input.traceTopology);
+    const rejection = overrideRejection(
+      top,
+      match,
+      input.faultHint,
+      this.minEvidenceRatio,
+      this.codeFaultDownwardLeaderMinRatio,
+      input.traceTopology,
+    );
     if (rejection) {
       return fallback(rejection, usage, latencyMs);
     }
@@ -580,7 +648,14 @@ export class LLMServiceAdjudicator {
     } else if (this.reasoning) {
       let bestRisingScore = 0;
       for (const candidate of shown.slice(1)) {
-        if (overrideRejection(top, candidate, input.faultHint, this.minEvidenceRatio, input.traceTopology) !== null) continue;
+        if (overrideRejection(
+          top,
+          candidate,
+          input.faultHint,
+          this.minEvidenceRatio,
+          this.codeFaultDownwardLeaderMinRatio,
+          input.traceTopology,
+        ) !== null) continue;
         const rising = risingPeakScore(candidate);
         if (rising > bestRisingScore) {
           bestRisingScore = rising;

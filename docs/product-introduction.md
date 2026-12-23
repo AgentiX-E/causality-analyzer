@@ -280,7 +280,7 @@ DoWhy (Microsoft, MIT) is the most popular Python causal inference library. It e
 | Browser Support | No | **Yes (WASM + OPFS)** |
 | HTTP API | No (Flask optional) | **Built-in: 9 endpoints, OpenAPI 3.1** |
 | Security | None | **mTLS + Bearer + AES-256-GCM + audit** |
-| Tests | Proprietary CI | **4490 public tests, CI badge** |
+| Tests | Proprietary CI | **4510 public tests, CI badge** |
 | Visualization | matplotlib/graphviz | **Web Components (Lit 3 + Canvas2D)** |
 
 **Key Advantages over DoWhy:**
@@ -324,7 +324,7 @@ causal-js (Kanaries, Apache 2.0, v1) is the **only other TypeScript causal disco
 | Storage | Runtime facades (not full backends) | **3 production storage tiers** |
 | Visualization | No | **Lit 3 Web Components** |
 | HTTP API | No | **9 endpoints + pluggable storage** |
-| Tests | Undocumented | **4490 tests, CI badge** |
+| Tests | Undocumented | **4510 tests, CI badge** |
 | Graph Types | DAG only | **DAG + CPDAG + PAG + MAG** |
 | Latent Confounders | No (no FCI) | **FCI + GFCI + RFCI** |
 | Time Series | No | **PCMCI + tsFCI + VAR-LiNGAM** |
@@ -703,30 +703,38 @@ Lower SHD = better. Benchmarked on Erdős-Rényi random DAGs with linear SEM and
 Evaluated on the public [RCAEval](https://github.com/phamquiluan/RCAEval)
 benchmark (all 735 cases across RE1, RE2, RE3) using the official service-level
 metrics (`AC@k`, `Avg@5`, `service_ranks` normalization) and the official
-`Evaluator` for independent re-scoring. `RobustScorer` v1.4.0 uses median shift
+`Evaluator` for independent re-scoring. `RobustScorer` v1.5.0 uses median shift
 / IQR with a relative dispersion floor (30% of the baseline median), linear
-summation per service, a bounded baseline-latency hierarchy discount
-(`latencyHierarchyDiscount = 0.4`) that discounts high-baseline callers whose
-relative latency shifts inherit downstream degradation while keeping services
-with a broad median (p50) shift exempt, and CUSUM onset detection
-(unsupervised `detect` split). `MultiSourceScorer` adds operation-level
-call-tree trace evidence (self/network split), legacy robust-peak buckets, and
-deterministic log evidence gates described below.
+summation per service, call-hierarchy transfer for `loss`/`delay` faults
+(`callHierarchyTransfer = 0.5`, downstream share/p50 gates and tail-shaped
+caller exclusion; requires a `TraceTopology` and fault hint and is inactive
+by default without topology), a bounded baseline-latency hierarchy discount
+(`latencyHierarchyDiscount = 0.4`) applied after the transfer so
+high-baseline callers do not outrank the degraded downstream service while
+broad p50 shifts remain exempt, and CUSUM onset detection (unsupervised
+`detect` split). `MultiSourceScorer` adds operation-level call-tree trace
+evidence (self/network split), legacy robust-peak buckets, a trace-dominance
+relaxation for confident metric tops, and deterministic log evidence gates
+described below.
 
 | Suite | Cases | AC@1 | AC@3 | AC@5 | Avg@5 |
 |-------|:---:|:---:|:---:|:---:|:---:|
-| RE1 (metric) | 375 | 95.7% | 97.9% | 99.7% | 0.978 |
+| RE1 (metric) | 375 | 98.7% | 99.5% | 99.7% | 0.992 |
 | RE2 (metric + trace + log) | 270 | 99.6% | 99.6% | 100.0% | 0.998 |
 | RE3 (metric + trace + log) | 90 | 100.0% | 100.0% | 100.0% | 1.000 |
-| **All** | **735** | **97.7%** | **98.8%** | **99.9%** | **0.988** |
+| **All** | **735** | **99.2%** | **99.6%** | **99.9%** | **0.994** |
 
-Per-system AC@1: RE1 — Online Boutique 94.4%, Sock Shop 96.0%, Train Ticket
-96.8%; RE2 — 100.0% / 98.9% / 100.0%; RE3 — 100.0% / 100.0% / 100.0%.
+Per-system AC@1: RE1 — Online Boutique 98.4%, Sock Shop 99.2%, Train Ticket
+98.4%; RE2 — 100.0% / 98.9% / 100.0%; RE3 — 100.0% / 100.0% / 100.0%.
 
 Per-fault AC@1 across all suites (120 cases each for CPU/memory/disk/delay/loss,
 45 for socket, 13–26 per code-level family): CPU 100.0%, memory 100.0%, disk
-100.0%, delay 97.5%, loss 88.3%, socket 100.0%, code-level faults f1–f5 100.0%
-each.
+100.0%, delay 98.3%, loss 96.7%, socket 100.0%, code-level faults f1–f5 100.0%
+each. The remaining five RE1 misses are `re1ob_adservice_loss_4`,
+`re1ob_adservice_loss_5`, `re1ss_payment_loss_2`,
+`re1tt_ts-travel-service_delay_2` and `re1tt_ts-travel-service_loss_2`; the
+only RE2 miss is `re2ss_orders_delay_1` (no trace evidence and log score below
+gate).
 
 #### Multi-source trace and log gates
 
@@ -747,10 +755,17 @@ evidence levels:
   (for example `find ts-auth-mongo.user` or a single degraded checkout RPC).
   When operation buckets yield shifts they take precedence over legacy
   buckets. Besides the ambiguity gate, operation evidence may override a
-  confident metric top only when the metric top's own operation ratio stays
-  below `traceMetricTopCalmRatio` (default 2) and the trace top is a strictly
-  downstream callee in directed call topology (`isTraceReachable`), i.e. the
-  metric top is a calm upstream caller of a clearly degraded callee.
+  confident metric top in two guarded cases: (1) `traceMetricTopCalmRatio`
+  (default 2) admits a strictly downstream callee in directed call topology
+  (`isTraceReachable`) when the metric top's own operation ratio is calm, i.e.
+  a calm upstream caller of a clearly degraded callee; (2) the
+  `traceMetricTopDominanceRatio` (default 5) relaxation accepts a trace top
+  that is not a downstream callee when its operation ratio is at least 5x the
+  metric top's ratio (cyclic topology additionally requires the metric top
+  ratio to clear the calm ceiling), covering `loss`/`delay` cases where
+  call-hierarchy transfer inflates a downstream callee's metric score while
+  the caller's own trace latency dominates. Entry-root cascade symptoms
+  (`isTraceRoot`) are always rejected.
 - **Legacy worst-case buckets** (`bucketTraceSpans`): per-minute maximum span
   durations distilled into each window's `traceBucketQuantile` (default 0.95)
   quantile, using the strict ambiguity gate only.
@@ -762,8 +777,8 @@ Service names are compared canonically (`serviceTopologyKey`), so `frontend`
 and `frontendservice` resolve to the same service.
 
 Operation evidence covers 180/270 RE2 cases and 60/90 RE3 cases. On RE2
-metric+trace raises AC@1 from 95.6% to 99.3% (10 trace overrides: all 10
-fixed, 0 broke) and the log stage reaches 99.6%; on RE3 metric+trace is 42.2%
+metric+trace raises AC@1 from 96.3% to 99.3% (8 trace overrides: all 8 fixed,
+0 broke) and the log stage reaches 99.6%; on RE3 metric+trace is 43.3%
 (12 overrides, none corrective and no metric-correct case displaced) and the
 log stage restores all 90 cases to 100.0%.
 
@@ -796,11 +811,11 @@ paths when present and fall back to cross-service `parentSpanID` edges.
 | Suite | Metric+trace AC@1 | + Log AC@1 | + Log Avg@5 | Log overrides (fixed / broke) | Consensus vetoes |
 |-------|:---:|:---:|:---:|:---:|:---:|
 | RE2 | 99.3% | **99.6%** | **0.998** | 1 (1 / 0) | 4 |
-| RE3 | 42.2% | **100.0%** | **1.000** | 52 (52 / 0) | 0 |
+| RE3 | 43.3% | **100.0%** | **1.000** | 51 (51 / 0) | 0 |
 
 On RE3 the standalone log localizer ranks the true root cause first in
-90/90 cases, and fused AC@1, AC@3 and AC@5 are all 100.0% (52 overrides, 0
-regressions; 10 downstream topology resolutions, 0 upstream vetoes). This
+90/90 cases, and fused AC@1, AC@3 and AC@5 are all 100.0% (51 overrides, 0
+regressions; 7 downstream topology resolutions, 0 upstream vetoes). This
 deterministic result exceeds the strongest published log-only agent result on
 RE3, Sherlogs (92.2% AC@1 / 100% AC@3 / MRR 0.954 with Gemini 2.5 Flash),
 with zero LLM tokens, and TORAI and EventADL (RCAEval FSE 2026) are the
@@ -808,8 +823,8 @@ leading published multi-source baselines on the same suite. LLM-agent
 workflows also score well on subsets: GALA (2025) reports 42.22% AC@1 on the
 RCAEval RE2 Online Boutique subset with a BARO backbone and GPT-4.1-mini,
 while our deterministic pipeline reaches 100.0% AC@1 (90/90) on that subset
-and 99.6% on full RE2. RE2 gains +0.3
-AC@1 points over metric+trace (95.6% metric → 99.3% trace → 99.6% fused) with
+and 99.6% on full RE2. RE2 gains +3.3
+AC@1 points over metric-only (96.3% metric → 99.3% trace → 99.6% fused) with
 no overall regression, and RE1 is untouched by trace/log evidence (no
 trace/log data).
 
@@ -822,12 +837,15 @@ official evaluator (oracle onset split):
 | Method | AC@1 | AC@3 | AC@5 | Avg@5 | CPU AC@1 | MEM AC@1 | DISK AC@1 | DELAY AC@1 | LOSS AC@1 |
 |--------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | BARO (official code) | 71.5% | 90.9% | 96.3% | 0.878 | 82.7% | 90.7% | 74.7% | 61.3% | 48.0% |
-| **causality-analyzer (RobustScorer v1.4.0)** | **95.5%** | **97.9%** | **99.7%** | **0.977** | **100.0%** | **100.0%** | **100.0%** | **97.3%** | **80.0%** |
+| **causality-analyzer (RobustScorer v1.5.0 + topology fixture)** | **98.4%** | **99.5%** | **99.7%** | **0.991** | **100.0%** | **100.0%** | **100.0%** | **98.7%** | **93.3%** |
 
 BARO is the strongest published metric-based RCA baseline on RCAEval; our
-scorer improves Avg@5 by +0.099 and AC@1 by +24.0 points on RE1 under the
-identical protocol. Published RCAEval tables report Avg@5 ≈ 0.80 for BARO and
-≈ 0.46 for CIRCA; our full-suite result is 0.988 Avg@5.
+scorer improves Avg@5 by +0.113 and AC@1 by +26.9 points on RE1 under the
+identical protocol (the static `rcaeval-topologies.json` call topology is
+included as an optional input, and the same oracle-split RE1 evaluation
+without topology reaches 95.5% AC@1 / 0.977 Avg@5). Published RCAEval tables
+report Avg@5 ≈ 0.80 for BARO and ≈ 0.46 for CIRCA; our full-suite result is
+0.994 Avg@5.
 
 #### LLM adjudication (provider-agnostic, optional)
 
@@ -842,8 +860,16 @@ single-metric `rawScore` must at least match it (the peak-raw floor is then
 not required because the leader's peak may be a downward shift); when the
 leader has no rising evidence, the chosen candidate needs either rising
 evidence or peak-raw dominance. For `loss`/`delay` faults a `tail` candidate
-cannot displace a `broad` leader without a larger absolute p50 increase;
-otherwise the leader is kept with `usedFallback: true`.
+cannot displace a `broad` leader without a larger absolute p50 increase, and
+an upstream caller cannot displace a rising downstream callee through call
+topology (caller latency is inherited). For code-fault hints (`f1`–`f5`,
+`code`, `code-*`) the prompt adds `risingRaw`, verified candidate topology
+edges and a propagated-symptom rule; the guard rejects upstream callers over
+downstream leaders, requires downstream-callee overrides to carry rising direct
+(non-latency) own-service evidence, and requires direct rising evidence of at
+least `codeFaultDownwardLeaderMinRatio` (default `0.75`) times the leader peak
+before overriding a downward-dominated leader. Rejected proposals or malformed
+replies keep the leader with `usedFallback: true`.
 
 Measured on the current RobustScorer v1.4.0 baseline with gate
 `relative margin < 0.5` (DeepSeek `deepseek-chat` weak vs `deepseek-reasoner`
@@ -932,12 +958,12 @@ the independent RCAEval harness can re-score them.
 | Package | Tests | Stmts | Branch | Funcs | Lines |
 |---------|:-----:|:-----:|:------:|:-----:|:-----:|
 | `core` | 426 | 99.65% | 99.05% | 100% | 100% |
-| `pipeline` | 3759 | 98.69% | 95.83% | 99.26% | 99.25% |
+| `pipeline` | 3779 | 98.71% | 95.89% | 99.26% | 99.26% |
 | `storage-embed` | 44 | 100% | 100% | 100% | 100% |
 | `storage-browser` | 25 | 100% | 95.23% | 100% | 100% |
 | `storage-remote` | 78 (+11 integration) | 100% | 96.37% | 100% | 100% |
 | `visual` | 158 | 99.75% | 98.33% | 100% | 100% |
-| **Total** | **4490** | — | — | — | — |
+| **Total** | **4510** | — | — | — | — |
 
 Every package enforces the 95% threshold on statements, branches, functions
 and lines. The 11 skipped `storage-remote` tests are Neo4j integration cases
@@ -948,7 +974,7 @@ All tests run on every commit via GitHub Actions CI. Playwright E2E tests cover 
 ### CI/CD Pipeline
 
 ```
-GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4490)
+GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4510)
                  → Playwright E2E → Neo4j Integration → Coverage Report
                  → Cross-Platform (ubuntu + windows + macos)
                  → CodeQL Security Scan
@@ -991,7 +1017,7 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4490)
   (9 endpoints total)
 - **Visual Enhancements** — `WebGLRenderer` batches nodes, edges and
   arrowheads for 500+ node graphs with Canvas2D fallback (`createGraphRenderer`)
-- **Quality gates** — 4490 tests, ≥95% statements/branches/functions/lines in
+- **Quality gates** — 4510 tests, ≥95% statements/branches/functions/lines in
   every package; CLI `causal-analyzer` shippable via npm bin
 - **Runtime scope** — Node.js server and browser/edge deployment; Docker/Helm
   packaging removed

@@ -1091,6 +1091,153 @@ describe('LLMServiceAdjudicator', () => {
     expect(allowed.usedFallback).toBe(false);
   });
 
+  it('rejects an upstream caller override of a rising downstream callee for network faults', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'orders', confidence: 0.8, reason: 'caller tail larger' })),
+    );
+    const topology = [edge('orders', 'paymentservice')];
+    const candidates = [
+      candidate('paymentservice', 5, {
+        topMetrics: [{ column: 'paymentservice_p90_latency', score: 5, rawScore: 6, scaleSource: 'iqr', preMedian: 0.02, postMedian: 0.05 }],
+      }),
+      candidate('orders', 4, {
+        topMetrics: [{ column: 'orders_p90_latency', score: 4, rawScore: 60, scaleSource: 'iqr', preMedian: 0.01, postMedian: 0.09 }],
+      }),
+    ];
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'loss',
+      candidates,
+      traceTopology: topology,
+    });
+    expect(rejected.service).toBe('paymentservice');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('override rejected: orders is an upstream caller');
+
+    // Without a rising leader the caller may still be proposed when its raw
+    // evidence clears the guard (the leader is downward-dominated).
+    const fell = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'loss',
+      candidates: [
+        candidate('paymentservice', 5, {
+          topMetrics: [{ column: 'paymentservice_p90_latency', score: 5, rawScore: 10, scaleSource: 'iqr', preMedian: 0.2, postMedian: 0.05 }],
+        }),
+        candidate('orders', 4, {
+          topMetrics: [{ column: 'orders_p90_latency', score: 4, rawScore: 60, scaleSource: 'iqr', preMedian: 0.01, postMedian: 0.09 }],
+        }),
+      ],
+      traceTopology: topology,
+    });
+    expect(fell.service).toBe('orders');
+    expect(fell.usedFallback).toBe(false);
+
+    // A reverse call direction (choosing the downstream callee of the leader)
+    // is not blocked by the upstream-caller guard.
+    const allowedTopology = [edge('paymentservice', 'orders')];
+    const allowed = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'loss',
+      candidates,
+      traceTopology: allowedTopology,
+    });
+    expect(allowed.service).toBe('orders');
+    expect(allowed.usedFallback).toBe(false);
+  });
+
+  it('rejects a code-fault downstream override with latency-only rising evidence', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'paymentservice', confidence: 0.8, reason: 'callee latency tail' })),
+    );
+    const topology = [edge('front-end', 'paymentservice')];
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'f3',
+      candidates: [
+        candidate('front-end', 5, {
+          topMetrics: [{ column: 'front-end_socket', score: 5, rawScore: 9, scaleSource: 'iqr', preMedian: 6, postMedian: 52 }],
+        }),
+        candidate('paymentservice', 4, {
+          topMetrics: [{ column: 'paymentservice_latency-50', score: 4, rawScore: 5.6, scaleSource: 'iqr', preMedian: 0.001, postMedian: 0.003 }],
+        }),
+      ],
+      traceTopology: topology,
+    });
+    expect(rejected.service).toBe('front-end');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('lacks rising direct own-service evidence');
+  });
+
+  it('rejects a code-fault override from an upstream caller', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'orders', confidence: 0.8, reason: 'caller errors larger' })),
+    );
+    const topology = [edge('orders', 'paymentservice')];
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'f1',
+      candidates: [
+        candidate('paymentservice', 5, {
+          topMetrics: [{ column: 'paymentservice_socket', score: 5, rawScore: 4, scaleSource: 'iqr', preMedian: 10, postMedian: 20 }],
+        }),
+        candidate('orders', 4, {
+          topMetrics: [{ column: 'orders_error', score: 4, rawScore: 8, scaleSource: 'iqr', preMedian: 0.2, postMedian: 2 }],
+        }),
+      ],
+      traceTopology: topology,
+    });
+    expect(rejected.service).toBe('paymentservice');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('override rejected: orders is an upstream caller');
+  });
+
+  it('requires substantial direct rising evidence to override a downward-dominated leader', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'ts-auth-service', confidence: 0.8, reason: 'own resource rise' })),
+    );
+    const leader = candidate('ts-admin-travel-service', 5, {
+      topMetrics: [{ column: 'ts-admin-travel-service_latency-90', score: 5, rawScore: 3.3, scaleSource: 'iqr', preMedian: 0.4, postMedian: 0.004 }],
+    });
+    const strong = candidate('ts-auth-service', 4, {
+      topMetrics: [{ column: 'ts-auth-service_cpu', score: 4, rawScore: 2.78, scaleSource: 'iqr', preMedian: 4.5, postMedian: 8 }],
+    });
+    const weak = candidate('ts-auth-service', 4, {
+      topMetrics: [{ column: 'ts-auth-service_cpu', score: 4, rawScore: 0.4, scaleSource: 'iqr', preMedian: 4.5, postMedian: 5 }],
+    });
+    const accepted = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'f1',
+      candidates: [leader, strong],
+    });
+    expect(accepted.service).toBe('ts-auth-service');
+    expect(accepted.usedFallback).toBe(false);
+
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'f1',
+      candidates: [leader, weak],
+    });
+    expect(rejected.service).toBe('ts-admin-travel-service');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('direct rising evidence');
+
+    const latencyOnly = candidate('ts-auth-service', 4, {
+      topMetrics: [{ column: 'ts-auth-service_latency-50', score: 4, rawScore: 4, scaleSource: 'iqr', preMedian: 0.001, postMedian: 0.003 }],
+    });
+    const noDirect = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'f1',
+      candidates: [leader, latencyOnly],
+    });
+    expect(noDirect.service).toBe('ts-admin-travel-service');
+    expect(noDirect.error).toContain('lacks rising direct own-service evidence');
+
+    // A ratio below the threshold keeps the override; 0.9 rejects the 0.84 ratio.
+    const strict = await new LLMServiceAdjudicator({ provider, codeFaultDownwardLeaderMinRatio: 0.9 }).adjudicate({
+      faultHint: 'f1',
+      candidates: [leader, strong],
+    });
+    expect(strict.service).toBe('ts-admin-travel-service');
+    // Invalid ratios fall back to the default 0.75.
+    const invalid = await new LLMServiceAdjudicator({ provider, codeFaultDownwardLeaderMinRatio: -1 }).adjudicate({
+      faultHint: 'f1',
+      candidates: [leader, strong],
+    });
+    expect(invalid.service).toBe('ts-auth-service');
+  });
+
   it('allows a downstream code-fault override with rising evidence and rejects others', async () => {
     const chosenReply = new StubProvider(async () =>
       reply(JSON.stringify({ service: 'orders', confidence: 0.8, reason: 'downstream rising' })),
@@ -1221,7 +1368,7 @@ describe('LLMServiceAdjudicator', () => {
     });
     const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
       faultHint: 'f4',
-      traceTopology: [edge('orders', 'frontend')],
+      traceTopology: [edge('frontend', 'paymentservice')],
       candidates: [
         candidate('frontend', 5, {
           topMetrics: [{ column: 'frontend_error', score: 5, rawScore: 100, scaleSource: 'iqr', preMedian: 1, postMedian: 5 }],

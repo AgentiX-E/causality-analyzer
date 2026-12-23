@@ -64,6 +64,27 @@ rising-evidence candidate clearing the guard) and confirms or revises the
 choice; the audit is skipped when no challenger could change the guarded
 decision.
 
+For code-fault hints (`f1`–`f5`, `code`, `code-*`) each candidate line also
+ends with `risingRaw=` (its strongest raw score backed by a non-falling
+median) and, when `traceTopology` is supplied, verified caller→callee edges
+among the shown candidates are listed. The prompt then adds a rule that
+upstream callers show propagated errors/latency while downstream callees with
+rising own-service evidence are more likely roots; for other faults the prompt
+keeps the original rule and omits `risingRaw` and topology lines. The override guard and audit rule
+also allow a downstream callee with meaningful rising evidence (`>= 10%` of
+the leader's rising evidence when the leader rises, or any rising evidence when
+it does not) and at least one rising direct (non-latency) own-service metric to
+displace an upstream caller even with a larger caller peak. A code-fault
+override from an upstream caller over a downstream leader is rejected, and
+overriding a downward-dominated leader requires direct rising evidence of at
+least `codeFaultDownwardLeaderMinRatio` (default `0.75`) times the leader's peak
+raw score. For `loss`/`delay` faults an upstream caller cannot override a
+rising downstream callee through call topology.
+The RCAEval LLM runner widens candidates to 10 and adds a symptom-dominance
+gate for code faults (`--max-candidates`, `--code-fault-max-candidates`,
+`--no-code-fault-gate`), adjudicating when the top-3 leader evidence lacks any
+rising metric or is dominated by a single raw spike (`>= 3x` the second).
+
 ## Custom providers
 
 Inject any object implementing `LLMProvider`:
