@@ -491,6 +491,8 @@ describe('LLMServiceAdjudicator', () => {
       topMetrics: [{ column: 'payment_latency-90', score: 153, rawScore: 153, scaleSource: 'floor' }],
       latency: {
         baseline: 0.00264,
+        p50Pre: 0.00264,
+        p50Post: 0.01,
         p50RawScore: 9.3,
         p90RawScore: 153,
         pattern: 'tail',
@@ -513,9 +515,10 @@ describe('LLMServiceAdjudicator', () => {
     expect(accepted.service).toBe('orders');
     expect(accepted.usedFallback).toBe(false);
 
-    // A broad candidate with weaker p50 evidence than the tail-only leader is rejected.
+    // A broad candidate with a smaller absolute median increase than the tail-only
+    // leader is rejected, even when its relative p50 raw score is positive.
     const weaker = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [base, { ...broad, latency: { ...broad.latency!, p50RawScore: 5 } }],
+      candidates: [base, { ...broad, latency: { ...broad.latency!, p50Pre: 0.35, p50Post: 0.355 } }],
     });
     expect(weaker.service).toBe('payment');
     expect(weaker.usedFallback).toBe(true);
@@ -533,6 +536,11 @@ describe('LLMServiceAdjudicator', () => {
     const zeroP50 = await new LLMServiceAdjudicator({ provider }).adjudicate({
       candidates: [base, { ...broad, latency: { ...broad.latency!, p50RawScore: 0 } }],
     });
+    // A broad candidate without median pre/post values carries a zero delta.
+    const noMedian = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [base, { ...broad, latency: { ...broad.latency!, p50Pre: undefined, p50Post: undefined } }],
+    });
+    expect(noMedian.service).toBe('payment');
     expect(zeroP50.service).toBe('payment');
     const missingLatency = await new LLMServiceAdjudicator({ provider }).adjudicate({
       candidates: [base, candidate('orders', 5, { topMetrics: [] })],

@@ -268,22 +268,38 @@ function formatLatencyEvidence(latency: CandidateLatencyEvidence | undefined): s
   return `latency: ${parts.join(', ')}`;
 }
 
+/** Absolute median-latency increase carried by latency evidence (0 when absent). */
+function medianLatencyDelta(latency: CandidateLatencyEvidence): number {
+  if (
+    typeof latency.p50Pre !== 'number' || typeof latency.p50Post !== 'number' ||
+    !Number.isFinite(latency.p50Pre) || !Number.isFinite(latency.p50Post)
+  ) {
+    return 0;
+  }
+  return Math.abs(latency.p50Post - latency.p50Pre);
+}
+
 /**
  * True when a latency-based override is backed by direct-evidence semantics:
- * the chosen candidate has a broad median shift with at least as much p50 raw
- * evidence as the statistical leader (strictly more when the leader is also
- * broad). Tail-only leaders are never protected by this rule because their
- * relative raw score can be an artifact of a tiny baseline latency.
+ * the chosen candidate has a broad median shift whose absolute median-latency
+ * increase is at least the statistical leader's (strictly greater when the
+ * leader is also broad). Relative p50 raw scores are not comparable across
+ * services because each is divided by its own dispersion scale, whereas the
+ * absolute median increase is in the same unit for every latency column.
+ * Tail-only leaders are never protected by this rule because their relative
+ * raw score can be an artifact of a tiny baseline latency.
  */
 function latencyOverrideSupported(chosen: AdjudicationCandidate, leader: AdjudicationCandidate): boolean {
   const c = chosen.latency;
   const l = leader.latency;
   if (!c || !l) return false;
   if (c.pattern !== 'broad' || !(Number.isFinite(c.p50RawScore) && c.p50RawScore > 0)) return false;
-  if (!Number.isFinite(l.p50RawScore)) return false;
-  return l.pattern === 'tail'
-    ? c.p50RawScore >= l.p50RawScore
-    : c.p50RawScore > l.p50RawScore;
+  const chosenDelta = medianLatencyDelta(c);
+  const leaderDelta = medianLatencyDelta(l);
+  if (l.pattern === 'tail') return chosenDelta >= leaderDelta;
+  if (chosenDelta > leaderDelta) return true;
+  return chosenDelta === leaderDelta &&
+    Number.isFinite(l.p50RawScore) && c.p50RawScore > l.p50RawScore;
 }
 
 /** Strongest finite single-metric raw score for a candidate (0 when absent). */
