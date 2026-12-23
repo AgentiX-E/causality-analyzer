@@ -253,6 +253,7 @@ export function buildAdjudicationMessages(
     'You receive statistical anomaly evidence and must pick exactly one candidate service. ' +
     'Reply with only a JSON object.';
 
+  const codeFault = isCodeFaultHint(input.faultHint);
   const lines: string[] = [];
   if (input.system) lines.push(`System: ${input.system}`);
   if (input.faultHint) lines.push(`Fault hint: ${input.faultHint}`);
@@ -274,11 +275,13 @@ export function buildAdjudicationMessages(
       `${i + 1}. ${c.service} score=${num(c.score)} share=${num(c.confidence)}` +
       (metrics ? ` | metrics: ${metrics}` : '') +
       (latency ? ` | ${latency}` : '') +
-      ` | risingRaw=${num(risingPeakScore(c))}`,
+      (codeFault ? ` | risingRaw=${num(risingPeakScore(c))}` : ''),
     );
   });
-  const topologyLine = formatTopologyLine(input.traceTopology, shown);
-  if (topologyLine) lines.push('', topologyLine);
+  if (codeFault) {
+    const topologyLine = formatTopologyLine(input.traceTopology, shown);
+    if (topologyLine) lines.push('', topologyLine);
+  }
   lines.push(
     '',
     'Rules:',
@@ -288,18 +291,17 @@ export function buildAdjudicationMessages(
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
     '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause.',
-    '- Metrics whose incident median fell (after < before) receive a large discount; a leader dominated by downward shifts or by a single upstream error/latency spike is weak evidence. Compare risingRaw and prefer rising direct metrics.',
-    '- Call topology lines (when present) list verified caller -> callee relations among the candidates; an upstream caller showing propagated latency or errors is a symptom when a downstream callee has rising own-service evidence. Do not assume any other call direction.',
-    '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
-  if (isCodeFaultHint(input.faultHint)) {
-    const insertAt = lines.length - 1;
-    lines.splice(
-      insertAt,
-      0,
+  if (codeFault) {
+    lines.push(
+      '- Metrics whose incident median fell (after < before) receive a large discount; a leader dominated by downward shifts or by a single upstream error/latency spike is weak evidence. Compare risingRaw and prefer rising direct metrics.',
+      '- Call topology lines (when present) list verified caller -> callee relations among the candidates; an upstream caller showing propagated latency or errors is a symptom when a downstream callee has rising own-service evidence. Do not assume any other call direction.',
       '- Code-level fault hint: upstream callers often show propagated errors or latency; prefer the candidate with rising own-resource, socket or error evidence, especially over a downward-dominated leader.',
     );
+  } else {
+    lines.push('- Do not assume a call direction you cannot verify from the candidate list.');
   }
+  lines.push('- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}');
 
   return { system, user: lines.join('\n'), shown };
 }

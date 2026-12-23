@@ -74,8 +74,8 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('Keep candidate 1 unless');
     expect(out.user).toContain('loss or delay faults');
     expect(out.user).toContain('cpu, mem or diskio faults');
-    expect(out.user).toContain('Do not assume any other call direction');
-    expect(out.user).toContain('risingRaw=4.20');
+    expect(out.user).toContain('Do not assume a call direction you cannot verify');
+    expect(out.user).not.toContain('risingRaw=');
     expect(out.user).not.toContain('Call topology (caller');
     expect(out.user).not.toContain('Code-level fault hint');
     expect(out.shown.map(c => c.service)).toEqual(['a', 'b']);
@@ -84,6 +84,7 @@ describe('buildAdjudicationMessages', () => {
   it('renders verified candidate call topology edges and ignores malformed ones', () => {
     const out = buildAdjudicationMessages(
       {
+        faultHint: 'f1',
         candidates: [
           candidate('frontendservice', 5),
           candidate('checkout', 4),
@@ -132,7 +133,7 @@ describe('buildAdjudicationMessages', () => {
       3,
     );
     expect(blankKeys.user).not.toContain('Call topology (caller');
-    const noEdges = buildAdjudicationMessages({ candidates, traceTopology: [edge('b', 'a')] }, 5, 3);
+    const noEdges = buildAdjudicationMessages({ faultHint: 'f1', candidates, traceTopology: [edge('b', 'a')] }, 5, 3);
     expect(noEdges.user).toContain('Call topology (caller -> callee among candidates): b -> a');
   });
 
@@ -141,11 +142,13 @@ describe('buildAdjudicationMessages', () => {
     for (const faultHint of ['f1', 'f4', ' F12 ', 'code', 'CODE', 'code-fault', 'code_fault']) {
       const out = buildAdjudicationMessages({ candidates, faultHint }, 5, 3);
       expect(out.user).toContain('Code-level fault hint: upstream callers often show propagated errors');
+      expect(out.user).toContain('risingRaw=');
       expect(out.user.indexOf('Code-level fault hint')).toBeLessThan(out.user.indexOf('- Output exactly:'));
     }
     for (const faultHint of ['loss', 'cpu', 'f', 'fault', 'codex', 'code.fault']) {
       const out = buildAdjudicationMessages({ candidates, faultHint }, 5, 3);
       expect(out.user).not.toContain('Code-level fault hint');
+      expect(out.user).not.toContain('risingRaw=');
     }
   });
 
