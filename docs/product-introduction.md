@@ -823,25 +823,44 @@ identical protocol. Published RCAEval tables report Avg@5 ≈ 0.80 for BARO and
 
 #### LLM adjudication (provider-agnostic, optional)
 
-`LLMServiceAdjudicator` sends compact metadata-only evidence for low-margin
-cases to any injected `LLMProvider`. The table below was measured on the
-0.08-floor RobustScorer baseline (RE1 detect split, 14/375 cases with
-margin < 0.15); the reasoning-vs-chat tier separation and token budgets are
-unchanged by the 0.3-floor refinement:
+`LLMServiceAdjudicator` sends compact metadata-only evidence (candidate
+scores and shares, top metric contributions with `raw`, `score`,
+`scaleSource` and pre/post medians) for low-margin cases to any injected
+`LLMProvider`. The prompt is fault-aware (network `loss`/`delay` latency
+evidence versus `cpu`/`mem`/`diskio` own-resource shifts) and every override
+must clear an evidence-dominance guard (`minEvidenceRatio`, default `1`): the
+chosen candidate's strongest single-metric `rawScore` must at least match the
+statistical leader's, otherwise the leader is kept with `usedFallback: true`.
 
-| Model tier | Gated | Base AC@1 | + LLM AC@1 | + LLM Avg@5 | Overrides (fixed / broken) | Total tokens |
-|------------|:---:|:---:|:---:|:---:|:---:|:---:|
-| DeepSeek weak (`deepseek-chat`) | 14 | 94.7% | 94.4% | 0.975 | 2 (0 / 1) | 9,436 |
-| DeepSeek strong (`deepseek-reasoner`) | 14 | 94.7% | **94.7%** | **0.977** | 2 (1 / 1) | 16,723 |
+Measured on the 0.3-floor RobustScorer baseline with gate `relative margin <
+0.5` (DeepSeek `deepseek-chat` weak vs `deepseek-reasoner` strong; every
+fallback recorded in these runs was an evidence-guard rejection, with zero
+API or JSON-parse failures):
 
-The strong reasoning model improves AC@3 (97.9% → 98.1%) and Avg@5 (0.975
-→ 0.977) with zero fallbacks and lifts Avg@5 on the 14-case adjudicated
-subset from 0.714 to 0.757, while the weak model degrades AC@1 to 94.4%.
-Reasoning calls default to a 1,024-token completion budget (220 for chat
-models) with a single bounded 2x retry (capped at 2,048) when a reply is
-truncated by `finish_reason=length`, and aggregate usage across retries.
-Adjudication costs ~674 tokens per gated case for the weak model and ~1,195
-for the strong model (average latency 0.8 s / 3.1 s).
+| Suite | Split | Tier | Gated | Base AC@1 | + LLM AC@1 | + LLM Avg@5 | Overrides (fixed / broken) | Total tokens |
+|-------|-------|------|:---:|:---:|:---:|:---:|:---:|:---:|
+| RE1 | detect | weak | 52/375 | 95.2% | **95.5%** | 0.977 | 1 (1 / 0) | 45,115 |
+| RE1 | detect | strong | 52/375 | 95.2% | 94.9% | 0.975 | 1 (0 / 1) | 50,807 |
+| RE1 | oracle | weak | 56/375 | 94.9% | 94.9% | 0.974 | 1 (0 / 0) | 48,607 |
+| RE1 | oracle | strong | 56/375 | 94.9% | 94.9% | 0.974 | 1 (0 / 0) | 54,445 |
+| RE2 | detect | weak | 40/270 | 94.8% | 94.8% | 0.978 | 2 (1 / 1) | 34,046 |
+| RE2 | detect | strong | 40/270 | 94.8% | **95.2%** | 0.979 | 3 (2 / 1) | 41,199 |
+| RE2 | oracle | weak | 38/270 | 94.8% | **95.6%** | 0.979 | 2 (2 / 0) | 32,362 |
+| RE2 | oracle | strong | 38/270 | 94.8% | 94.8% | 0.978 | 0 (0 / 0) | 39,101 |
+| RE3 | detect | weak | 52/90 | 47.8% | 47.8% | 0.676 | 1 (0 / 0) | 43,782 |
+| RE3 | detect | strong | 52/90 | 47.8% | 46.7% | 0.671 | 6 (0 / 1) | 56,858 |
+| RE3 | oracle | weak | 52/90 | 50.0% | 51.1% | 0.720 | 3 (1 / 0) | 43,785 |
+| RE3 | oracle | strong | 52/90 | 50.0% | 50.0% | 0.718 | 6 (1 / 1) | 67,553 |
+
+Pooled over all 735 cases (detect), the weak tier gains one case (656 → 657
+hits, +0.14 pt) while the strong reasoning tier loses one case (655) because
+it proposes more single-metric overrides; the 0.5 gate therefore does not
+establish a reasoning-tier advantage, and the adjudicator is shipped as an
+advisory, opt-in stage. Reasoning calls default to a 1,024-token completion
+budget (220 for chat models) with a single bounded 2x retry (capped at 2,048)
+when a reply is truncated by `finish_reason=length`, and aggregate usage across
+retries. Adjudication costs ~850 tokens per gated case for the weak model and
+~1,000–1,500 for the strong model (average latency ~1.2 s / ~2.4 s).
 
 #### Remaining gaps
 
@@ -940,7 +959,8 @@ GitHub Actions → Lint (6 pkgs) → Build (6 pkgs) → Unit Tests (4464)
   log fusion (RE3 100.0% AC@1, RE2 metric 94.8% → trace 99.3% → logs 99.6%
   AC@1 with loss 100.0%, all 735 cases 97.4% / 98.8% AC@3 / 99.7% AC@5 /
   0.987 Avg@5), provider-agnostic
-  LLMServiceAdjudicator (strong tier improves base AC@1 on RE1)
+  LLMServiceAdjudicator (fault-aware prompt, evidence-dominance guard;
+  optional advisory reranking measured across RE1–RE3)
 - **Public fusion API** — `RCAgent.diagnoseV3` / `diagnoseMetrics` accept trace
   buckets, directed call topology and raw log entries and return a
   `multiSource` summary
