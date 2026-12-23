@@ -13,10 +13,12 @@
  * model can see that callers inherit callee latency and that a large relative
  * raw score on a tiny baseline is not direct evidence. Overrides must still
  * clear the peak-raw guard (`minEvidenceRatio`). When the adjudicator runs a
- * reasoning model (`reasoning: true`) any accepted override is additionally
- * verified by a second confirmation call that shows the leader and the
- * proposed candidate side by side; a rejection or malformed verdict falls back
- * to the leader, bounding the risk and token cost of reasoning-tier overrides.
+ * reasoning model (`reasoning: true`) it uses a propose-and-audit protocol:
+ * after the first-pass selection, a second call compares the statistical
+ * leader against the strongest challenger (the first-pass pick when it is not
+ * the leader, otherwise the runner-up) and confirms or revises the choice. A
+ * malformed audit verdict or provider error falls back to the leader, bounding
+ * the risk and token cost of reasoning-tier overrides.
  *
  * Design constraints:
  *   - Provider-agnostic: any {@link LLMProvider} (DeepSeek, Zhipu GLM,
@@ -235,7 +237,7 @@ export function buildAdjudicationMessages(
     '',
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
-    '- Candidate 1 is the statistical prior, not ground truth: choose the candidate with the strongest direct evidence for the stated fault.',
+    '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
     '- Metric values show the median before->after the incident onset; raw is the relative robust shift and d= is the absolute change.',
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
@@ -411,27 +413,44 @@ export class LLMServiceAdjudicator {
           latencyMs,
         );
       }
-      if (this.reasoning) {
-        const verified = await this.verifyOverride(
-          input,
-          top,
-          match,
-          this.maxTokens,
-          usage,
-          started,
-        );
-        if (!verified.accepted) {
-          return fallback(verified.error, verified.usage, verified.latencyMs);
-        }
-        usage = verified.usage;
-        latencyMs = verified.latencyMs;
+    }
+
+    let final = match;
+    let finalParsed = parsed;
+    // Reasoning-tier propose-and-audit: an audit call re-checks the leader
+    // against its strongest challenger (the proposed candidate when it differs,
+    // otherwise the runner-up) and may either confirm or revise the choice.
+    // When the first pass already kept the leader and the runner-up cannot
+    // clear the peak-raw guard, no audit outcome could change the decision, so
+    // skip the extra call to keep reasoning-tier token cost bounded.
+    const runnerUp = shown[1];
+    const auditPossible = match.service !== top.service ||
+      (runnerUp !== undefined &&
+        peakRawScore(runnerUp) >= peakRawScore(top) * this.minEvidenceRatio);
+    if (this.reasoning && runnerUp !== undefined && auditPossible) {
+      const challenger = match.service !== top.service ? match : runnerUp;
+      const audited = await this.auditSelection(
+        input,
+        top,
+        challenger,
+        match,
+        this.maxTokens,
+        usage,
+        started,
+      );
+      usage = audited.usage;
+      latencyMs = audited.latencyMs;
+      if (!audited.ok) {
+        return fallback(audited.error, usage, latencyMs);
       }
+      final = audited.chosen;
+      finalParsed = audited.parsed;
     }
 
     return {
-      service: match.service,
-      confidence: clampConfidence(parsed.confidence, match.confidence),
-      rationale: sanitizeRationale(parsed.reason, this.maxRationaleChars),
+      service: final.service,
+      confidence: clampConfidence(finalParsed.confidence, final.confidence),
+      rationale: sanitizeRationale(finalParsed.reason, this.maxRationaleChars),
       usedFallback: false,
       usage,
       latencyMs,
@@ -439,33 +458,41 @@ export class LLMServiceAdjudicator {
   }
 
   /**
-   * Second-pass confirmation for a reasoning-tier override.
+   * Propose-and-audit second pass for the reasoning tier.
    *
-   * Shows the leader and the proposed candidate side by side and accepts the
-   * override only when the model explicitly re-selects it. Any rejection,
-   * malformed verdict or provider error keeps the statistical leader.
+   * Shows the leader, a challenger (the first-pass proposal when it differs,
+   * otherwise the runner-up) and the initial selection, and asks the model to
+   * confirm or revise it. Any malformed verdict or provider error keeps the
+   * statistical leader. A truncated verdict retries once at a bounded larger
+   * completion cap, mirroring the primary call.
    */
-  private async verifyOverride(
+  private async auditSelection(
     input: AdjudicationInput,
     top: AdjudicationCandidate,
-    match: AdjudicationCandidate,
+    challenger: AdjudicationCandidate,
+    initial: AdjudicationCandidate,
     maxTokens: number,
     usage: TokenUsage,
     started: number,
-  ): Promise<{ accepted: boolean; usage: TokenUsage; latencyMs: number; error: string }> {
-    const verifyInput: AdjudicationInput = { candidates: [top, match] };
-    if (input.system !== undefined) verifyInput.system = input.system;
-    if (input.faultHint !== undefined) verifyInput.faultHint = input.faultHint;
-    const check = buildAdjudicationMessages(
-      verifyInput,
-      Math.min(2, Math.max(1, this.maxCandidates)),
-      this.maxMetricsPerCandidate,
-    );
+  ): Promise<
+    | {
+      ok: true;
+      chosen: AdjudicationCandidate;
+      parsed: Record<string, unknown>;
+      usage: TokenUsage;
+      latencyMs: number;
+    }
+    | { ok: false; error: string; usage: TokenUsage; latencyMs: number }
+  > {
+    const auditInput: AdjudicationInput = { candidates: [top, challenger] };
+    if (input.system !== undefined) auditInput.system = input.system;
+    if (input.faultHint !== undefined) auditInput.faultHint = input.faultHint;
+    const check = buildAdjudicationMessages(auditInput, 2, this.maxMetricsPerCandidate);
     const user =
-      `${check.user}\n\nVerification: the statistical leader is ${top.service}. ` +
-      `An initial review proposed overriding it with ${match.service}. ` +
-      `Confirm the override only if ${match.service} shows clearly stronger direct evidence; ` +
-      `otherwise keep ${top.service}.`;
+      `${check.user}\n\nAudit: initial selection is ${initial.service}. ` +
+      `Compare ${top.service} and ${challenger.service} directly: keep ${top.service} ` +
+      `unless ${challenger.service} shows clearly stronger direct evidence. ` +
+      'Reply with the final service JSON.';
     try {
       const request = {
         messages: [
@@ -479,8 +506,6 @@ export class LLMServiceAdjudicator {
       let verdict = await this.provider.chat({ ...request, maxTokens });
       let nextUsage = addUsage(usage, verdict.usage);
       let parsed = extractJsonObject(verdict.content);
-      // Reasoning tokens share the completion budget, so a verdict can be
-      // truncated before its JSON closes; retry once at a bounded larger cap.
       if (!parsed && verdict.finishReason === 'length' && maxTokens < MAX_RETRY_MAX_TOKENS) {
         const retryMax = Math.min(MAX_RETRY_MAX_TOKENS, maxTokens * 2);
         verdict = await this.provider.chat({ ...request, maxTokens: retryMax });
@@ -488,23 +513,25 @@ export class LLMServiceAdjudicator {
         parsed = extractJsonObject(verdict.content);
       }
       const latencyMs = performance.now() - started;
-      const chosen = parsed && typeof parsed.service === 'string' ? parsed.service.trim().toLowerCase() : '';
-      if (chosen !== match.service.toLowerCase()) {
+      const proposed = parsed && typeof parsed.service === 'string' ? parsed.service.trim() : '';
+      const lower = proposed.toLowerCase();
+      const matched = [top, challenger].find(c => c.service.toLowerCase() === lower);
+      if (!parsed || !matched) {
         return {
-          accepted: false,
+          ok: false,
           usage: nextUsage,
           latencyMs,
-          error: `override rejected by verification: ${chosen || 'invalid response'}`,
+          error: `audit rejected: ${proposed || 'invalid response'}`,
         };
       }
-      return { accepted: true, usage: nextUsage, latencyMs, error: '' };
+      return { ok: true, chosen: matched, parsed, usage: nextUsage, latencyMs };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       return {
-        accepted: false,
+        ok: false,
         usage,
         latencyMs: performance.now() - started,
-        error: `verification error: ${msg}`,
+        error: `audit error: ${msg}`,
       };
     }
   }

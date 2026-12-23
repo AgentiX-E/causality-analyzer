@@ -70,7 +70,7 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('a_cpu (raw=4.20, score=2.10, scale=iqr)');
     expect(out.user).toContain('a_mem (raw=2.20, score=1.10, scale=floor)');
     expect(out.user).toContain('2. b score=3.10 share=0.50');
-    expect(out.user).toContain('Candidate 1 is the statistical prior');
+    expect(out.user).toContain('Keep candidate 1 unless');
     expect(out.user).toContain('loss or delay faults');
     expect(out.user).toContain('cpu, mem or diskio faults');
     expect(out.user).toContain('Do not assume a call direction');
@@ -407,7 +407,7 @@ describe('LLMServiceAdjudicator', () => {
     expect(provider.requests[0]!.maxTokens).toBe(1024);
     expect(provider.requests[1]!.maxTokens).toBe(2048);
     expect(provider.requests[2]!.maxTokens).toBe(1024);
-    expect(provider.requests[2]!.messages[1]!.content).toContain('Verification:');
+    expect(provider.requests[2]!.messages[1]!.content).toContain('Audit:');
   });
 
   it('reports retry failures with accumulated usage', async () => {
@@ -522,10 +522,10 @@ describe('LLMServiceAdjudicator', () => {
     expect(provider.requests).toHaveLength(1);
   });
 
-  it('verifies reasoning-tier overrides with a second confirmation call', async () => {
+  it('confirms reasoning-tier overrides through a propose-and-audit call', async () => {
     const confirm = new StubProvider(async (req: LLMRequest) => {
       const user = req.messages[1]?.content ?? '';
-      if (user.includes('Verification:')) {
+      if (user.includes('Audit:')) {
         return { ...reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'confirmed' }), 140) };
       }
       return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'stronger raw spike' }), 120);
@@ -546,15 +546,16 @@ describe('LLMServiceAdjudicator', () => {
     expect(decision.usedFallback).toBe(false);
     expect(decision.usage.totalTokens).toBe(260);
     expect(confirm.requests).toHaveLength(2);
-    expect(confirm.requests[1]!.messages[1]!.content).toContain('statistical leader is a');
-    expect(confirm.requests[1]!.messages[1]!.content).toContain('proposed overriding it with b');
+    const auditPrompt = confirm.requests[1]!.messages[1]!.content;
+    expect(auditPrompt).toContain('Audit: initial selection is b');
+    expect(auditPrompt).toContain('Compare a and b directly: keep a unless b shows clearly stronger direct evidence');
     expect(confirm.requests[1]!.maxTokens).toBe(1024);
   });
 
-  it('retries a truncated verification verdict once at a bounded larger cap', async () => {
+  it('retries a truncated audit verdict once at a bounded larger cap', async () => {
     const provider = new StubProvider(async (req: LLMRequest) => {
       const user = req.messages[1]?.content ?? '';
-      if (!user.includes('Verification:')) {
+      if (!user.includes('Audit:')) {
         return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 80);
       }
       if (req.maxTokens === 1024) {
@@ -576,22 +577,22 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(decision.service).toBe('b');
     expect(decision.usedFallback).toBe(false);
-    // first pass 80 + truncated verification 100 + retried verification 120
+    // first pass 80 + truncated audit 100 + retried audit 120
     expect(decision.usage.totalTokens).toBe(300);
     expect(provider.requests).toHaveLength(3);
     expect(provider.requests[1]!.maxTokens).toBe(1024);
     expect(provider.requests[2]!.maxTokens).toBe(2048);
   });
 
-  it('rejects a reasoning override when verification chooses the leader or fails', async () => {
+  it('applies audit verdicts and falls back on malformed or failed audits', async () => {
     const votes = new StubProvider(async (req: LLMRequest) => {
       const user = req.messages[1]?.content ?? '';
-      if (!user.includes('Verification:')) {
+      if (!user.includes('Audit:')) {
         return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 80);
       }
       return reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'keep leader' }), 70);
     });
-    const rejected = await new LLMServiceAdjudicator({ provider: votes, reasoning: true }).adjudicate({
+    const revised = await new LLMServiceAdjudicator({ provider: votes, reasoning: true }).adjudicate({
       candidates: [
         candidate('a', 4, {
           topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
@@ -601,14 +602,15 @@ describe('LLMServiceAdjudicator', () => {
         }),
       ],
     });
-    expect(rejected.service).toBe('a');
-    expect(rejected.usedFallback).toBe(true);
-    expect(rejected.error).toBe('override rejected by verification: a');
-    expect(rejected.usage.totalTokens).toBe(150);
+    expect(revised.service).toBe('a');
+    expect(revised.usedFallback).toBe(false);
+    expect(revised.confidence).toBe(0.9);
+    expect(revised.rationale).toBe('keep leader');
+    expect(revised.usage.totalTokens).toBe(150);
 
     const invalid = new StubProvider(async (req: LLMRequest) => {
       const user = req.messages[1]?.content ?? '';
-      if (user.includes('Verification:')) return reply('not json', 50);
+      if (user.includes('Audit:')) return reply('not json', 50);
       return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 60);
     });
     const invalidVerdict = await new LLMServiceAdjudicator({ provider: invalid, reasoning: true }).adjudicate({
@@ -623,11 +625,33 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(invalidVerdict.service).toBe('a');
     expect(invalidVerdict.usedFallback).toBe(true);
-    expect(invalidVerdict.error).toBe('override rejected by verification: invalid response');
+    expect(invalidVerdict.error).toBe('audit rejected: invalid response');
+    expect(invalidVerdict.usage.totalTokens).toBe(110);
+
+    const outsider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Audit:')) {
+        return reply(JSON.stringify({ service: 'zeta', confidence: 0.9, reason: 'out of pair' }), 50);
+      }
+      return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 60);
+    });
+    const outsiderVerdict = await new LLMServiceAdjudicator({ provider: outsider, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }],
+        }),
+      ],
+    });
+    expect(outsiderVerdict.service).toBe('a');
+    expect(outsiderVerdict.usedFallback).toBe(true);
+    expect(outsiderVerdict.error).toBe('audit rejected: zeta');
 
     const failing = new StubProvider(async (req: LLMRequest) => {
       const user = req.messages[1]?.content ?? '';
-      if (user.includes('Verification:')) throw new Error('verifier down');
+      if (user.includes('Audit:')) throw new Error('verifier down');
       return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 60);
     });
     const verifyError = await new LLMServiceAdjudicator({ provider: failing, reasoning: true }).adjudicate({
@@ -642,11 +666,11 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(verifyError.service).toBe('a');
     expect(verifyError.usedFallback).toBe(true);
-    expect(verifyError.error).toBe('verification error: verifier down');
+    expect(verifyError.error).toBe('audit error: verifier down');
     expect(verifyError.usage.totalTokens).toBe(60);
   });
 
-  it('skips verification for chat-tier overrides and when the proposal matches the leader', async () => {
+  it('skips audit for chat-tier decisions but audits reasoning-tier leader selections', async () => {
     const provider = new StubProvider(async () =>
       reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'stronger raw spike' })),
     );
@@ -671,7 +695,44 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(keep.service).toBe('a');
     expect(keep.usedFallback).toBe(false);
-    expect(same.requests).toHaveLength(1);
+    expect(same.requests).toHaveLength(2);
+    expect(same.requests[1]!.messages[1]!.content).toContain('Audit: initial selection is a');
+    expect(same.requests[1]!.messages[1]!.content).toContain('Compare a and b directly');
+
+    const flip = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Audit:')) {
+        return reply(JSON.stringify({ service: 'b', confidence: 0.85, reason: 'runner-up wins' }), 70);
+      }
+      return reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'leader' }), 60);
+    });
+    const flipped = await new LLMServiceAdjudicator({ provider: flip, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }] }),
+      ],
+    });
+    expect(flipped.service).toBe('b');
+    expect(flipped.usedFallback).toBe(false);
+    expect(flipped.confidence).toBe(0.85);
+    expect(flipped.rationale).toBe('runner-up wins');
+  });
+
+  it('skips the audit call when the runner-up cannot clear the peak-raw guard', async () => {
+    const provider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      expect(user).not.toContain('Audit:');
+      return reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'leader' }), 60);
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 5, scaleSource: 'iqr' }] }),
+      ],
+    });
+    expect(decision.service).toBe('a');
+    expect(decision.usedFallback).toBe(false);
+    expect(provider.requests).toHaveLength(1);
   });
 
   it('honours a custom evidence ratio and ignores non-finite raw scores', async () => {
