@@ -8,7 +8,7 @@
 - **Deterministic tests**: new `RobustScorer latency hierarchy discount` suite covers ranking flips and exact `0.6x` discount factor, tie-averaged percentiles, non-latency services, p50 exemption, and clamping/NaN/Infinity fallbacks; `describe()` fingerprint reports `latencyHierarchyDiscount` and `version: '1.4.0'`.
 - **RCAEval results (CUSUM detect)**: RE1 **95.7%** AC@1 / 97.9% AC@3 / 99.7% AC@5 / 0.978 Avg@5 (loss 81.3%, delay 97.3%; OB 94.4%, SS 96.0%, TT 96.8%); RE2 **99.6%** AC@1 / 100.0% AC@5 / 0.998 Avg@5 (metric 95.6% → trace 99.3% → logs 99.6%); RE3 **100.0%** AC@1 / AC@3 / AC@5 / 1.000 Avg@5; all 735 cases **97.7%** (718/735) / 98.8% AC@3 / 99.9% AC@5 / 0.988 Avg@5.
 - **BARO comparison (oracle split, official code, identical protocol)**: RE1 95.5% AC@1 / 97.9% AC@3 / 99.7% AC@5 / 0.977 Avg@5 (CPU 100.0%, MEM 100.0%, DISK 100.0%, DELAY 97.3%, LOSS 80.0%) vs BARO 71.5% / 90.9% / 96.3% / 0.878 (+0.099 Avg@5, +24.0 AC@1).
-- **Coverage**: pipeline 3743 tests, 98.69% statements / 95.83% branches / 99.26% functions / 99.25% lines; visual 158 tests; total 4474 tests.
+- **Coverage**: pipeline 3757 tests, 98.69% statements / 95.83% branches / 99.26% functions / 99.25% lines; visual 158 tests; total 4488 tests.
 
 ### Fault-Aware, Evidence-Guarded LLM Adjudication
 - **Richer metadata-only prompt**: `LLMServiceAdjudicator` renders the pre/post window medians (`compact` 3-significant-digit formatting) next to each metric's `raw`, `score` and `scaleSource`; rules are fault-aware (network `loss`/`delay` weigh latency/error shifts, `cpu`/`mem`/`diskio` weigh the matching own-resource metric), keep candidate 1 unless another candidate has clearly stronger direct evidence, and forbid unverifiable call-direction guesses

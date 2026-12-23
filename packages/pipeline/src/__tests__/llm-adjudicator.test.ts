@@ -401,7 +401,7 @@ describe('LLMServiceAdjudicator', () => {
       });
     expect(decision.service).toBe('b');
     expect(decision.usedFallback).toBe(false);
-    // Truncated first call (320) + retry (150) + override verification (150).
+    // Truncated first call (320) + retry (150) + audit (150).
     expect(decision.usage).toEqual({ promptTokens: 320, completionTokens: 300, totalTokens: 620 });
     expect(provider.requests).toHaveLength(3);
     expect(provider.requests[0]!.maxTokens).toBe(1024);
@@ -548,7 +548,7 @@ describe('LLMServiceAdjudicator', () => {
     expect(confirm.requests).toHaveLength(2);
     const auditPrompt = confirm.requests[1]!.messages[1]!.content;
     expect(auditPrompt).toContain('Audit: initial selection is b');
-    expect(auditPrompt).toContain('Compare a and b directly: keep a unless b shows clearly stronger direct evidence');
+    expect(auditPrompt).toContain('Compare a and b directly using effective scores and rising metric shifts: keep a unless b shows clearly stronger rising direct evidence');
     expect(confirm.requests[1]!.maxTokens).toBe(1024);
   });
 
@@ -830,5 +830,136 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(invalidRatio.service).toBe('b');
     expect(invalidRatio.usedFallback).toBe(false);
+  });
+  it('rejects an override whose rising evidence is weaker than the leader', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'big raw fall' })),
+    );
+    const decision = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [
+            { column: 'a_cpu', score: 4, rawScore: 10, scaleSource: 'iqr', preMedian: 10, postMedian: 20 },
+          ],
+        }),
+        candidate('b', 3, {
+          topMetrics: [
+            { column: 'b_mem', score: 3, rawScore: 12, scaleSource: 'iqr', preMedian: 10, postMedian: 5 },
+            { column: 'b_cpu', score: 1, rawScore: 4, scaleSource: 'iqr', preMedian: 5, postMedian: 8 },
+          ],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('a');
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.error).toContain('override rejected: b rising evidence 4.00 is below a rising evidence 10.00');
+  });
+
+  it('allows a rising challenger when the leader has no rising evidence', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'leader only fell' })),
+    );
+    const decision = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [
+            { column: 'a_mem', score: 4, rawScore: 20, scaleSource: 'iqr', preMedian: 10, postMedian: 5 },
+          ],
+        }),
+        candidate('b', 3, {
+          topMetrics: [
+            { column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr', preMedian: 5, postMedian: 8 },
+          ],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('b');
+    expect(decision.usedFallback).toBe(false);
+  });
+
+  it('rejects a tail override of a broad leader when the p50 increase is not larger', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'tail amplification' })),
+    );
+    const decision = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'loss',
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_latency-50', score: 4, rawScore: 10, scaleSource: 'floor', preMedian: 1, postMedian: 5 }],
+          latency: { baseline: 1, p50Pre: 1, p50Post: 5, p50RawScore: 10, p90RawScore: 4, pattern: 'broad' },
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: 20, scaleSource: 'floor', preMedian: 5, postMedian: 8 }],
+          latency: { baseline: 0.01, p50Pre: 0.01, p50Post: 1.5, p50RawScore: 1, p90RawScore: 20, pattern: 'tail' },
+        }),
+      ],
+    });
+    expect(decision.service).toBe('a');
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.error).toBe(
+      'override rejected: b tail latency lacks a larger median increase than a',
+    );
+  });
+
+  it('rejects a tail override with missing p50 windows and allows a larger median increase', async () => {
+    const missingPre = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'unknown median' })),
+    );
+    const rejected = await new LLMServiceAdjudicator({ provider: missingPre }).adjudicate({
+      faultHint: 'delay',
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_latency-50', score: 4, rawScore: 10, scaleSource: 'floor' }],
+          latency: { baseline: 1, p50Pre: 1, p50Post: 5, p50RawScore: 10, p90RawScore: 4, pattern: 'broad' },
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: 20, scaleSource: 'floor' }],
+          latency: { baseline: 0.01, p50RawScore: 1, p90RawScore: 20, pattern: 'tail' },
+        }),
+      ],
+    });
+    expect(rejected.service).toBe('a');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('tail latency lacks a larger median increase');
+
+    const larger = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'larger median' })),
+    );
+    const allowed = await new LLMServiceAdjudicator({ provider: larger }).adjudicate({
+      faultHint: 'loss',
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_latency-50', score: 4, rawScore: 10, scaleSource: 'floor' }],
+          latency: { baseline: 1, p50Pre: 1, p50Post: 2, p50RawScore: 10, p90RawScore: 4, pattern: 'broad' },
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: 20, scaleSource: 'floor' }],
+          latency: { baseline: 0.01, p50Pre: 0.01, p50Post: 3, p50RawScore: 1, p90RawScore: 20, pattern: 'tail' },
+        }),
+      ],
+    });
+    expect(allowed.service).toBe('b');
+    expect(allowed.usedFallback).toBe(false);
+  });
+
+  it('ignores the broad-tail latency guard when the leader median did not increase', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'flat median' })),
+    );
+    const decision = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'delay',
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_latency-50', score: 4, rawScore: 10, scaleSource: 'floor' }],
+          latency: { baseline: 1, p50Pre: 5, p50Post: 5, p50RawScore: 10, p90RawScore: 4, pattern: 'broad' },
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: 20, scaleSource: 'floor' }],
+          latency: { baseline: 0.01, p50Pre: 0.01, p50Post: 0.02, p50RawScore: 1, p90RawScore: 20, pattern: 'tail' },
+        }),
+      ],
+    });
+    expect(decision.service).toBe('b');
+    expect(decision.usedFallback).toBe(false);
   });
 });

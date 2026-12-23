@@ -1223,12 +1223,17 @@ if (adjudicator.isConfigured) {
 
 Reasoning models default to a 1,024-token completion budget (220 for chat
 models) with a single bounded 2x retry when a reply is truncated by
-`finish_reason=length`. Overrides must clear an evidence-dominance guard
+`finish_reason=length`. Overrides must clear a combined evidence guard
 (`minEvidenceRatio`, default `1`): the chosen candidate's strongest
-single-metric `rawScore` must at least match the leader's. When `reasoning:
-true`, an accepted override also runs a second confirmation call showing the
-leader and the proposed candidate side by side; only an explicit
-re-selection keeps the override. See
+single-metric `rawScore` must at least match the leader's, its strongest raw
+score backed by a rising median must not trail the leader's rising evidence,
+and for `loss`/`delay` faults a `tail` candidate needs a larger absolute p50
+increase before it can displace a `broad` leader. When `reasoning: true`, a
+propose-and-audit pass compares the leader against the strongest rising-raw
+challenger that clears the guard (the first-pass pick when it differs,
+otherwise the best rising-evidence runner-up) and either confirms or revises
+the choice; the audit is skipped when no challenger could change the guarded
+decision. See
 [Root Cause Analysis Reference](reference/root-cause-analysis.md) for the
 full gate parameters and adjudication contract.
 

@@ -52,11 +52,16 @@ truncated (`finish_reason=length`), so reasoning models have room for both
 their hidden trace and the JSON decision. Its fault-aware prompt treats
 `loss`/`delay` latency evidence separately from `cpu`/`mem`/`diskio`
 own-resource shifts, includes latency-hierarchy summaries (baseline, p50/p90
-medians with absolute deltas), and overrides are only accepted when the chosen
-candidate's peak single-metric raw score reaches the leader's
-(`minEvidenceRatio`, default `1`). `reasoning: true` overrides additionally
-pass a second confirmation call that shows the leader and the proposed
-candidate side by side.
+medians with absolute deltas), and overrides must clear a combined guard: the
+chosen candidate's peak single-metric raw score reaches the leader's
+(`minEvidenceRatio`, default `1`), its rising-median raw evidence does not
+trail the leader's, and for `loss`/`delay` faults a `tail` candidate cannot
+displace a `broad` leader without a larger absolute p50 increase. `reasoning:
+true` adds a propose-and-audit pass that compares the leader against a
+challenger (the first-pass pick when it differs, otherwise the strongest
+rising-evidence candidate clearing the guard) and confirms or revises the
+choice; the audit is skipped when no challenger could change the guarded
+decision.
 
 ## Custom providers
 

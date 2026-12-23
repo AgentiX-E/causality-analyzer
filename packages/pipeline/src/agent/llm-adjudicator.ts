@@ -238,12 +238,11 @@ export function buildAdjudicationMessages(
     '',
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
-    '- Keep candidate 1 unless another candidate shows clearly stronger direct evidence; compare effective metric `score` rather than raw alone because score already applies direction weighting.',
-    '- Metric values show the median before->after the incident onset; raw is the relative robust shift, score is the weighted contribution and d= is the absolute change.',
-    '- A metric that decreases from before to after (before > after) is usually a traffic or workload side-effect, not fault stress; its score is discounted, so do not override to a candidate whose main evidence is a downward shift.',
+    '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
+    '- Metric values show the median before->after the incident onset; raw is the relative robust shift and d= is the absolute change.',
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
-    '- For cpu, mem or diskio faults, a strong rising shift in the matching own-resource metric is primary evidence.',
-    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause. For loss or delay faults, prefer a leader with pattern=broad and a positive median shift over a pattern=tail candidate whose median barely moved or fell; override to a tail candidate only when its absolute p50 increase is clearly larger.',
+    '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
+    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause.',
     '- Do not assume a call direction you cannot verify from the candidate list.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
@@ -292,19 +291,77 @@ function metricRises(metric: { preMedian?: number; postMedian?: number }): boole
 }
 
 /**
- * Strongest single-metric effective score backed by a rising (or
- * direction-unknown) median, used to pick the most promising audit challenger.
- * Downward resource shifts are usually traffic side-effects and would make a
- * poor challenger.
+ * Strongest single-metric raw score backed by a rising (or direction-unknown)
+ * median, used by the override guard and to pick the most promising audit
+ * challenger. Downward resource shifts are usually traffic side-effects and
+ * would make a poor challenger.
  */
 function risingPeakScore(candidate: AdjudicationCandidate): number {
   let peak = 0;
   for (const metric of candidate.topMetrics) {
-    if (metricRises(metric) && Number.isFinite(metric.score) && metric.score > peak) {
-      peak = metric.score;
+    if (metricRises(metric) && Number.isFinite(metric.rawScore) && metric.rawScore > peak) {
+      peak = metric.rawScore;
     }
   }
   return peak;
+}
+
+/** Absolute p50 median change when both windows are available. */
+function latencyMedianDelta(latency: CandidateLatencyEvidence): number | undefined {
+  const pre = latency.p50Pre;
+  const post = latency.p50Post;
+  if (typeof pre !== 'number' || typeof post !== 'number' || !Number.isFinite(pre) || !Number.isFinite(post)) {
+    return undefined;
+  }
+  return post - pre;
+}
+
+/**
+ * Objective override guard shared by the primary proposal and the audit
+ * challenger selection. Besides the peak-raw dominance check, the chosen
+ * candidate must not have weaker rising single-metric evidence than the
+ * leader; a leader without any rising evidence may still be overridden by a
+ * candidate that has some. For loss/delay faults a tail-only candidate cannot
+ * displace a broad leader unless its absolute p50 increase is larger.
+ *
+ * Returns an error description when the override is rejected, or `null` when
+ * it is permitted.
+ */
+function overrideRejection(
+  top: AdjudicationCandidate,
+  chosen: AdjudicationCandidate,
+  faultHint: string | undefined,
+  minEvidenceRatio: number,
+): string | null {
+  if (chosen.service === top.service) return null;
+  const chosenPeak = peakRawScore(chosen);
+  const leaderPeak = peakRawScore(top);
+  const rawOk = chosenPeak >= leaderPeak * minEvidenceRatio;
+  const leaderRising = risingPeakScore(top);
+  const chosenRising = risingPeakScore(chosen);
+  const risingOk = leaderRising > 0
+    ? chosenRising >= leaderRising * minEvidenceRatio
+    : true;
+  const risingPath = leaderRising <= 0 && chosenRising > 0;
+  if (!(rawOk && risingOk) && !risingPath) {
+    if (!rawOk) {
+      return `override rejected: ${chosen.service} peak raw ${num(chosenPeak)} is below ` +
+        `${top.service} peak raw ${num(leaderPeak)}`;
+    }
+    return `override rejected: ${chosen.service} rising evidence ${num(chosenRising)} is below ` +
+      `${top.service} rising evidence ${num(leaderRising)}`;
+  }
+  if (faultHint === 'loss' || faultHint === 'delay') {
+    if (top.latency?.pattern === 'broad' && chosen.latency?.pattern === 'tail') {
+      const leaderDelta = latencyMedianDelta(top.latency);
+      const chosenDelta = latencyMedianDelta(chosen.latency);
+      if (leaderDelta !== undefined && leaderDelta > 0 &&
+          (chosenDelta === undefined || chosenDelta <= leaderDelta)) {
+        return `override rejected: ${chosen.service} tail latency lacks a larger median increase than ${top.service}`;
+      }
+    }
+  }
+  return null;
 }
 
 /** Extract the first JSON object from a model reply, tolerating code fences. */
@@ -430,17 +487,9 @@ export class LLMServiceAdjudicator {
     if (!match) {
       return fallback(`service not in candidate list: ${proposed || '(empty)'}`, usage, latencyMs);
     }
-    if (match.service !== top.service) {
-      const chosenPeak = peakRawScore(match);
-      const leaderPeak = peakRawScore(top);
-      if (chosenPeak < leaderPeak * this.minEvidenceRatio) {
-        return fallback(
-          `override rejected: ${match.service} peak raw ${num(chosenPeak)} is below ` +
-          `${top.service} peak raw ${num(leaderPeak)}`,
-          usage,
-          latencyMs,
-        );
-      }
+    const rejection = overrideRejection(top, match, input.faultHint, this.minEvidenceRatio);
+    if (rejection) {
+      return fallback(rejection, usage, latencyMs);
     }
 
     let final = match;
@@ -456,10 +505,9 @@ export class LLMServiceAdjudicator {
     if (match.service !== top.service) {
       challenger = match;
     } else if (this.reasoning) {
-      const guardFloor = peakRawScore(top) * this.minEvidenceRatio;
       let bestRisingScore = 0;
       for (const candidate of shown.slice(1)) {
-        if (peakRawScore(candidate) < guardFloor) continue;
+        if (overrideRejection(top, candidate, input.faultHint, this.minEvidenceRatio) !== null) continue;
         const rising = risingPeakScore(candidate);
         if (rising > bestRisingScore) {
           bestRisingScore = rising;
@@ -530,9 +578,9 @@ export class LLMServiceAdjudicator {
     const check = buildAdjudicationMessages(auditInput, 2, this.maxMetricsPerCandidate);
     const user =
       `${check.user}\n\nAudit: initial selection is ${initial.service}. ` +
-      `Compare ${top.service} and ${challenger.service} directly: keep ${top.service} ` +
-      `unless ${challenger.service} shows clearly stronger direct evidence. ` +
-      'Reply with the final service JSON.';
+      `Compare ${top.service} and ${challenger.service} directly using effective scores and rising metric shifts: ` +
+      `keep ${top.service} unless ${challenger.service} shows clearly stronger rising direct evidence ` +
+      `(a higher raw magnitude from a downward shift is not enough). Reply with the final service JSON.`;
     try {
       const request = {
         messages: [
