@@ -9,13 +9,14 @@
  * returns a validated service decision.
  *
  * Latency candidates may carry {@link CandidateLatencyEvidence} (baseline,
- * p50/p90 medians and a broad-vs-tail pattern). A caller inherits its callees'
- * latency, so a tail-only shift on a tiny baseline can show a large relative
- * raw score from a small absolute delay; a broad median shift with a larger
- * absolute increase is direct delay evidence. The override guard accepts an
- * override backed either by peak raw evidence (`minEvidenceRatio`) or by that
- * direct-latency evidence, so reasoning models can correct inherited-tail
- * rankings without opening the door to arbitrary overrides.
+ * p50/p90 medians with absolute deltas and a broad-vs-tail pattern) so the
+ * model can see that callers inherit callee latency and that a large relative
+ * raw score on a tiny baseline is not direct evidence. Overrides must still
+ * clear the peak-raw guard (`minEvidenceRatio`). When the adjudicator runs a
+ * reasoning model (`reasoning: true`) any accepted override is additionally
+ * verified by a second confirmation call that shows the leader and the
+ * proposed candidate side by side; a rejection or malformed verdict falls back
+ * to the leader, bounding the risk and token cost of reasoning-tier overrides.
  *
  * Design constraints:
  *   - Provider-agnostic: any {@link LLMProvider} (DeepSeek, Zhipu GLM,
@@ -238,8 +239,7 @@ export function buildAdjudicationMessages(
     '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
-    '- A caller latency inherits its callees: a tail-only pattern (p90 moved, p50 flat) on a tiny baseline can produce a large relative raw score from a small absolute delay.',
-    '- A broad latency pattern (p50 moved together with p90) with a larger absolute increase (d=) is stronger evidence of direct latency injection than a tail-only candidate, even when the tail-only candidate has a larger relative raw score.',
+    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger latency change or a higher baseline does not by itself make a candidate the root cause, so never override candidate 1 for that reason alone.',
     '- Do not assume a call direction you cannot verify from the candidate list.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
@@ -266,40 +266,6 @@ function formatLatencyEvidence(latency: CandidateLatencyEvidence | undefined): s
   parts.push(window('p90', latency.p90Pre, latency.p90Post, latency.p90RawScore));
   parts.push(`pattern=${latency.pattern}`);
   return `latency: ${parts.join(', ')}`;
-}
-
-/** Absolute median-latency increase carried by latency evidence (0 when absent). */
-function medianLatencyDelta(latency: CandidateLatencyEvidence): number {
-  if (
-    typeof latency.p50Pre !== 'number' || typeof latency.p50Post !== 'number' ||
-    !Number.isFinite(latency.p50Pre) || !Number.isFinite(latency.p50Post)
-  ) {
-    return 0;
-  }
-  return Math.abs(latency.p50Post - latency.p50Pre);
-}
-
-/**
- * True when a latency-based override is backed by direct-evidence semantics:
- * the chosen candidate has a broad median shift whose absolute median-latency
- * increase is at least the statistical leader's (strictly greater when the
- * leader is also broad). Relative p50 raw scores are not comparable across
- * services because each is divided by its own dispersion scale, whereas the
- * absolute median increase is in the same unit for every latency column.
- * Tail-only leaders are never protected by this rule because their relative
- * raw score can be an artifact of a tiny baseline latency.
- */
-function latencyOverrideSupported(chosen: AdjudicationCandidate, leader: AdjudicationCandidate): boolean {
-  const c = chosen.latency;
-  const l = leader.latency;
-  if (!c || !l) return false;
-  if (c.pattern !== 'broad' || !(Number.isFinite(c.p50RawScore) && c.p50RawScore > 0)) return false;
-  const chosenDelta = medianLatencyDelta(c);
-  const leaderDelta = medianLatencyDelta(l);
-  if (l.pattern === 'tail') return chosenDelta >= leaderDelta;
-  if (chosenDelta > leaderDelta) return true;
-  return chosenDelta === leaderDelta &&
-    Number.isFinite(l.p50RawScore) && c.p50RawScore > l.p50RawScore;
 }
 
 /** Strongest finite single-metric raw score for a candidate (0 when absent). */
@@ -437,14 +403,28 @@ export class LLMServiceAdjudicator {
     if (match.service !== top.service) {
       const chosenPeak = peakRawScore(match);
       const leaderPeak = peakRawScore(top);
-      const supportedByPeak = chosenPeak >= leaderPeak * this.minEvidenceRatio;
-      if (!supportedByPeak && !latencyOverrideSupported(match, top)) {
+      if (chosenPeak < leaderPeak * this.minEvidenceRatio) {
         return fallback(
           `override rejected: ${match.service} peak raw ${num(chosenPeak)} is below ` +
           `${top.service} peak raw ${num(leaderPeak)}`,
           usage,
           latencyMs,
         );
+      }
+      if (this.reasoning) {
+        const verified = await this.verifyOverride(
+          input,
+          top,
+          match,
+          this.maxTokens,
+          usage,
+          started,
+        );
+        if (!verified.accepted) {
+          return fallback(verified.error, verified.usage, verified.latencyMs);
+        }
+        usage = verified.usage;
+        latencyMs = verified.latencyMs;
       }
     }
 
@@ -456,5 +436,65 @@ export class LLMServiceAdjudicator {
       usage,
       latencyMs,
     };
+  }
+
+  /**
+   * Second-pass confirmation for a reasoning-tier override.
+   *
+   * Shows the leader and the proposed candidate side by side and accepts the
+   * override only when the model explicitly re-selects it. Any rejection,
+   * malformed verdict or provider error keeps the statistical leader.
+   */
+  private async verifyOverride(
+    input: AdjudicationInput,
+    top: AdjudicationCandidate,
+    match: AdjudicationCandidate,
+    maxTokens: number,
+    usage: TokenUsage,
+    started: number,
+  ): Promise<{ accepted: boolean; usage: TokenUsage; latencyMs: number; error: string }> {
+    const check = buildAdjudicationMessages(
+      { candidates: [top, match], system: input.system, faultHint: input.faultHint },
+      Math.min(2, Math.max(1, this.maxCandidates)),
+      this.maxMetricsPerCandidate,
+    );
+    const user =
+      `${check.user}\n\nVerification: the statistical leader is ${top.service}. ` +
+      `An initial review proposed overriding it with ${match.service}. ` +
+      `Confirm the override only if ${match.service} shows clearly stronger direct evidence; ` +
+      `otherwise keep ${top.service}.`;
+    try {
+      const verdict = await this.provider.chat({
+        messages: [
+          { role: 'system', content: check.system },
+          { role: 'user', content: user },
+        ],
+        temperature: this.temperature,
+        reasoning: true,
+        json: true,
+        maxTokens,
+      });
+      const nextUsage = addUsage(usage, verdict.usage);
+      const latencyMs = performance.now() - started;
+      const parsed = extractJsonObject(verdict.content);
+      const chosen = parsed && typeof parsed.service === 'string' ? parsed.service.trim().toLowerCase() : '';
+      if (chosen !== match.service.toLowerCase()) {
+        return {
+          accepted: false,
+          usage: nextUsage,
+          latencyMs,
+          error: `override rejected by verification: ${chosen || 'invalid response'}`,
+        };
+      }
+      return { accepted: true, usage: nextUsage, latencyMs, error: '' };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return {
+        accepted: false,
+        usage,
+        latencyMs: performance.now() - started,
+        error: `verification error: ${msg}`,
+      };
+    }
   }
 }

@@ -51,9 +51,12 @@ calls (220 for chat calls) and retries once at up to 2x when a reply is
 truncated (`finish_reason=length`), so reasoning models have room for both
 their hidden trace and the JSON decision. Its fault-aware prompt treats
 `loss`/`delay` latency evidence separately from `cpu`/`mem`/`diskio`
-own-resource shifts, and overrides are only accepted when the chosen
+own-resource shifts, includes latency-hierarchy summaries (baseline, p50/p90
+medians with absolute deltas), and overrides are only accepted when the chosen
 candidate's peak single-metric raw score reaches the leader's
-(`minEvidenceRatio`, default `1`).
+(`minEvidenceRatio`, default `1`). `reasoning: true` overrides additionally
+pass a second confirmation call that shows the leader and the proposed
+candidate side by side.
 
 ## Custom providers
 

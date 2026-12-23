@@ -179,8 +179,8 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).not.toContain('pct=NaN');
     expect(out.user).toContain('3. plain score=3.00 share=0.50 | metrics:');
     expect(out.user).not.toContain('plain | metrics: plain | latency');
-    expect(out.user).toContain('A caller latency inherits its callees');
-    expect(out.user).toContain('A broad latency pattern');
+    expect(out.user).toContain('Callers inherit callee latency');
+    expect(out.user).toContain('never override candidate 1 for that reason alone');
   });
 
   it('treats zero caps as at least one candidate and one metric', () => {
@@ -242,10 +242,12 @@ describe('LLMServiceAdjudicator', () => {
       confidence: 0.83,
       rationale: 'cpu spike on beta',
       usedFallback: false,
-      usage: { promptTokens: 110, completionTokens: 10, totalTokens: 120 },
+      // Reasoning-tier overrides run a second confirmation call.
+      usage: { promptTokens: 220, completionTokens: 20, totalTokens: 240 },
     });
     expect(decision.error).toBeUndefined();
     expect(decision.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(provider.requests).toHaveLength(2);
     const req = provider.requests[0]!;
     expect(req.reasoning).toBe(true);
     expect(req.json).toBe(true);
@@ -400,10 +402,13 @@ describe('LLMServiceAdjudicator', () => {
       });
     expect(decision.service).toBe('b');
     expect(decision.usedFallback).toBe(false);
-    expect(decision.usage).toEqual({ promptTokens: 210, completionTokens: 260, totalTokens: 470 });
-    expect(provider.requests).toHaveLength(2);
+    // Truncated first call (320) + retry (150) + override verification (150).
+    expect(decision.usage).toEqual({ promptTokens: 320, completionTokens: 300, totalTokens: 620 });
+    expect(provider.requests).toHaveLength(3);
     expect(provider.requests[0]!.maxTokens).toBe(1024);
     expect(provider.requests[1]!.maxTokens).toBe(2048);
+    expect(provider.requests[2]!.maxTokens).toBe(1024);
+    expect(provider.requests[2]!.messages[1]!.content).toContain('Verification:');
   });
 
   it('reports retry failures with accumulated usage', async () => {
@@ -483,7 +488,7 @@ describe('LLMServiceAdjudicator', () => {
     }
   });
 
-  it('accepts a broad median latency override over a tail-only leader', async () => {
+  it('keeps the peak-raw guard even when latency evidence is attached', async () => {
     const provider = new StubProvider(async () =>
       reply(JSON.stringify({ service: 'orders', confidence: 0.72, reason: 'median shift' })),
     );
@@ -509,80 +514,133 @@ describe('LLMServiceAdjudicator', () => {
         pattern: 'broad',
       },
     });
-    const accepted = await new LLMServiceAdjudicator({ provider }).adjudicate({
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
       candidates: [base, broad],
     });
-    expect(accepted.service).toBe('orders');
-    expect(accepted.usedFallback).toBe(false);
-
-    // A broad candidate with a smaller absolute median increase than the tail-only
-    // leader is rejected, even when its relative p50 raw score is positive.
-    const weaker = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [base, { ...broad, latency: { ...broad.latency!, p50Pre: 0.35, p50Post: 0.355 } }],
-    });
-    expect(weaker.service).toBe('payment');
-    expect(weaker.usedFallback).toBe(true);
-    expect(weaker.error).toContain('override rejected');
-
-    // No latency evidence on the leader or zero p50 evidence cannot unlock the rule.
-    const strongPeakLeader = candidate('payment', 6, {
-      topMetrics: [{ column: 'payment_latency-90', score: 20, rawScore: 20, scaleSource: 'floor' }],
-    });
-    const noLeaderLatency = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [strongPeakLeader, broad],
-    });
-    expect(noLeaderLatency.service).toBe('payment');
-    expect(noLeaderLatency.usedFallback).toBe(true);
-    const zeroP50 = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [base, { ...broad, latency: { ...broad.latency!, p50RawScore: 0 } }],
-    });
-    // A broad candidate without median pre/post values carries a zero delta.
-    const noMedian = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [base, { ...broad, latency: { ...broad.latency!, p50Pre: undefined, p50Post: undefined } }],
-    });
-    expect(noMedian.service).toBe('payment');
-    expect(zeroP50.service).toBe('payment');
-    const missingLatency = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [base, candidate('orders', 5, { topMetrics: [] })],
-    });
-    expect(missingLatency.service).toBe('payment');
+    expect(rejected.service).toBe('payment');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('override rejected');
+    expect(provider.requests).toHaveLength(1);
   });
 
-  it('requires strictly stronger p50 evidence when both candidates are broad', async () => {
-    const provider = new StubProvider(async () =>
-      reply(JSON.stringify({ service: 'b', confidence: 0.6, reason: 'broad too' })),
-    );
-    const leader = candidate('a', 6, {
-      topMetrics: [{ column: 'a_latency-50', score: 10, rawScore: 10, scaleSource: 'floor' }],
-      latency: { baseline: 0.2, p50RawScore: 10, p90RawScore: 10, pattern: 'broad' },
+  it('verifies reasoning-tier overrides with a second confirmation call', async () => {
+    const confirm = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Verification:')) {
+        return { ...reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'confirmed' }), 140) };
+      }
+      return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'stronger raw spike' }), 120);
     });
-    const equal = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [leader, candidate('b', 5, {
-        topMetrics: [{ column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
-        latency: { baseline: 0.1, p50RawScore: 10, p90RawScore: 10, pattern: 'broad' },
-      })],
-    });
-    expect(equal.service).toBe('a');
-    expect(equal.usedFallback).toBe(true);
-    const stronger = await new LLMServiceAdjudicator({ provider }).adjudicate({
-      candidates: [leader, candidate('b', 5, {
-        topMetrics: [{ column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
-        latency: { baseline: 0.1, p50RawScore: 12, p90RawScore: 12, pattern: 'broad' },
-      })],
-    });
-    expect(stronger.service).toBe('b');
-    expect(stronger.usedFallback).toBe(false);
-    // Non-finite p50 evidence on the leader is rejected outright.
-    const invalidLeader = await new LLMServiceAdjudicator({ provider }).adjudicate({
+    const decision = await new LLMServiceAdjudicator({ provider: confirm, reasoning: true }).adjudicate({
       candidates: [
-        { ...leader, latency: { ...leader.latency!, p50RawScore: Number.NaN } },
-        candidate('b', 5, {
-          topMetrics: [{ column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
-          latency: { baseline: 0.1, p50RawScore: 12, p90RawScore: 12, pattern: 'broad' },
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_latency-90', score: 4, rawScore: 9, scaleSource: 'floor' }],
+          latency: { baseline: 0.2, p50RawScore: 1, p90RawScore: 9, pattern: 'tail' },
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_latency-90', score: 3, rawScore: 12, scaleSource: 'floor' }],
+          latency: { baseline: 0.01, p50RawScore: 1, p90RawScore: 12, pattern: 'tail' },
         }),
       ],
     });
-    expect(invalidLeader.service).toBe('a');
+    expect(decision.service).toBe('b');
+    expect(decision.usedFallback).toBe(false);
+    expect(decision.usage.totalTokens).toBe(260);
+    expect(confirm.requests).toHaveLength(2);
+    expect(confirm.requests[1]!.messages[1]!.content).toContain('statistical leader is a');
+    expect(confirm.requests[1]!.messages[1]!.content).toContain('proposed overriding it with b');
+    expect(confirm.requests[1]!.maxTokens).toBe(1024);
+  });
+
+  it('rejects a reasoning override when verification chooses the leader or fails', async () => {
+    const votes = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (!user.includes('Verification:')) {
+        return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 80);
+      }
+      return reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'keep leader' }), 70);
+    });
+    const rejected = await new LLMServiceAdjudicator({ provider: votes, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }],
+        }),
+      ],
+    });
+    expect(rejected.service).toBe('a');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toBe('override rejected by verification: a');
+    expect(rejected.usage.totalTokens).toBe(150);
+
+    const invalid = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Verification:')) return reply('not json', 50);
+      return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 60);
+    });
+    const invalidVerdict = await new LLMServiceAdjudicator({ provider: invalid, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }],
+        }),
+      ],
+    });
+    expect(invalidVerdict.service).toBe('a');
+    expect(invalidVerdict.usedFallback).toBe(true);
+    expect(invalidVerdict.error).toBe('override rejected by verification: invalid response');
+
+    const failing = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Verification:')) throw new Error('verifier down');
+      return reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'first pass' }), 60);
+    });
+    const verifyError = await new LLMServiceAdjudicator({ provider: failing, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }],
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }],
+        }),
+      ],
+    });
+    expect(verifyError.service).toBe('a');
+    expect(verifyError.usedFallback).toBe(true);
+    expect(verifyError.error).toBe('verification error: verifier down');
+    expect(verifyError.usage.totalTokens).toBe(60);
+  });
+
+  it('skips verification for chat-tier overrides and when the proposal matches the leader', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'stronger raw spike' })),
+    );
+    const chat = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }] }),
+      ],
+    });
+    expect(chat.service).toBe('b');
+    expect(chat.usedFallback).toBe(false);
+    expect(provider.requests).toHaveLength(1);
+
+    const same = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'agree' })),
+    );
+    const keep = await new LLMServiceAdjudicator({ provider: same, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 9, scaleSource: 'iqr' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr' }] }),
+      ],
+    });
+    expect(keep.service).toBe('a');
+    expect(keep.usedFallback).toBe(false);
+    expect(same.requests).toHaveLength(1);
   });
 
   it('honours a custom evidence ratio and ignores non-finite raw scores', async () => {
