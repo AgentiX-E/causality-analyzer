@@ -15,8 +15,9 @@
  * clear the peak-raw guard (`minEvidenceRatio`). When the adjudicator runs a
  * reasoning model (`reasoning: true`) it uses a propose-and-audit protocol:
  * after the first-pass selection, a second call compares the statistical
- * leader against the strongest challenger (the first-pass pick when it is not
- * the leader, otherwise the runner-up) and confirms or revises the choice. A
+ * leader against the strongest rising-evidence challenger (the first-pass pick
+ * when it is not the leader, otherwise the highest rising-score candidate
+ * that clears the peak-raw guard) and confirms or revises the choice. A
  * malformed audit verdict or provider error falls back to the leader, bounding
  * the risk and token cost of reasoning-tier overrides.
  *
@@ -237,11 +238,12 @@ export function buildAdjudicationMessages(
     '',
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
-    '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
-    '- Metric values show the median before->after the incident onset; raw is the relative robust shift and d= is the absolute change.',
+    '- Keep candidate 1 unless another candidate shows clearly stronger direct evidence; compare effective metric `score` rather than raw alone because score already applies direction weighting.',
+    '- Metric values show the median before->after the incident onset; raw is the relative robust shift, score is the weighted contribution and d= is the absolute change.',
+    '- A metric that decreases from before to after (before > after) is usually a traffic or workload side-effect, not fault stress; its score is discounted, so do not override to a candidate whose main evidence is a downward shift.',
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
-    '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
-    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause.',
+    '- For cpu, mem or diskio faults, a strong rising shift in the matching own-resource metric is primary evidence.',
+    '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause. For loss or delay faults, prefer a leader with pattern=broad and a positive median shift over a pattern=tail candidate whose median barely moved or fell; override to a tail candidate only when its absolute p50 increase is clearly larger.',
     '- Do not assume a call direction you cannot verify from the candidate list.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
@@ -275,6 +277,32 @@ function peakRawScore(candidate: AdjudicationCandidate): number {
   let peak = 0;
   for (const metric of candidate.topMetrics) {
     if (Number.isFinite(metric.rawScore) && metric.rawScore > peak) peak = metric.rawScore;
+  }
+  return peak;
+}
+
+/** True when a metric's incident median did not fall below its baseline. */
+function metricRises(metric: { preMedian?: number; postMedian?: number }): boolean {
+  const pre = metric.preMedian;
+  const post = metric.postMedian;
+  if (typeof pre !== 'number' || typeof post !== 'number' || !Number.isFinite(pre) || !Number.isFinite(post)) {
+    return true;
+  }
+  return post >= pre;
+}
+
+/**
+ * Strongest single-metric effective score backed by a rising (or
+ * direction-unknown) median, used to pick the most promising audit challenger.
+ * Downward resource shifts are usually traffic side-effects and would make a
+ * poor challenger.
+ */
+function risingPeakScore(candidate: AdjudicationCandidate): number {
+  let peak = 0;
+  for (const metric of candidate.topMetrics) {
+    if (metricRises(metric) && Number.isFinite(metric.score) && metric.score > peak) {
+      peak = metric.score;
+    }
   }
   return peak;
 }
@@ -418,17 +446,28 @@ export class LLMServiceAdjudicator {
     let final = match;
     let finalParsed = parsed;
     // Reasoning-tier propose-and-audit: an audit call re-checks the leader
-    // against its strongest challenger (the proposed candidate when it differs,
-    // otherwise the runner-up) and may either confirm or revise the choice.
-    // When the first pass already kept the leader and the runner-up cannot
-    // clear the peak-raw guard, no audit outcome could change the decision, so
-    // skip the extra call to keep reasoning-tier token cost bounded.
-    const runnerUp = shown[1];
-    const auditPossible = match.service !== top.service ||
-      (runnerUp !== undefined &&
-        peakRawScore(runnerUp) >= peakRawScore(top) * this.minEvidenceRatio);
-    if (this.reasoning && runnerUp !== undefined && auditPossible) {
-      const challenger = match.service !== top.service ? match : runnerUp;
+    // against a challenger and may either confirm or revise the choice. When
+    // the first pass already kept the leader, the challenger is the candidate
+    // with the strongest rising single-metric score that can clear the
+    // peak-raw guard (often not the runner-up, whose visible evidence may be a
+    // discounted downward shift). When no challenger could change the guarded
+    // decision, skip the extra call to keep reasoning-tier token cost bounded.
+    let challenger: AdjudicationCandidate | undefined;
+    if (match.service !== top.service) {
+      challenger = match;
+    } else if (this.reasoning) {
+      const guardFloor = peakRawScore(top) * this.minEvidenceRatio;
+      let bestRisingScore = 0;
+      for (const candidate of shown.slice(1)) {
+        if (peakRawScore(candidate) < guardFloor) continue;
+        const rising = risingPeakScore(candidate);
+        if (rising > bestRisingScore) {
+          bestRisingScore = rising;
+          challenger = candidate;
+        }
+      }
+    }
+    if (this.reasoning && challenger !== undefined) {
       const audited = await this.auditSelection(
         input,
         top,
@@ -461,10 +500,11 @@ export class LLMServiceAdjudicator {
    * Propose-and-audit second pass for the reasoning tier.
    *
    * Shows the leader, a challenger (the first-pass proposal when it differs,
-   * otherwise the runner-up) and the initial selection, and asks the model to
-   * confirm or revise it. Any malformed verdict or provider error keeps the
-   * statistical leader. A truncated verdict retries once at a bounded larger
-   * completion cap, mirroring the primary call.
+   * otherwise the strongest rising-evidence candidate) and the initial
+   * selection, and asks the model to confirm or revise it. Any malformed
+   * verdict or provider error keeps the statistical leader. A truncated
+   * verdict retries once at a bounded larger completion cap, mirroring the
+   * primary call.
    */
   private async auditSelection(
     input: AdjudicationInput,

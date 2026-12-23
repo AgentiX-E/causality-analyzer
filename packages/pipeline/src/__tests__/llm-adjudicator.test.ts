@@ -735,6 +735,65 @@ describe('LLMServiceAdjudicator', () => {
     expect(provider.requests).toHaveLength(1);
   });
 
+  it('selects the strongest rising-evidence challenger for the audit', async () => {
+    const provider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Audit:')) {
+        return reply(JSON.stringify({ service: 'c', confidence: 0.8, reason: 'rising evidence' }), 70);
+      }
+      return reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'leader' }), 60);
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 5, {
+          topMetrics: [
+            { column: 'a_cpu', score: 5, rawScore: 5, scaleSource: 'floor', preMedian: 10, postMedian: 12 },
+          ],
+        }),
+        candidate('b', 4, {
+          topMetrics: [
+            { column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'floor', preMedian: 10, postMedian: 5 },
+          ],
+        }),
+        candidate('c', 3, {
+          topMetrics: [
+            { column: 'c_cpu', score: 3, rawScore: 7, scaleSource: 'floor', preMedian: 10, postMedian: 15 },
+          ],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('c');
+    expect(decision.usedFallback).toBe(false);
+    const auditPrompt = provider.requests[1]!.messages[1]!.content;
+    expect(auditPrompt).toContain('2. c');
+    expect(auditPrompt).not.toContain('2. b');
+  });
+
+  it('skips the audit when no challenger has rising evidence above the guard', async () => {
+    const provider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      expect(user).not.toContain('Audit:');
+      return reply(JSON.stringify({ service: 'a', confidence: 0.9, reason: 'leader' }), 60);
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
+      candidates: [
+        candidate('a', 5, {
+          topMetrics: [
+            { column: 'a_cpu', score: 5, rawScore: 5, scaleSource: 'floor', preMedian: 10, postMedian: 12 },
+          ],
+        }),
+        candidate('b', 4, {
+          topMetrics: [
+            { column: 'b_cpu', score: 4, rawScore: 9, scaleSource: 'floor', preMedian: 10, postMedian: 5 },
+          ],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('a');
+    expect(decision.usedFallback).toBe(false);
+    expect(provider.requests).toHaveLength(1);
+  });
+
   it('honours a custom evidence ratio and ignores non-finite raw scores', async () => {
     const provider = new StubProvider(async () =>
       reply(JSON.stringify({ service: 'b', confidence: 0.7, reason: 'x' })),
