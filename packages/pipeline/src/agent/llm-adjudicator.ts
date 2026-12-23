@@ -20,7 +20,7 @@
  * @packageDocumentation
  */
 
-import type { LLMProvider, TokenUsage } from '../llm/provider.js';
+import type { LLMProvider, LLMResponse, TokenUsage } from '../llm/provider.js';
 
 /** Compact per-candidate evidence handed to the LLM. */
 export interface AdjudicationCandidate {
@@ -75,7 +75,7 @@ export interface LLMAdjudicatorConfig {
   maxCandidates?: number;
   /** Maximum metric contributions shown per candidate (default: 3). */
   maxMetricsPerCandidate?: number;
-  /** Completion token cap (default: 220). */
+  /** Completion token cap (default: 220, or 1024 when `reasoning` is enabled). */
   maxTokens?: number;
   /** Request reasoning mode from the provider (default: false). */
   reasoning?: boolean;
@@ -88,9 +88,20 @@ export interface LLMAdjudicatorConfig {
 const DEFAULT_MAX_CANDIDATES = 5;
 const DEFAULT_MAX_METRICS = 3;
 const DEFAULT_MAX_TOKENS = 220;
+const DEFAULT_REASONING_MAX_TOKENS = 1024;
+const MAX_RETRY_MAX_TOKENS = 2048;
 const DEFAULT_MAX_RATIONALE_CHARS = 240;
 
 const ZERO_USAGE: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+/** Sum token usage across a primary call and a truncation retry. */
+function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    promptTokens: a.promptTokens + b.promptTokens,
+    completionTokens: a.completionTokens + b.completionTokens,
+    totalTokens: a.totalTokens + b.totalTokens,
+  };
+}
 
 /** Trim, collapse whitespace and cap the rationale length. */
 function sanitizeRationale(value: unknown, maxChars: number): string {
@@ -187,8 +198,9 @@ export class LLMServiceAdjudicator {
     this.provider = config.provider;
     this.maxCandidates = config.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
     this.maxMetricsPerCandidate = config.maxMetricsPerCandidate ?? DEFAULT_MAX_METRICS;
-    this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
     this.reasoning = config.reasoning ?? false;
+    this.maxTokens = config.maxTokens
+      ?? (this.reasoning ? DEFAULT_REASONING_MAX_TOKENS : DEFAULT_MAX_TOKENS);
     this.temperature = config.temperature ?? 0;
     this.maxRationaleChars = config.maxRationaleChars ?? DEFAULT_MAX_RATIONALE_CHARS;
   }
@@ -228,26 +240,40 @@ export class LLMServiceAdjudicator {
       this.maxMetricsPerCandidate,
     );
     const started = performance.now();
-    let response: { content: string; usage: TokenUsage };
+    const baseRequest = {
+      messages: [
+        { role: 'system' as const, content: system },
+        { role: 'user' as const, content: user },
+      ],
+      temperature: this.temperature,
+      reasoning: this.reasoning,
+      json: true,
+    };
+    let response: LLMResponse;
     try {
-      response = await this.provider.chat({
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-        temperature: this.temperature,
-        maxTokens: this.maxTokens,
-        reasoning: this.reasoning,
-        json: true,
-      });
+      response = await this.provider.chat({ ...baseRequest, maxTokens: this.maxTokens });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       return fallback(`provider error: ${msg}`, ZERO_USAGE, performance.now() - started);
     }
-    const latencyMs = performance.now() - started;
-    const usage = response.usage;
+    let latencyMs = performance.now() - started;
+    let usage = response.usage;
+    let parsed = extractJsonObject(response.content);
 
-    const parsed = extractJsonObject(response.content);
+    // Reasoning models can spend the completion budget on hidden reasoning
+    // tokens and emit truncated JSON. Retry once with a bounded larger cap.
+    if (!parsed && response.finishReason === 'length' && this.maxTokens < MAX_RETRY_MAX_TOKENS) {
+      const retryMaxTokens = Math.min(MAX_RETRY_MAX_TOKENS, this.maxTokens * 2);
+      try {
+        const retried = await this.provider.chat({ ...baseRequest, maxTokens: retryMaxTokens });
+        usage = addUsage(usage, retried.usage);
+        latencyMs = performance.now() - started;
+        parsed = extractJsonObject(retried.content);
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        return fallback(`provider error: ${msg}`, usage, latencyMs);
+      }
+    }
     if (!parsed) {
       return fallback('invalid JSON response', usage, latencyMs);
     }

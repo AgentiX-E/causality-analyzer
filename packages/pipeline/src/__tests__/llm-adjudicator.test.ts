@@ -269,4 +269,87 @@ describe('LLMServiceAdjudicator', () => {
     expect(req.messages[1]!.content).toContain('s1_m2');
     expect(req.messages[1]!.content).not.toContain('s1_m3');
   });
+
+  it('uses a larger default completion budget for reasoning models', async () => {
+    const provider = new StubProvider(async () => ({
+      ...reply('{"service":"a","confidence":0.5,"reason":"ok"}'),
+      finishReason: 'length',
+    }));
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true })
+      .adjudicate({ candidates: [candidate('a', 2)] });
+    expect(decision.usedFallback).toBe(false);
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]!.maxTokens).toBe(1024);
+  });
+
+  it('retries once with a bounded larger cap when a reasoning reply is truncated', async () => {
+    let calls = 0;
+    const provider = new StubProvider(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: '{"service":"b","conf',
+          model: 'model',
+          provider: 'stub',
+          usage: { promptTokens: 100, completionTokens: 220, totalTokens: 320 },
+          finishReason: 'length',
+        };
+      }
+      return {
+        content: '{"service":"b","confidence":0.8,"reason":"ok"}',
+        model: 'model',
+        provider: 'stub',
+        usage: { promptTokens: 110, completionTokens: 40, totalTokens: 150 },
+        finishReason: 'stop',
+      };
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true })
+      .adjudicate({ candidates: [candidate('a', 2), candidate('b', 1)] });
+    expect(decision.service).toBe('b');
+    expect(decision.usedFallback).toBe(false);
+    expect(decision.usage).toEqual({ promptTokens: 210, completionTokens: 260, totalTokens: 470 });
+    expect(provider.requests).toHaveLength(2);
+    expect(provider.requests[0]!.maxTokens).toBe(1024);
+    expect(provider.requests[1]!.maxTokens).toBe(2048);
+  });
+
+  it('reports retry failures with accumulated usage', async () => {
+    let calls = 0;
+    const provider = new StubProvider(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: '{"service":',
+          model: 'model',
+          provider: 'stub',
+          usage: { promptTokens: 50, completionTokens: 120, totalTokens: 170 },
+          finishReason: 'length',
+        };
+      }
+      throw new Error('rate limited');
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, maxTokens: 512 })
+      .adjudicate({ candidates: [candidate('a', 2)] });
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.service).toBe('a');
+    expect(decision.error).toContain('rate limited');
+    expect(decision.usage).toEqual({ promptTokens: 50, completionTokens: 120, totalTokens: 170 });
+    expect(provider.requests).toHaveLength(2);
+    expect(provider.requests[1]!.maxTokens).toBe(1024);
+  });
+
+  it('does not retry once the completion cap reaches the retry ceiling', async () => {
+    const provider = new StubProvider(async () => ({
+      content: 'still not json',
+      model: 'model',
+      provider: 'stub',
+      usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 },
+      finishReason: 'length',
+    }));
+    const decision = await new LLMServiceAdjudicator({ provider, maxTokens: 2048 })
+      .adjudicate({ candidates: [candidate('a', 2)] });
+    expect(decision.usedFallback).toBe(true);
+    expect(decision.error).toBe('invalid JSON response');
+    expect(provider.requests).toHaveLength(1);
+  });
 });
