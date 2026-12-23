@@ -34,6 +34,8 @@
  */
 
 import type { LLMProvider, LLMResponse, TokenUsage } from '../llm/provider.js';
+import { isTraceReachable, serviceTopologyKey } from '../analyze/multi-source.js';
+import type { TraceTopology } from '../analyze/multi-source.js';
 
 /** Compact per-candidate evidence handed to the LLM. */
 export interface AdjudicationCandidate {
@@ -103,6 +105,12 @@ export interface AdjudicationInput {
   system?: string;
   /** Optional fault hint (e.g. `loss`, `code`); never the ground-truth label. */
   faultHint?: string;
+  /**
+   * Optional directed call topology (`caller -> callee`). Adds verified
+   * candidate relations to the prompt and lets code-fault overrides favor a
+   * downstream callee over an upstream propagator.
+   */
+  traceTopology?: TraceTopology | null;
 }
 
 /** Result of an adjudication call. */
@@ -194,6 +202,40 @@ function compact(v: number): string {
   return String(Number(v.toPrecision(3)));
 }
 
+/** True when the fault hint denotes a code-level fault (`f1`–`f5` or `code`). */
+function isCodeFaultHint(faultHint: string | undefined): boolean {
+  if (!faultHint) return false;
+  const normalized = faultHint.trim().toLowerCase();
+  return /^f\d+$/.test(normalized) ||
+    normalized === 'code' ||
+    normalized.startsWith('code-') ||
+    normalized.startsWith('code_');
+}
+
+/** Compact directed edges among the shown candidates (empty when none). */
+function formatTopologyLine(
+  topology: TraceTopology | null | undefined,
+  shown: ReadonlyArray<AdjudicationCandidate>,
+): string {
+  if (!Array.isArray(topology) || topology.length === 0) return '';
+  const byKey = new Map<string, string>();
+  for (const candidate of shown) {
+    const key = serviceTopologyKey(candidate.service);
+    if (key.length > 0 && !byKey.has(key)) byKey.set(key, candidate.service);
+  }
+  if (byKey.size < 2) return '';
+  const edges = new Set<string>();
+  for (const edge of topology) {
+    if (!edge || typeof edge.caller !== 'string' || typeof edge.callee !== 'string') continue;
+    const caller = byKey.get(serviceTopologyKey(edge.caller));
+    const callee = byKey.get(serviceTopologyKey(edge.callee));
+    if (!caller || !callee || caller === callee) continue;
+    edges.add(`${caller} -> ${callee}`);
+  }
+  if (edges.size === 0) return '';
+  return `Call topology (caller -> callee among candidates): ${[...edges].sort().join('; ')}`;
+}
+
 /**
  * Build the (system, user) prompt pair for an adjudication input.
  *
@@ -231,9 +273,12 @@ export function buildAdjudicationMessages(
     lines.push(
       `${i + 1}. ${c.service} score=${num(c.score)} share=${num(c.confidence)}` +
       (metrics ? ` | metrics: ${metrics}` : '') +
-      (latency ? ` | ${latency}` : ''),
+      (latency ? ` | ${latency}` : '') +
+      ` | risingRaw=${num(risingPeakScore(c))}`,
     );
   });
+  const topologyLine = formatTopologyLine(input.traceTopology, shown);
+  if (topologyLine) lines.push('', topologyLine);
   lines.push(
     '',
     'Rules:',
@@ -243,9 +288,18 @@ export function buildAdjudicationMessages(
     '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
     '- Latency summaries list baseline latency, p50/p90 medians with absolute deltas (d=) and the shift pattern. Callers inherit callee latency: a larger relative or absolute latency change on a higher-baseline candidate does not by itself make it the root cause.',
-    '- Do not assume a call direction you cannot verify from the candidate list.',
+    '- Metrics whose incident median fell (after < before) receive a large discount; a leader dominated by downward shifts or by a single upstream error/latency spike is weak evidence. Compare risingRaw and prefer rising direct metrics.',
+    '- Call topology lines (when present) list verified caller -> callee relations among the candidates; an upstream caller showing propagated latency or errors is a symptom when a downstream callee has rising own-service evidence. Do not assume any other call direction.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
+  if (isCodeFaultHint(input.faultHint)) {
+    const insertAt = lines.length - 1;
+    lines.splice(
+      insertAt,
+      0,
+      '- Code-level fault hint: upstream callers often show propagated errors or latency; prefer the candidate with rising own-resource, socket or error evidence, especially over a downward-dominated leader.',
+    );
+  }
 
   return { system, user: lines.join('\n'), shown };
 }
@@ -334,6 +388,7 @@ function overrideRejection(
   chosen: AdjudicationCandidate,
   faultHint: string | undefined,
   minEvidenceRatio: number,
+  topology?: TraceTopology | null,
 ): string | null {
   if (chosen.service === top.service) return null;
   const chosenPeak = peakRawScore(chosen);
@@ -341,6 +396,16 @@ function overrideRejection(
   const rawOk = chosenPeak >= leaderPeak * minEvidenceRatio;
   const leaderRising = risingPeakScore(top);
   const chosenRising = risingPeakScore(chosen);
+  // Code-level faults propagate latency/errors upstream: a downstream callee
+  // with meaningful rising evidence may override even a larger caller peak.
+  if (
+    isCodeFaultHint(faultHint) &&
+    chosenRising > 0 &&
+    (leaderRising <= 0 || chosenRising >= leaderRising * 0.1) &&
+    isTraceReachable(topology ?? null, top.service, chosen.service)
+  ) {
+    return null;
+  }
   if (leaderRising > 0) {
     // Rising evidence is authoritative when both candidates have it: a
     // downward pure spike in the leader's peak raw must not block a
@@ -493,7 +558,7 @@ export class LLMServiceAdjudicator {
     if (!match) {
       return fallback(`service not in candidate list: ${proposed || '(empty)'}`, usage, latencyMs);
     }
-    const rejection = overrideRejection(top, match, input.faultHint, this.minEvidenceRatio);
+    const rejection = overrideRejection(top, match, input.faultHint, this.minEvidenceRatio, input.traceTopology);
     if (rejection) {
       return fallback(rejection, usage, latencyMs);
     }
@@ -513,7 +578,7 @@ export class LLMServiceAdjudicator {
     } else if (this.reasoning) {
       let bestRisingScore = 0;
       for (const candidate of shown.slice(1)) {
-        if (overrideRejection(top, candidate, input.faultHint, this.minEvidenceRatio) !== null) continue;
+        if (overrideRejection(top, candidate, input.faultHint, this.minEvidenceRatio, input.traceTopology) !== null) continue;
         const rising = risingPeakScore(candidate);
         if (rising > bestRisingScore) {
           bestRisingScore = rising;
@@ -581,12 +646,17 @@ export class LLMServiceAdjudicator {
     const auditInput: AdjudicationInput = { candidates: [top, challenger] };
     if (input.system !== undefined) auditInput.system = input.system;
     if (input.faultHint !== undefined) auditInput.faultHint = input.faultHint;
+    if (input.traceTopology !== undefined) auditInput.traceTopology = input.traceTopology;
     const check = buildAdjudicationMessages(auditInput, 2, this.maxMetricsPerCandidate);
+    const downstreamCode = isCodeFaultHint(input.faultHint) &&
+      isTraceReachable(input.traceTopology ?? null, top.service, challenger.service);
+    const auditRule = downstreamCode
+      ? `keep ${top.service} only if its rising own-service evidence exceeds ${challenger.service}; a downstream callee with rising direct evidence is the likely root cause even when the caller has a larger propagated error or latency peak`
+      : `keep ${top.service} unless ${challenger.service} shows clearly stronger rising direct evidence (a higher raw magnitude from a downward shift is not enough)`;
     const user =
       `${check.user}\n\nAudit: initial selection is ${initial.service}. ` +
       `Compare ${top.service} and ${challenger.service} directly using effective scores and rising metric shifts: ` +
-      `keep ${top.service} unless ${challenger.service} shows clearly stronger rising direct evidence ` +
-      `(a higher raw magnitude from a downward shift is not enough). Reply with the final service JSON.`;
+      `${auditRule}. Reply with the final service JSON.`;
     try {
       const request = {
         messages: [

@@ -16,6 +16,7 @@ import {
   defaultServiceExtractor,
 } from '../analyze/robust-scorer.js';
 import { RCAgent } from '../agent/rca-agent.js';
+import type { TraceTopology } from '../analyze/multi-source.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -435,7 +436,11 @@ describe('RobustScorer.describe', () => {
       minScaleFraction: 0.3,
       negativeShiftWeight: 0.5,
       latencyHierarchyDiscount: 0.4,
-      version: '1.4.0',
+      callHierarchyTransfer: 0.5,
+      callHierarchyMinDownstreamShare: 0.02,
+      callHierarchyMinDownstreamP50Share: 0.05,
+      callHierarchyMaxCallerTailRatio: 1.0,
+      version: '1.5.0',
     });
   });
 
@@ -712,5 +717,469 @@ describe('RobustScorer latency hierarchy discount', () => {
     expect(new RobustScorer({ latencyHierarchyDiscount: 2 }).describe().latencyHierarchyDiscount).toBe(1);
     expect(new RobustScorer({ latencyHierarchyDiscount: Number.NaN }).describe().latencyHierarchyDiscount).toBe(0.4);
     expect(new RobustScorer({ latencyHierarchyDiscount: Number.POSITIVE_INFINITY }).describe().latencyHierarchyDiscount).toBe(0.4);
+  });
+});
+
+// ── RobustScorer call hierarchy transfer ──────────────────────────────
+
+interface MetricSpec {
+  name: string;
+  pre: number;
+  post: number;
+}
+
+function buildMetricWindows(specs: MetricSpec[], rows = 10): {
+  pre: number[][];
+  post: number[][];
+  names: string[];
+} {
+  const pre: number[][] = [];
+  const post: number[][] = [];
+  for (let r = 0; r < rows; r++) {
+    pre.push(specs.map(spec => spec.pre + (r % 2)));
+    post.push(specs.map(spec => spec.post + (r % 2)));
+  }
+  return { pre, post, names: specs.map(spec => spec.name) };
+}
+
+function scoreMap(result: ReturnType<RobustScorer['scoreSplit']>): Map<string, number> {
+  return new Map(result.ranking.map(entry => [entry.service, entry.score]));
+}
+
+describe('RobustScorer call hierarchy transfer', () => {
+  const callerDownstreamSpecs: MetricSpec[] = [
+    { name: 'caller_latency-90', pre: 10, post: 100 },
+    { name: 'caller_latency-50', pre: 10, post: 11 },
+    { name: 'target_latency-90', pre: 10, post: 40 },
+    { name: 'target_latency-50', pre: 10, post: 11 },
+  ];
+  const link: TraceTopology = [{ caller: 'caller', callee: 'target' }];
+
+  it('transfers half of a tail-shaped caller latency score on loss and delay', () => {
+    const windows = buildMetricWindows(callerDownstreamSpecs);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const baseline = scorer.scoreSplit(windows.pre, windows.post, windows.names);
+    expect(baseline.ranking[0]!.service).toBe('caller');
+
+    const loss = scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: link,
+      faultHint: 'loss',
+    });
+    expect(loss.ranking[0]!.service).toBe('target');
+    expect(scoreMap(loss).get('caller')!).toBeLessThan(scoreMap(baseline).get('caller')!);
+    expect(scoreMap(loss).get('target')!).toBeGreaterThan(scoreMap(baseline).get('target')!);
+
+    const delay = scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: link,
+      faultHint: '  DeLaY ',
+    });
+    expect(delay.ranking[0]!.service).toBe('target');
+    expect(scoreMap(delay).get('caller')!).toBeCloseTo(scoreMap(loss).get('caller')!, 10);
+  });
+
+  it('leaves ranking unchanged without topology, fault hint, or forward reachability', () => {
+    const windows = buildMetricWindows(callerDownstreamSpecs);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const baseline = scorer.scoreSplit(windows.pre, windows.post, windows.names);
+    const baseScores = scoreMap(baseline);
+    const cases: Array<Partial<Parameters<RobustScorer['scoreSplit']>[3]>> = [
+      {},
+      { traceTopology: link },
+      { faultHint: 'loss' },
+      { traceTopology: null, faultHint: 'loss' },
+      { traceTopology: [], faultHint: 'loss' },
+      { traceTopology: link, faultHint: 'cpu' },
+      { traceTopology: [] as unknown as TraceTopology, faultHint: 'loss' },
+      { traceTopology: [{ caller: 'caller', callee: 'caller' }], faultHint: 'loss' },
+    ];
+    for (const options of cases) {
+      const result = scorer.scoreSplit(windows.pre, windows.post, windows.names, options);
+      expect(scoreMap(result).get('caller')!).toBeCloseTo(baseScores.get('caller')!, 10);
+      expect(scoreMap(result).get('target')!).toBeCloseTo(baseScores.get('target')!, 10);
+    }
+
+    const reversed = scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: [{ caller: 'target', callee: 'caller' }],
+      faultHint: 'loss',
+    });
+    expect(scoreMap(reversed).get('caller')!).toBeGreaterThanOrEqual(baseScores.get('caller')!);
+    expect(reversed.ranking[0]!.service).toBe('caller');
+  });
+
+  it('returns early for disabled transfer and single-service input', () => {
+    const windows = buildMetricWindows(callerDownstreamSpecs);
+    const disabled = new RobustScorer({ latencyHierarchyDiscount: 0, callHierarchyTransfer: 0 });
+    const noop = disabled.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: link,
+      faultHint: 'loss',
+    });
+    const baseline = new RobustScorer({ latencyHierarchyDiscount: 0 })
+      .scoreSplit(windows.pre, windows.post, windows.names);
+    expect(scoreMap(noop).get('caller')!).toBeCloseTo(scoreMap(baseline).get('caller')!, 10);
+
+    const single = new RobustScorer({ latencyHierarchyDiscount: 0 }).scoreSplit(
+      windows.pre.map(row => [row[0]!]),
+      windows.post.map(row => [row[0]!]),
+      ['caller_latency-90'],
+      { traceTopology: link, faultHint: 'loss' },
+    );
+    expect(single.ranking).toHaveLength(1);
+  });
+
+  it('ignores callers without latency evidence or with broad median shifts', () => {
+    const cpuCaller = buildMetricWindows([
+      { name: 'caller_cpu', pre: 10, post: 200 },
+      { name: 'target_latency-90', pre: 10, post: 40 },
+      { name: 'target_latency-50', pre: 10, post: 11 },
+    ]);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const baseCpu = scoreMap(scorer.scoreSplit(cpuCaller.pre, cpuCaller.post, cpuCaller.names));
+    const withLinkCpu = scoreMap(scorer.scoreSplit(cpuCaller.pre, cpuCaller.post, cpuCaller.names, {
+      traceTopology: link,
+      faultHint: 'loss',
+    }));
+    expect(withLinkCpu.get('caller')!).toBeCloseTo(baseCpu.get('caller')!, 10);
+    expect(withLinkCpu.get('target')!).toBeCloseTo(baseCpu.get('target')!, 10);
+
+    const broad = buildMetricWindows([
+      { name: 'caller_latency-50', pre: 10, post: 100 },
+      { name: 'caller_latency-90', pre: 10, post: 11 },
+      { name: 'target_latency-90', pre: 10, post: 40 },
+      { name: 'target_latency-50', pre: 10, post: 11 },
+    ]);
+    const baseBroad = scorer.scoreSplit(broad.pre, broad.post, broad.names);
+    const withLinkBroad = scorer.scoreSplit(broad.pre, broad.post, broad.names, {
+      traceTopology: link,
+      faultHint: 'loss',
+    });
+    expect(withLinkBroad.ranking[0]!.service).toBe('caller');
+    expect(scoreMap(withLinkBroad).get('caller')!)
+      .toBeCloseTo(scoreMap(baseBroad).get('caller')!, 10);
+  });
+
+  it('allows callers with only p50 latency evidence and enforces downstream thresholds', () => {
+    const p50Only = buildMetricWindows([
+      { name: 'caller_latency-50', pre: 10, post: 100 },
+      { name: 'target_latency-50', pre: 10, post: 30 },
+    ]);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const transferred = scorer.scoreSplit(p50Only.pre, p50Only.post, p50Only.names, {
+      traceTopology: link,
+      faultHint: 'delay',
+    });
+    expect(scoreMap(transferred).get('caller')!)
+      .toBeLessThan(scoreMap(scorer.scoreSplit(p50Only.pre, p50Only.post, p50Only.names)).get('caller')!);
+
+    const noTargetLatency = buildMetricWindows([
+      { name: 'caller_latency-90', pre: 10, post: 100 },
+      { name: 'caller_latency-50', pre: 10, post: 11 },
+      { name: 'target_cpu', pre: 10, post: 40 },
+    ]);
+    const baseNoLatency = scoreMap(scorer.scoreSplit(noTargetLatency.pre, noTargetLatency.post, noTargetLatency.names));
+    const noLatency = scoreMap(scorer.scoreSplit(
+      noTargetLatency.pre,
+      noTargetLatency.post,
+      noTargetLatency.names,
+      { traceTopology: link, faultHint: 'loss' },
+    ));
+    expect(noLatency.get('caller')!).toBeCloseTo(baseNoLatency.get('caller')!, 10);
+
+    const noTargetP50 = buildMetricWindows([
+      { name: 'caller_latency-90', pre: 10, post: 100 },
+      { name: 'caller_latency-50', pre: 10, post: 11 },
+      { name: 'target_latency-90', pre: 10, post: 40 },
+    ]);
+    const baseP50 = scoreMap(scorer.scoreSplit(noTargetP50.pre, noTargetP50.post, noTargetP50.names));
+    const p50Blocked = scoreMap(scorer.scoreSplit(noTargetP50.pre, noTargetP50.post, noTargetP50.names, {
+      traceTopology: link,
+      faultHint: 'loss',
+    }));
+    expect(p50Blocked.get('caller')!).toBeCloseTo(baseP50.get('caller')!, 10);
+
+    const lowShare = new RobustScorer({ latencyHierarchyDiscount: 0, callHierarchyMinDownstreamShare: 0.9 });
+    const windows = buildMetricWindows(callerDownstreamSpecs);
+    const baseShare = scoreMap(lowShare.scoreSplit(windows.pre, windows.post, windows.names));
+    const shareBlocked = scoreMap(lowShare.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: link,
+      faultHint: 'loss',
+    }));
+    expect(shareBlocked.get('caller')!).toBeCloseTo(baseShare.get('caller')!, 10);
+  });
+
+  it('skips callers without outgoing edges and unranked downstream nodes', () => {
+    const windows = buildMetricWindows(callerDownstreamSpecs);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const base = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names));
+    const unrelated = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: [{ caller: 'other', callee: 'target' }],
+      faultHint: 'loss',
+    }));
+    expect(unrelated.get('caller')!).toBeCloseTo(base.get('caller')!, 10);
+    const ghost = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: [{ caller: 'caller', callee: 'ghost' }],
+      faultHint: 'loss',
+    }));
+    expect(ghost.get('caller')!).toBeCloseTo(base.get('caller')!, 10);
+  });
+
+  it('selects the strongest downstream candidate and breaks ties deterministically', () => {
+    const windows = buildMetricWindows([
+      { name: 'caller_latency-90', pre: 10, post: 210 },
+      { name: 'caller_latency-50', pre: 10, post: 11 },
+      { name: 'low_latency-90', pre: 10, post: 30 },
+      { name: 'low_latency-50', pre: 10, post: 11 },
+      { name: 'high_latency-90', pre: 10, post: 80 },
+      { name: 'high_latency-50', pre: 10, post: 11 },
+    ]);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0, callHierarchyTransfer: 0.5 });
+    const base = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names));
+    const result = scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: [
+        { caller: 'caller', callee: 'low' },
+        { caller: 'caller', callee: 'high' },
+      ],
+      faultHint: 'loss',
+    });
+    expect(scoreMap(result).get('low')!).toBeCloseTo(base.get('low')!, 10);
+    expect(scoreMap(result).get('high')!).toBeGreaterThan(base.get('high')!);
+
+    const totalTie = buildMetricWindows([
+      { name: 'caller_latency-90', pre: 10, post: 100 },
+      { name: 'caller_latency-50', pre: 10, post: 11 },
+      { name: 't1_latency-90', pre: 10, post: 40 },
+      { name: 't1_latency-50', pre: 10, post: 11 },
+      { name: 't2_latency-90', pre: 10, post: 40 },
+      { name: 't2_latency-50', pre: 10, post: 11 },
+      { name: 't2_cpu', pre: 10, post: 12 },
+    ]);
+    const baseTotal = scoreMap(scorer.scoreSplit(totalTie.pre, totalTie.post, totalTie.names));
+    const totalResult = scoreMap(scorer.scoreSplit(totalTie.pre, totalTie.post, totalTie.names, {
+      traceTopology: [
+        { caller: 'caller', callee: 't1' },
+        { caller: 'caller', callee: 't2' },
+      ],
+      faultHint: 'loss',
+    }));
+    expect(totalResult.get('t1')!).toBeCloseTo(baseTotal.get('t1')!, 10);
+    expect(totalResult.get('t2')!).toBeGreaterThan(baseTotal.get('t2')!);
+
+    const lexical = buildMetricWindows([
+      { name: 'caller_latency-90', pre: 10, post: 100 },
+      { name: 'caller_latency-50', pre: 10, post: 11 },
+      { name: 'bbb_latency-90', pre: 10, post: 40 },
+      { name: 'bbb_latency-50', pre: 10, post: 11 },
+      { name: 'aaa_latency-90', pre: 10, post: 40 },
+      { name: 'aaa_latency-50', pre: 10, post: 11 },
+      { name: 'ccc_latency-90', pre: 10, post: 40 },
+      { name: 'ccc_latency-50', pre: 10, post: 11 },
+    ]);
+    const baseLexical = scoreMap(scorer.scoreSplit(lexical.pre, lexical.post, lexical.names));
+    const lexicalResult = scoreMap(scorer.scoreSplit(lexical.pre, lexical.post, lexical.names, {
+      traceTopology: [
+        { caller: 'caller', callee: 'bbb' },
+        { caller: 'caller', callee: 'aaa' },
+        { caller: 'caller', callee: 'ccc' },
+      ],
+      faultHint: 'loss',
+    }));
+    expect(lexicalResult.get('aaa')!).toBeGreaterThan(baseLexical.get('aaa')!);
+    expect(lexicalResult.get('bbb')!).toBeCloseTo(baseLexical.get('bbb')!, 10);
+    expect(lexicalResult.get('ccc')!).toBeCloseTo(baseLexical.get('ccc')!, 10);
+  });
+
+  it('accumulates transfers from multiple callers into the same callee', () => {
+    const windows = buildMetricWindows([
+      { name: 'caller1_latency-90', pre: 10, post: 100 },
+      { name: 'caller1_latency-50', pre: 10, post: 11 },
+      { name: 'caller2_latency-90', pre: 10, post: 100 },
+      { name: 'caller2_latency-50', pre: 10, post: 11 },
+      { name: 'sink_latency-90', pre: 10, post: 40 },
+      { name: 'sink_latency-50', pre: 10, post: 11 },
+    ]);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const base = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names));
+    const result = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: [
+        { caller: 'caller1', callee: 'sink' },
+        { caller: 'caller2', callee: 'sink' },
+      ],
+      faultHint: 'loss',
+    }));
+    expect(result.get('caller1')!).toBeLessThan(base.get('caller1')!);
+    expect(result.get('caller2')!).toBeLessThan(base.get('caller2')!);
+    expect(result.get('sink')!).toBeGreaterThan(base.get('sink')!);
+  });
+
+  it('normalizes service aliases and ignores malformed or cyclic topology entries', () => {
+    const windows = buildMetricWindows([
+      { name: 'front-end_latency-90', pre: 10, post: 100 },
+      { name: 'front-end_latency-50', pre: 10, post: 11 },
+      { name: 'paymentservice_latency-90', pre: 10, post: 40 },
+      { name: 'paymentservice_latency-50', pre: 10, post: 11 },
+      { name: 'frontendservice_latency-90', pre: 10, post: 60 },
+      { name: 'frontendservice_latency-50', pre: 10, post: 11 },
+    ]);
+    const malformedCyclic = [
+      null,
+      { caller: 1, callee: 'payment' },
+      { caller: 'frontendservice', callee: 2 },
+      { caller: '', callee: 'payment' },
+      { caller: 'frontendservice', callee: '' },
+      { caller: 'frontendservice', callee: 'frontendservice' },
+      { caller: 'frontendservice', callee: 'payment' },
+      { caller: 'frontendservice', callee: 'payment' },
+      { caller: 'payment', callee: 'frontendservice' },
+    ] as unknown as TraceTopology;
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const base = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names));
+    const result = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: malformedCyclic,
+      faultHint: 'loss',
+    }));
+    expect(result.get('front-end')!).toBeLessThan(base.get('front-end')!);
+    expect(result.get('paymentservice')!).toBeGreaterThan(base.get('paymentservice')!);
+  });
+
+  it('ignores services whose topology key is empty', () => {
+    const windows = buildMetricWindows([
+      { name: 'weird_latency-90', pre: 10, post: 100 },
+      { name: 'target_latency-90', pre: 10, post: 40 },
+      { name: 'target_latency-50', pre: 10, post: 11 },
+    ]);
+    const scorer = new RobustScorer({
+      latencyHierarchyDiscount: 0,
+      serviceExtractor: column => (column.startsWith('weird') ? '---' : column.split('_')[0] ?? null),
+    });
+    const base = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names));
+    const result = scoreMap(scorer.scoreSplit(windows.pre, windows.post, windows.names, {
+      traceTopology: [
+        { caller: 'target', callee: 'ghost' },
+        { caller: '---', callee: 'target' },
+      ],
+      faultHint: 'loss',
+    }));
+    expect(result.get('---')!).toBeCloseTo(base.get('---')!, 10);
+    expect(result.get('target')!).toBeCloseTo(base.get('target')!, 10);
+  });
+
+  it('runs before latency hierarchy discount and forwards through scoreMatrix/scoreSeries/agent', () => {
+    const windows = buildMetricWindows(callerDownstreamSpecs);
+    const matrixRows = [...windows.pre, ...windows.post];
+    const matrix = new Matrix(matrixRows);
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const viaMatrix = scorer.scoreMatrix(matrix, windows.names, {
+      splitIndex: windows.pre.length,
+      traceTopology: link,
+      faultHint: 'loss',
+    });
+    expect(viaMatrix.ranking[0]!.service).toBe('target');
+
+    const columns: Record<string, number[]> = {};
+    windows.names.forEach((name, j) => {
+      columns[name] = matrixRows.map(row => row[j]!);
+    });
+    const viaSeries = scorer.scoreSeries(columns, {
+      splitIndex: windows.pre.length,
+      traceTopology: link,
+      faultHint: 'loss',
+    });
+    expect(viaSeries.ranking[0]!.service).toBe('target');
+
+    const agent = new RCAgent();
+    const diagnosed = agent.diagnoseMetrics(matrix, windows.names, {
+      splitIndex: windows.pre.length,
+      skipGraph: true,
+      traceTopology: link,
+      faultHint: 'loss',
+      scorerConfig: { latencyHierarchyDiscount: 0 },
+    });
+    expect(diagnosed.ranking[0]!.component).toBe('target');
+
+    const discounted = new RobustScorer({ latencyHierarchyDiscount: 0.4 }).scoreSplit(
+      windows.pre,
+      windows.post,
+      windows.names,
+      { traceTopology: link, faultHint: 'loss' },
+    );
+    const discountedScores = scoreMap(discounted);
+    expect(discountedScores.get('target')!).toBeLessThan(scoreMap(
+      new RobustScorer({ latencyHierarchyDiscount: 0 }).scoreSplit(windows.pre, windows.post, windows.names, {
+        traceTopology: link,
+        faultHint: 'loss',
+      }),
+    ).get('target')!);
+  });
+
+  it('covers topology edge cases and sparse windows without affecting rankings', () => {
+    const scorer = new RobustScorer({ latencyHierarchyDiscount: 0 });
+    const oneRow = buildMetricWindows(callerDownstreamSpecs, 1);
+    const tiny = new RobustScorer({ latencyHierarchyDiscount: 0, minSamples: 1 });
+    const sparse = tiny.scoreSplit(oneRow.pre, oneRow.post, oneRow.names);
+    expect(sparse.ranking.length).toBeGreaterThan(0);
+
+    const zeroMin = new RobustScorer({ latencyHierarchyDiscount: 0, minSamples: 0 });
+    expect(zeroMin.scoreSplit([], [[10]], ['solo_latency-50']).ranking).toHaveLength(1);
+
+    expect(defaultServiceExtractor('_metric')).toBeNull();
+    const ragged = new RobustScorer({ latencyHierarchyDiscount: 0, minSamples: 2 }).scoreSplit(
+      [[1, 2, 100], [2, 3]],
+      [[1, 2, 100], [2, 3]],
+      ['a_x', 'b_x', 'c_x'],
+    );
+    expect(ragged.ranking.length).toBeGreaterThan(0);
+
+    const series = { a_x: [1, 2, 3, 1, 2, 3], b_x: [4, 5] };
+    const fromSeries = scorer.scoreSeries(series, { splitIndex: 3, detectSplit: false });
+    expect(fromSeries.ranking.length).toBeGreaterThan(0);
+
+    const overflow = new RobustScorer({ latencyHierarchyDiscount: 0, minScaleFraction: 0 });
+    const overflowResult = overflow.scoreSplit(
+      [
+        [-1e308, 1],
+        [-9e307, 2],
+        [-1e308, 1],
+        [-9e307, 2],
+      ],
+      [[1e308, 3], [1e308, 4], [1e308, 3], [1e308, 4]],
+      ['extreme_x', 'ok_x'],
+    );
+    expect(overflowResult.ranking.some(r => r.service === 'ok')).toBe(true);
+
+    const impossibleMedian = new RobustScorer({ minSamples: 1 });
+    const nonFinite = impossibleMedian.scoreSplit(
+      [[Number.MAX_VALUE], [Number.MAX_VALUE]],
+      [[Number.MAX_VALUE], [Number.MAX_VALUE]],
+      ['solo_x'],
+    );
+    expect(nonFinite.ranking).toHaveLength(0);
+
+    const huge = new RobustScorer({ latencyHierarchyDiscount: 0, minScaleFraction: 0, minSamples: 1 });
+    const hugeResult = huge.scoreSplit(
+      [[1e307], [1.1e307], [0.9e307], [1.1e307]],
+      [[-1.79e308], [-1.79e308], [-1.79e308]],
+      ['huge_x'],
+    );
+    expect(hugeResult.ranking).toHaveLength(1);
+  });
+
+  it('clamps call hierarchy configuration and rejects non-finite values', () => {
+    expect(new RobustScorer({ callHierarchyTransfer: -1 }).describe().callHierarchyTransfer).toBe(0);
+    expect(new RobustScorer({ callHierarchyTransfer: 2 }).describe().callHierarchyTransfer).toBe(1);
+    expect(new RobustScorer({ callHierarchyTransfer: Number.NaN }).describe().callHierarchyTransfer).toBe(0.5);
+    expect(new RobustScorer({ callHierarchyTransfer: Number.POSITIVE_INFINITY }).describe().callHierarchyTransfer).toBe(0.5);
+
+    expect(new RobustScorer({ callHierarchyMinDownstreamShare: -1 }).describe().callHierarchyMinDownstreamShare).toBe(0);
+    expect(new RobustScorer({ callHierarchyMinDownstreamShare: 2 }).describe().callHierarchyMinDownstreamShare).toBe(1);
+    expect(new RobustScorer({ callHierarchyMinDownstreamShare: Number.NaN }).describe().callHierarchyMinDownstreamShare).toBe(0.02);
+    expect(new RobustScorer({ callHierarchyMinDownstreamShare: Number.POSITIVE_INFINITY }).describe().callHierarchyMinDownstreamShare).toBe(0.02);
+
+    expect(new RobustScorer({ callHierarchyMinDownstreamP50Share: -1 }).describe().callHierarchyMinDownstreamP50Share).toBe(0);
+    expect(new RobustScorer({ callHierarchyMinDownstreamP50Share: 2 }).describe().callHierarchyMinDownstreamP50Share).toBe(1);
+    expect(new RobustScorer({ callHierarchyMinDownstreamP50Share: Number.NaN }).describe().callHierarchyMinDownstreamP50Share).toBe(0.05);
+    expect(new RobustScorer({ callHierarchyMinDownstreamP50Share: Number.POSITIVE_INFINITY }).describe().callHierarchyMinDownstreamP50Share).toBe(0.05);
+
+    expect(new RobustScorer({ callHierarchyMaxCallerTailRatio: -1 }).describe().callHierarchyMaxCallerTailRatio).toBe(0);
+    expect(new RobustScorer({ callHierarchyMaxCallerTailRatio: Number.NaN }).describe().callHierarchyMaxCallerTailRatio).toBe(1);
+    expect(new RobustScorer({ callHierarchyMaxCallerTailRatio: Number.POSITIVE_INFINITY }).describe().callHierarchyMaxCallerTailRatio).toBe(1);
   });
 });

@@ -92,7 +92,7 @@ jobs:
         run: |
           cd packages/pipeline
           for SPLIT in oracle detect; do
-            ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache --out benchmark-results --provider ${PROVIDER} --tier ${TIER} --threshold ${THRESHOLD} --max-tokens 500000"
+            ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache --out benchmark-results --provider ${PROVIDER} --tier ${TIER} --threshold ${THRESHOLD} --max-tokens 500000 --edges benchmark/rcaeval-topologies.json"
             if [ -n "${MAX_CASES}" ]; then ARGS="${ARGS} --max-cases ${MAX_CASES}"; fi
             npx tsx benchmark/run-rcaeval-llm.ts ${ARGS}
           done

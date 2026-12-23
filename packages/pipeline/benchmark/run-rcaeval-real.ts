@@ -33,6 +33,8 @@
  *     --limit <n>        evaluate only the first n cases
  *     --cache <dir>      binary cache directory (default: <datasetDir>/../rcaeval-cache)
  *     --out <dir>        report output directory (default: benchmark-results)
+ *     --edges <file>     optional call topology JSON (per-case or per-system;
+ *                        enables loss/delay call-hierarchy transfer)
  *
  * @packageDocumentation
  */
@@ -41,6 +43,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { RobustScorer, defaultServiceExtractor } from '../src/analyze/robust-scorer.js';
+import { loadTopologyFile, resolveCaseTopology } from './rcaeval-topology.js';
+import type { RcaevalTopologyMap } from './rcaeval-topology.js';
 
 // ── CLI ────────────────────────────────────────────────────────────────
 
@@ -52,6 +56,7 @@ interface RunnerOptions {
   limit: number | null;
   cacheDir: string;
   outDir: string;
+  edgesFile: string;
 }
 
 function parseArgs(argv: string[]): RunnerOptions {
@@ -72,6 +77,7 @@ function parseArgs(argv: string[]): RunnerOptions {
     limit: limitRaw ? Number(limitRaw) : null,
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
     outDir: flag('out', join(import.meta.dirname, '..', 'benchmark-results')),
+    edgesFile: flag('edges', ''),
   };
 }
 
@@ -140,7 +146,11 @@ interface CaseResult {
   timeMs: number;
 }
 
-function evaluateCase(entry: CaseEntry, opts: RunnerOptions): CaseResult | null {
+function evaluateCase(
+  entry: CaseEntry,
+  opts: RunnerOptions,
+  topologyMap: RcaevalTopologyMap | null,
+): CaseResult | null {
   const t0 = performance.now();
   if (!entry.file) return null;
   const raw = readFileSync(join(opts.cacheDir, entry.file));
@@ -174,7 +184,11 @@ function evaluateCase(entry: CaseEntry, opts: RunnerOptions): CaseResult | null 
   }
 
   const split = Math.max(1, Math.min(nRows - 1, splitIndex));
-  const result = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames);
+  const traceTopology = resolveCaseTopology(topologyMap, entry.caseId, entry.system);
+  const result = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames, {
+    traceTopology,
+    faultHint: entry.fault,
+  });
   const ranking = result.ranking.map(r => r.service);
   const gt = toService(entry.rootCauseService);
   const pos = ranking.indexOf(gt);
@@ -293,6 +307,14 @@ function run(): void {
     console.error(`Dataset directory not found: ${opts.datasetDir}`);
     process.exit(1);
   }
+  let topologyMap: RcaevalTopologyMap | null = null;
+  if (opts.edgesFile) {
+    if (!existsSync(opts.edgesFile)) {
+      console.error(`Topology file not found: ${opts.edgesFile}`);
+      process.exit(1);
+    }
+    topologyMap = loadTopologyFile(opts.edgesFile);
+  }
   const entries = ensureCache(opts).filter(e => e.file);
   console.log(`RCAEval benchmark: ${entries.length} cases (suite=${opts.suite}, split=${opts.split})`);
   mkdirSync(opts.outDir, { recursive: true });
@@ -300,7 +322,7 @@ function run(): void {
   const started = performance.now();
   const results: CaseResult[] = [];
   for (const entry of entries) {
-    const result = evaluateCase(entry, opts);
+    const result = evaluateCase(entry, opts, topologyMap);
     if (result) results.push(result);
   }
   const elapsedMs = performance.now() - started;

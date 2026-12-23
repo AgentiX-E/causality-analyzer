@@ -74,7 +74,7 @@ jobs:
           LIMIT: ${{ github.event.inputs.limit || '' }}
         run: |
           cd packages/pipeline
-          ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache --out benchmark-results"
+          ARGS="../../benchmark-data/rcaeval --cases cases.parquet --suite ${SUITE} --split ${SPLIT} --cache ../../benchmark-data/rcaeval-cache --out benchmark-results --edges benchmark/rcaeval-topologies.json"
           if [ -n "${LIMIT}" ]; then ARGS="${ARGS} --limit ${LIMIT}"; fi
           npx tsx benchmark/run-rcaeval-real.ts ${ARGS}
 
@@ -111,6 +111,7 @@ jobs:
           ARGS="${ARGS} --trace-operations ../../benchmark-data/rcaeval-trace-operations-${SUITE}.json"
           ARGS="${ARGS} --edges ../../benchmark-data/rcaeval-edges-${SUITE}.json"
           ARGS="${ARGS} --logs ../../benchmark-data/rcaeval-logs-${SUITE} --out benchmark-results"
+          ARGS="${ARGS} --call-graph benchmark/rcaeval-topologies.json"
           npx tsx benchmark/run-rcaeval-multisource.ts ${ARGS}
 
       - name: Upload benchmark results

@@ -55,9 +55,15 @@ export interface DiagnoseV3Options {
   traceBuckets?: TraceBuckets | null;
   /**
    * Optional directed service call topology (caller -> callee). Resolves
-   * log-vs-baseline disagreement toward the downstream callee.
+   * log-vs-baseline disagreement toward the downstream callee and enables
+   * call-hierarchy transfer on `loss`/`delay` metric scoring.
    */
   traceTopology?: TraceTopology | null;
+  /**
+   * Optional incident fault category. `loss` and `delay` enable
+   * call-hierarchy transfer when `traceTopology` is also provided.
+   */
+  faultHint?: string;
   /**
    * Optional raw log entries for deterministic log-evidence fusion.
    * Combined with `splitTimeMs`; trace buckets are optional when logs are given.
@@ -652,6 +658,8 @@ Output strictly as JSON (no markdown, no extra text):
   private scoreOptions(options: DiagnoseV3Options): Partial<RobustScoreOptions> {
     const scoreOptions: Partial<RobustScoreOptions> = { detectSplit: options.detectSplit !== false };
     if (options.splitIndex !== undefined) scoreOptions.splitIndex = options.splitIndex;
+    if (options.traceTopology) scoreOptions.traceTopology = options.traceTopology;
+    if (options.faultHint !== undefined) scoreOptions.faultHint = options.faultHint;
     return scoreOptions;
   }
 

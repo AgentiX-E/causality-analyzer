@@ -37,6 +37,17 @@
  * those services keep their full score. Setting the discount to 0 restores
  * pure magnitude ranking.
  *
+ * The optional `callHierarchyTransfer` (default 0.5) handles tail-amplified
+ * callers on `loss`/`delay` incidents when a directed call topology and a
+ * `loss`/`delay` fault hint are supplied. A caller whose latency score is
+ * tail-shaped (p50 latency score at most `callHierarchyMaxCallerTailRatio`
+ * times its p90 score, or no p90 evidence) transfers `fx` of its latency
+ * score to the reachable downstream callee with the largest latency score
+ * that still carries non-trivial evidence (`score >= share * caller.score`
+ * and p50 score `>= p50Share * caller.p50Score`). The transfer runs before
+ * the latency hierarchy discount, never changes rankings without both a
+ * topology and a `loss`/`delay` hint, and is bounded to finite values.
+ *
  * A `log1p` or `sqrt` transform is available when extreme spikes must be
  * compressed; on RCAEval full-suite evaluation the linear transform scores
  * higher overall because the relative dispersion floor already bounds
@@ -63,6 +74,8 @@
  */
 
 import type { Matrix } from 'ml-matrix';
+import { serviceTopologyKey } from './multi-source.js';
+import type { TraceTopology } from './multi-source.js';
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -108,6 +121,29 @@ export interface RobustScorerConfig {
    * that service rather than inherited tail amplification.
    */
   latencyHierarchyDiscount: number;
+  /**
+   * Fraction of a tail-shaped caller's latency score transferred to the
+   * best-evidenced reachable downstream callee on `loss`/`delay` incidents
+   * (default: 0.5, clamped to [0, 1], 0 disables). Requires `traceTopology`
+   * and a `loss`/`delay` `faultHint` in {@link RobustScoreOptions}.
+   */
+  callHierarchyTransfer: number;
+  /**
+   * Minimum downstream total score relative to the caller score for a
+   * downstream callee to receive transfer (default: 0.02, clamped to [0, 1]).
+   */
+  callHierarchyMinDownstreamShare: number;
+  /**
+   * Minimum downstream p50 latency score relative to the caller p50 score
+   * for a downstream callee to receive transfer (default: 0.05, clamped to [0, 1]).
+   */
+  callHierarchyMinDownstreamP50Share: number;
+  /**
+   * Maximum caller p50/p90 latency-score ratio for tail-shaped caller
+   * evidence (default: 1.0, clamped to >= 0). Callers with broader median
+   * shifts keep their score instead of transferring.
+   */
+  callHierarchyMaxCallerTailRatio: number;
   /** Optional cap applied to raw shift before transform; `null` = no cap. */
   clipScore: number | null;
   /** Metric-column prefixes excluded from scoring (infrastructure series). */
@@ -176,6 +212,17 @@ export interface RobustScoreOptions {
   splitIndex?: number;
   /** If true, detect the split with CUSUM when `splitIndex` is omitted. */
   detectSplit: boolean;
+  /**
+   * Optional directed service call topology (caller -> callee) used by
+   * `callHierarchyTransfer`. No ranking changes when omitted or empty.
+   */
+  traceTopology?: TraceTopology | null;
+  /**
+   * Optional incident fault category. Only `loss` and `delay` (case
+   * insensitive) enable `callHierarchyTransfer`; other values leave the
+   * metric ranking unchanged.
+   */
+  faultHint?: string;
 }
 
 // ── Defaults ──────────────────────────────────────────────────────────
@@ -198,6 +245,10 @@ const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
   minScaleFraction: 0.3,
   negativeShiftWeight: 0.5,
   latencyHierarchyDiscount: 0.4,
+  callHierarchyTransfer: 0.5,
+  callHierarchyMinDownstreamShare: 0.02,
+  callHierarchyMinDownstreamP50Share: 0.05,
+  callHierarchyMaxCallerTailRatio: 1.0,
   transform: 'linear',
   scale: 'iqr',
   minSamples: 3,
@@ -271,6 +322,18 @@ export function defaultServiceExtractor(
 
 // ── RobustScorer ──────────────────────────────────────────────────────
 
+interface ScoreEntry {
+  service: string;
+  score: number;
+  contributions: MetricContribution[];
+}
+
+interface LatencyStats {
+  latencyScore: number;
+  p50Score: number;
+  p90Score: number;
+}
+
 export class RobustScorer {
   readonly config: RobustScorerConfig;
 
@@ -284,6 +347,22 @@ export class RobustScorer {
     this.config.latencyHierarchyDiscount = Number.isFinite(discount)
       ? Math.min(1, Math.max(0, discount))
       : DEFAULT_CONFIG.latencyHierarchyDiscount;
+    const transfer = this.config.callHierarchyTransfer;
+    this.config.callHierarchyTransfer = Number.isFinite(transfer)
+      ? Math.min(1, Math.max(0, transfer))
+      : DEFAULT_CONFIG.callHierarchyTransfer;
+    const downstreamShare = this.config.callHierarchyMinDownstreamShare;
+    this.config.callHierarchyMinDownstreamShare = Number.isFinite(downstreamShare)
+      ? Math.min(1, Math.max(0, downstreamShare))
+      : DEFAULT_CONFIG.callHierarchyMinDownstreamShare;
+    const downstreamP50Share = this.config.callHierarchyMinDownstreamP50Share;
+    this.config.callHierarchyMinDownstreamP50Share = Number.isFinite(downstreamP50Share)
+      ? Math.min(1, Math.max(0, downstreamP50Share))
+      : DEFAULT_CONFIG.callHierarchyMinDownstreamP50Share;
+    const tailRatio = this.config.callHierarchyMaxCallerTailRatio;
+    this.config.callHierarchyMaxCallerTailRatio = Number.isFinite(tailRatio)
+      ? Math.max(0, tailRatio)
+      : DEFAULT_CONFIG.callHierarchyMaxCallerTailRatio;
     if (config.excludePrefixes) this.config.excludePrefixes = config.excludePrefixes;
     if (config.excludeSubstrings) this.config.excludeSubstrings = config.excludeSubstrings;
     if (config.serviceExtractor) this.config.serviceExtractor = config.serviceExtractor;
@@ -298,6 +377,10 @@ export class RobustScorer {
     minScaleFraction: number;
     negativeShiftWeight: number;
     latencyHierarchyDiscount: number;
+    callHierarchyTransfer: number;
+    callHierarchyMinDownstreamShare: number;
+    callHierarchyMinDownstreamP50Share: number;
+    callHierarchyMaxCallerTailRatio: number;
     version: string;
   } {
     return {
@@ -308,7 +391,11 @@ export class RobustScorer {
       minScaleFraction: this.config.minScaleFraction,
       negativeShiftWeight: this.config.negativeShiftWeight,
       latencyHierarchyDiscount: this.config.latencyHierarchyDiscount,
-      version: '1.4.0',
+      callHierarchyTransfer: this.config.callHierarchyTransfer,
+      callHierarchyMinDownstreamShare: this.config.callHierarchyMinDownstreamShare,
+      callHierarchyMinDownstreamP50Share: this.config.callHierarchyMinDownstreamP50Share,
+      callHierarchyMaxCallerTailRatio: this.config.callHierarchyMaxCallerTailRatio,
+      version: '1.5.0',
     };
   }
 
@@ -323,6 +410,7 @@ export class RobustScorer {
     pre: readonly (readonly number[])[],
     post: readonly (readonly number[])[],
     columnNames: readonly string[],
+    options: Partial<RobustScoreOptions> = {},
   ): RobustScoreResult {
     const columns: MetricContribution[] = [];
 
@@ -340,7 +428,7 @@ export class RobustScorer {
       if (contribution) columns.push(contribution);
     }
 
-    const ranking = this.aggregate(columns);
+    const ranking = this.aggregate(columns, options);
     return {
       ranking,
       columns,
@@ -377,7 +465,7 @@ export class RobustScorer {
       else post.push(row);
     }
 
-    return this.scoreSplit(pre, post, matrixColumns);
+    return this.scoreSplit(pre, post, matrixColumns, options);
   }
 
   /**
@@ -411,7 +499,7 @@ export class RobustScorer {
 
     const pre = matrixLike.slice(0, splitIndex);
     const post = matrixLike.slice(splitIndex);
-    return this.scoreSplit(pre, post, names);
+    return this.scoreSplit(pre, post, names, options);
   }
 
   /**
@@ -587,6 +675,136 @@ export class RobustScorer {
     };
   }
 
+  private latencyStats(entry: ScoreEntry): LatencyStats {
+    let latencyScore = 0;
+    let p50Score = 0;
+    let p90Score = 0;
+    for (const c of entry.contributions) {
+      const score = Math.max(0, c.score);
+      if (/latency/i.test(c.column)) latencyScore += score;
+      if (/latency-50/i.test(c.column)) p50Score += score;
+      else if (/latency-90/i.test(c.column)) p90Score += score;
+    }
+    return { latencyScore: finiteOrZero(latencyScore), p50Score: finiteOrZero(p50Score), p90Score: finiteOrZero(p90Score) };
+  }
+
+  /** Directed reachability closure keyed by `serviceTopologyKey`, excluding self. */
+  private buildReachability(topology: TraceTopology): Map<string, Set<string>> {
+    const adjacency = new Map<string, Set<string>>();
+    for (const edge of topology) {
+      if (
+        !edge ||
+        typeof edge.caller !== 'string' ||
+        typeof edge.callee !== 'string' ||
+        edge.caller.length === 0 ||
+        edge.callee.length === 0
+      ) {
+        continue;
+      }
+      const caller = serviceTopologyKey(edge.caller);
+      const callee = serviceTopologyKey(edge.callee);
+      if (caller.length === 0 || callee.length === 0 || caller === callee) continue;
+      let next = adjacency.get(caller);
+      if (!next) {
+        next = new Set<string>();
+        adjacency.set(caller, next);
+      }
+      next.add(callee);
+    }
+    const reach = new Map<string, Set<string>>();
+    for (const start of adjacency.keys()) {
+      const seen = new Set<string>([start]);
+      const queue = [start];
+      for (let head = 0; head < queue.length; head++) {
+        const current = queue[head]!;
+        for (const next of adjacency.get(current) ?? []) {
+          if (seen.has(next)) continue;
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+      seen.delete(start);
+      reach.set(start, seen);
+    }
+    return reach;
+  }
+
+  /**
+   * Transfer part of a tail-shaped caller's latency score to the strongest
+   * reachable downstream callee with independent evidence.
+   */
+  private applyCallHierarchyTransfer(entries: ScoreEntry[], options: Partial<RobustScoreOptions>): void {
+    const fraction = this.config.callHierarchyTransfer;
+    if (!(fraction > 0) || entries.length < 2) return;
+    const fault = options.faultHint?.trim().toLowerCase();
+    if (fault !== 'loss' && fault !== 'delay') return;
+    const topology = options.traceTopology;
+    if (!Array.isArray(topology) || topology.length === 0) return;
+
+    const reach = this.buildReachability(topology);
+    if (reach.size === 0) return;
+
+    const byKey = new Map<string, ScoreEntry[]>();
+    const origin = new Map<string, number>();
+    const stats = new Map<string, LatencyStats>();
+    for (const entry of entries) {
+      origin.set(entry.service, entry.score);
+      stats.set(entry.service, this.latencyStats(entry));
+      const key = serviceTopologyKey(entry.service);
+      if (key.length === 0) continue;
+      const list = byKey.get(key);
+      if (list) list.push(entry);
+      else byKey.set(key, [entry]);
+    }
+
+    const adds = new Map<string, number>();
+    for (const caller of entries) {
+      const callerStats = stats.get(caller.service)!;
+      const callerLatency = callerStats.latencyScore;
+      if (!(callerLatency > 0)) continue;
+      if (
+        callerStats.p90Score > 0 &&
+        callerStats.p50Score > this.config.callHierarchyMaxCallerTailRatio * callerStats.p90Score
+      ) {
+        continue;
+      }
+      const reachableKeys = reach.get(serviceTopologyKey(caller.service));
+      if (!reachableKeys) continue;
+
+      let best: ScoreEntry | null = null;
+      let bestLatency = -1;
+      let bestTotal = -1;
+      for (const key of reachableKeys) {
+        for (const candidate of byKey.get(key) ?? []) {
+          const candidateStats = stats.get(candidate.service)!;
+          if (!(candidateStats.latencyScore > 0)) continue;
+          const candidateTotal = origin.get(candidate.service)!;
+          if (candidateTotal < this.config.callHierarchyMinDownstreamShare * caller.score) continue;
+          if (candidateStats.p50Score < this.config.callHierarchyMinDownstreamP50Share * callerStats.p50Score) continue;
+          if (
+            best === null ||
+            candidateStats.latencyScore > bestLatency ||
+            (candidateStats.latencyScore === bestLatency &&
+              (candidateTotal > bestTotal ||
+                (candidateTotal === bestTotal && candidate.service.localeCompare(best.service) < 0)))
+          ) {
+            best = candidate;
+            bestLatency = candidateStats.latencyScore;
+            bestTotal = candidateTotal;
+          }
+        }
+      }
+      if (!best) continue;
+      const moved = fraction * callerLatency;
+      caller.score = finiteOrZero(caller.score - moved);
+      adds.set(best.service, (adds.get(best.service) ?? 0) + moved);
+    }
+    for (const entry of entries) {
+      const add = adds.get(entry.service);
+      if (add !== undefined) entry.score = finiteOrZero(entry.score + add);
+    }
+  }
+
   /**
    * Discount each service by its baseline-latency percentile.
    *
@@ -597,9 +815,7 @@ export class RobustScorer {
    * fewer than two services expose latency evidence the scores are
    * untouched.
    */
-  private applyLatencyHierarchyDiscount(
-    entries: Array<{ service: string; score: number; contributions: MetricContribution[] }>,
-  ): void {
+  private applyLatencyHierarchyDiscount(entries: ScoreEntry[]): void {
     const discount = this.config.latencyHierarchyDiscount;
     if (!(discount > 0) || entries.length < 2) return;
     const baselines: Array<{ service: string; value: number }> = [];
@@ -635,7 +851,7 @@ export class RobustScorer {
     }
   }
 
-  private aggregate(columns: MetricContribution[]): ServiceScore[] {
+  private aggregate(columns: MetricContribution[], options: Partial<RobustScoreOptions>): ServiceScore[] {
     const byService = new Map<string, MetricContribution[]>();
     for (const column of columns) {
       const list = byService.get(column.service);
@@ -643,7 +859,7 @@ export class RobustScorer {
       else byService.set(column.service, [column]);
     }
 
-    const raw: Array<{ service: string; score: number; contributions: MetricContribution[] }> = [];
+    const raw: ScoreEntry[] = [];
     for (const [service, contributions] of byService) {
       contributions.sort((a, b) => b.score - a.score || a.column.localeCompare(b.column));
       const values = contributions.map(c => c.score);
@@ -666,6 +882,7 @@ export class RobustScorer {
       raw.push({ service, score: finiteOrZero(score), contributions });
     }
 
+    this.applyCallHierarchyTransfer(raw, options);
     this.applyLatencyHierarchyDiscount(raw);
     raw.sort((a, b) => b.score - a.score || a.service.localeCompare(b.service));
     const total = raw.reduce((s, e) => s + Math.max(0, e.score), 0);

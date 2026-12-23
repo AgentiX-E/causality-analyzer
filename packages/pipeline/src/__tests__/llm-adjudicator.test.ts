@@ -6,8 +6,9 @@ import {
 } from '../agent/llm-adjudicator.js';
 import type { LLMProvider, LLMRequest, LLMResponse } from '../llm/provider.js';
 
-function candidate(service: string, score: number, extra?: Partial<AdjudicationCandidate>): AdjudicationCandidate {
-  return {
+const edge = (caller: string, callee: string) => ({ caller, callee });
+
+function candidate(service: string, score: number, extra?: Partial<AdjudicationCandidate>): AdjudicationCandidate {  return {
     service,
     score,
     confidence: 0.5,
@@ -73,8 +74,79 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('Keep candidate 1 unless');
     expect(out.user).toContain('loss or delay faults');
     expect(out.user).toContain('cpu, mem or diskio faults');
-    expect(out.user).toContain('Do not assume a call direction');
+    expect(out.user).toContain('Do not assume any other call direction');
+    expect(out.user).toContain('risingRaw=4.20');
+    expect(out.user).not.toContain('Call topology (caller');
+    expect(out.user).not.toContain('Code-level fault hint');
     expect(out.shown.map(c => c.service)).toEqual(['a', 'b']);
+  });
+
+  it('renders verified candidate call topology edges and ignores malformed ones', () => {
+    const out = buildAdjudicationMessages(
+      {
+        candidates: [
+          candidate('frontendservice', 5),
+          candidate('checkout', 4),
+          candidate('paymentservice', 3),
+        ],
+        traceTopology: [
+          edge('frontend', 'checkout'),
+          edge('checkout', 'payment'),
+          edge('frontend', 'checkout'),
+          edge('checkout', 'frontend'),
+          edge('frontend', 'unknown'),
+          edge('', 'checkout'),
+          edge('checkout', 'checkout'),
+          null as never,
+          { caller: 1, callee: 'checkout' } as never,
+          { caller: 'checkout', callee: 2 } as never,
+        ],
+      },
+      5,
+      3,
+    );
+    const line = out.user.split('\n').find(l => l.startsWith('Call topology (caller'));
+    expect(line).toBe('Call topology (caller -> callee among candidates): checkout -> frontendservice; checkout -> paymentservice; frontendservice -> checkout');
+    expect(out.user).not.toContain('unknown');
+  });
+
+  it('omits topology lines without usable candidate edges', () => {
+    const candidates = [candidate('a', 5), candidate('b', 4)];
+    const empty = buildAdjudicationMessages({ candidates, traceTopology: [] }, 5, 3);
+    expect(empty.user).not.toContain('Call topology (caller');
+    const nonArray = buildAdjudicationMessages({ candidates, traceTopology: 'bad' as never }, 5, 3);
+    expect(nonArray.user).not.toContain('Call topology (caller');
+    const single = buildAdjudicationMessages({ candidates: [candidate('a', 5)], traceTopology: [edge('a', 'b')] }, 5, 3);
+    expect(single.user).not.toContain('Call topology (caller');
+    const aliasOnly = buildAdjudicationMessages(
+      { candidates: [candidate('frontendservice', 5), candidate('checkout', 4)], traceTopology: [edge('frontend', 'frontend')] },
+      5,
+      3,
+    );
+    expect(aliasOnly.user).not.toContain('Call topology (caller');
+    const unknownOnly = buildAdjudicationMessages({ candidates, traceTopology: [edge('a', 'z')] }, 5, 3);
+    expect(unknownOnly.user).not.toContain('Call topology (caller');
+    const blankKeys = buildAdjudicationMessages(
+      { candidates: [candidate('---', 5), candidate('b', 4)], traceTopology: [edge('---', 'b')] },
+      5,
+      3,
+    );
+    expect(blankKeys.user).not.toContain('Call topology (caller');
+    const noEdges = buildAdjudicationMessages({ candidates, traceTopology: [edge('b', 'a')] }, 5, 3);
+    expect(noEdges.user).toContain('Call topology (caller -> callee among candidates): b -> a');
+  });
+
+  it('adds the code-fault rule for f-number and code hints only', () => {
+    const candidates = [candidate('a', 5), candidate('b', 4)];
+    for (const faultHint of ['f1', 'f4', ' F12 ', 'code', 'CODE', 'code-fault', 'code_fault']) {
+      const out = buildAdjudicationMessages({ candidates, faultHint }, 5, 3);
+      expect(out.user).toContain('Code-level fault hint: upstream callers often show propagated errors');
+      expect(out.user.indexOf('Code-level fault hint')).toBeLessThan(out.user.indexOf('- Output exactly:'));
+    }
+    for (const faultHint of ['loss', 'cpu', 'f', 'fault', 'codex', 'code.fault']) {
+      const out = buildAdjudicationMessages({ candidates, faultHint }, 5, 3);
+      expect(out.user).not.toContain('Code-level fault hint');
+    }
   });
 
   it('omits optional context and caps candidates and metrics', () => {
@@ -1014,5 +1086,151 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(allowed.service).toBe('b');
     expect(allowed.usedFallback).toBe(false);
+  });
+
+  it('allows a downstream code-fault override with rising evidence and rejects others', async () => {
+    const chosenReply = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'orders', confidence: 0.8, reason: 'downstream rising' })),
+    );
+    const topology = [edge('frontend', 'orders'), edge('orders', 'paymentservice')];
+    const candidates = [
+      candidate('frontend', 5, {
+        topMetrics: [{ column: 'frontend_error', score: 5, rawScore: 100, scaleSource: 'iqr', preMedian: 1, postMedian: 5 }],
+      }),
+      candidate('orders', 4, {
+        topMetrics: [{ column: 'orders_error', score: 4, rawScore: 20, scaleSource: 'iqr', preMedian: 1, postMedian: 4 }],
+      }),
+    ];
+    const allowed = await new LLMServiceAdjudicator({ provider: chosenReply }).adjudicate({
+      faultHint: 'f1',
+      candidates,
+      traceTopology: topology,
+    });
+    expect(allowed.service).toBe('orders');
+    expect(allowed.usedFallback).toBe(false);
+
+    // Below 10% of the leader's rising evidence the exception no longer applies.
+    const weak = await new LLMServiceAdjudicator({ provider: chosenReply }).adjudicate({
+      faultHint: 'f1',
+      candidates: [
+        candidate('frontend', 5, {
+          topMetrics: [{ column: 'frontend_error', score: 5, rawScore: 100, scaleSource: 'iqr', preMedian: 1, postMedian: 5 }],
+        }),
+        candidate('orders', 4, {
+          topMetrics: [{ column: 'orders_error', score: 4, rawScore: 5, scaleSource: 'iqr', preMedian: 1, postMedian: 4 }],
+        }),
+      ],
+      traceTopology: topology,
+    });
+    expect(weak.service).toBe('frontend');
+    expect(weak.usedFallback).toBe(true);
+    expect(weak.error).toContain('override rejected');
+
+    // A leader without rising evidence also permits a downstream rising callee.
+    const leaderFell = await new LLMServiceAdjudicator({ provider: chosenReply }).adjudicate({
+      faultHint: 'code',
+      candidates: [
+        candidate('frontend', 5, {
+          topMetrics: [{ column: 'frontend_error', score: 5, rawScore: 100, scaleSource: 'iqr', preMedian: 10, postMedian: 5 }],
+        }),
+        candidate('orders', 4, {
+          topMetrics: [{ column: 'orders_error', score: 4, rawScore: 8, scaleSource: 'iqr', preMedian: 1, postMedian: 4 }],
+        }),
+      ],
+      traceTopology: topology,
+    });
+    expect(leaderFell.service).toBe('orders');
+    expect(leaderFell.usedFallback).toBe(false);
+
+    // Wrong direction, no topology or non-code fault hints keep the normal guard.
+    const guarded: Array<{
+      faultHint?: string;
+      traceTopology?: ReturnType<typeof edge>[] | null;
+      chosenPeak?: number;
+      chosenPost?: number;
+    }> = [
+      { traceTopology: [edge('orders', 'frontend')] },
+      { traceTopology: null },
+      { faultHint: 'cpu' },
+      { faultHint: 'f1', traceTopology: [edge('frontend', 'orders')], chosenPeak: 20, chosenPost: 0 },
+    ];
+    for (const extra of guarded) {
+      const decision = await new LLMServiceAdjudicator({ provider: chosenReply }).adjudicate({
+        ...(extra.faultHint !== undefined ? { faultHint: extra.faultHint } : {}),
+        ...(extra.traceTopology !== undefined ? { traceTopology: extra.traceTopology } : {}),
+        candidates: [
+          candidates[0]!,
+          candidate('orders', 4, {
+            topMetrics: [{
+              column: 'orders_error',
+              score: 4,
+              rawScore: extra.chosenPeak ?? 20,
+              scaleSource: 'iqr',
+              preMedian: 1,
+              postMedian: extra.chosenPost ?? 4,
+            }],
+          }),
+        ],
+      });
+      expect(decision.service).toBe('frontend');
+      expect(decision.usedFallback).toBe(true);
+      expect(decision.error).toContain('override rejected');
+    }
+  });
+
+  it('audits downstream code-fault challengers with the direct-evidence rule', async () => {
+    const provider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Audit:')) {
+        return reply(JSON.stringify({ service: 'orders', confidence: 0.85, reason: 'downstream direct' }), 70);
+      }
+      return reply(JSON.stringify({ service: 'frontend', confidence: 0.9, reason: 'leader' }), 60);
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
+      faultHint: 'f4',
+      traceTopology: [edge('frontend', 'orders')],
+      candidates: [
+        candidate('frontend', 5, {
+          topMetrics: [{ column: 'frontend_error', score: 5, rawScore: 100, scaleSource: 'iqr', preMedian: 1, postMedian: 5 }],
+        }),
+        candidate('orders', 4, {
+          topMetrics: [{ column: 'orders_error', score: 4, rawScore: 20, scaleSource: 'iqr', preMedian: 1, postMedian: 4 }],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('orders');
+    expect(decision.usedFallback).toBe(false);
+    expect(provider.requests).toHaveLength(2);
+    const auditPrompt = provider.requests[1]!.messages[1]!.content;
+    expect(auditPrompt).toContain('Audit: initial selection is frontend');
+    expect(auditPrompt).toContain('keep frontend only if its rising own-service evidence exceeds orders');
+    expect(auditPrompt).toContain('a downstream callee with rising direct evidence is the likely root cause');
+    expect(auditPrompt).toContain('Call topology (caller -> callee among candidates): frontend -> orders');
+  });
+
+  it('uses the standard audit rule when a code-fault challenger is not downstream', async () => {
+    const provider = new StubProvider(async (req: LLMRequest) => {
+      const user = req.messages[1]?.content ?? '';
+      if (user.includes('Audit:')) {
+        return reply(JSON.stringify({ service: 'frontend', confidence: 0.9, reason: 'keep' }), 70);
+      }
+      return reply(JSON.stringify({ service: 'frontend', confidence: 0.9, reason: 'leader' }), 60);
+    });
+    const decision = await new LLMServiceAdjudicator({ provider, reasoning: true }).adjudicate({
+      faultHint: 'f4',
+      traceTopology: [edge('orders', 'frontend')],
+      candidates: [
+        candidate('frontend', 5, {
+          topMetrics: [{ column: 'frontend_error', score: 5, rawScore: 100, scaleSource: 'iqr', preMedian: 1, postMedian: 5 }],
+        }),
+        candidate('orders', 4, {
+          topMetrics: [{ column: 'orders_error', score: 4, rawScore: 120, scaleSource: 'iqr', preMedian: 1, postMedian: 4 }],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('frontend');
+    expect(provider.requests).toHaveLength(2);
+    const auditPrompt = provider.requests[1]!.messages[1]!.content;
+    expect(auditPrompt).toContain('keep frontend unless orders shows clearly stronger rising direct evidence');
   });
 });

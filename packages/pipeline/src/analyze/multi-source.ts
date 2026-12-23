@@ -174,6 +174,19 @@ export interface MultiSourceConfig {
    * callee, and the callee's own processing/network evidence dominates.
    */
   traceMetricTopCalmRatio: number;
+  /**
+   * Dominance ratio for a non-downstream trace top over the metric top's own
+   * operation-level trace ratio (default: 5). When operation evidence is
+   * supplied and the metric ranking is confident, a different trace top that
+   * is not reachable downstream from the metric top (an upstream caller or a
+   * topologically unrelated service) may still replace the metric top when
+   * the metric top's own trace ratio is positive and the trace top's ratio is
+   * at least this many times larger, provided the trace top also clears the
+   * ratio, isolation and entry-root guards. This captures loss/delay faults
+   * where call-hierarchy transfer inflates a downstream callee's metric score
+   * while the caller's own operation-level trace latency dominates.
+   */
+  traceMetricTopDominanceRatio: number;
   /** Lookback window before the split for log evidence (default: 300000 ms). */
   logLookbackMs: number;
   /** Minimum baseline duration for log evidence (default: 300000 ms). */
@@ -263,6 +276,7 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   bucketMs: 60_000,
   traceBucketQuantile: 0.95,
   traceMetricTopCalmRatio: 2,
+  traceMetricTopDominanceRatio: 5,
   logLookbackMs: 300_000,
   logMinBaselineMs: 300_000,
   logTemplateWeight: 0.5,
@@ -904,24 +918,37 @@ export class MultiSourceScorer {
 
     // Operation-level evidence may relax the ambiguity gate for a strictly
     // downstream callee while the metric top's own trace ratio stays calm.
-    const metricTopRatio = useOperations
-      ? operationShifts.find(s => serviceTopologyKey(s.service) === metricTopKey)?.ratio ?? 1
-      : 1;
+    const metricTopShift = useOperations
+      ? operationShifts.find(s => serviceTopologyKey(s.service) === metricTopKey)
+      : undefined;
+    const metricTopRatio = metricTopShift?.ratio ?? 1;
     const calmCeiling = this.config.traceMetricTopCalmRatio;
+    const metricTopToTraceTop = hasTopology && isTraceReachable(topology, metricTop, traceBest.service);
+    const traceTopToMetricTop = hasTopology && isTraceReachable(topology, traceBest.service, metricTop);
     const downstreamCalm = useOperations
       && different
       && hasTopology
       && metricTopRatio < calmCeiling
-      && isTraceReachable(topology, metricTop, traceBest.service)
-      && !isTraceReachable(topology, traceBest.service, metricTop);
+      && metricTopToTraceTop
+      && !traceTopToMetricTop;
+    const cyclicReach = metricTopToTraceTop && traceTopToMetricTop;
+    const dominantTrace = useOperations
+      && different
+      && hasTopology
+      && metricTopShift !== undefined
+      && traceBest.ratio >= this.config.traceMetricTopDominanceRatio * metricTopShift.ratio
+      && (!metricTopToTraceTop || (cyclicReach && metricTopRatio >= calmCeiling));
 
-    if ((ambiguous || downstreamCalm) && strongRatio && isolated && different && !rootCascade) {
+    if ((ambiguous || downstreamCalm || dominantTrace) && strongRatio && isolated && different && !rootCascade) {
       const metricLabel = candidates.find(c => serviceTopologyKey(c.service) === traceBestKey)?.service;
       const label = metricLabel ?? traceBest.service;
       const gateNote = ambiguous
         ? `metric margin ${metricMargin.toFixed(2)} < ${this.config.ambiguousMargin}`
-        : `metric top ${metricTop} is calm (operation ratio ${metricTopRatio.toFixed(1)}x < ${calmCeiling}) ` +
-          `and trace top is its downstream callee`;
+        : downstreamCalm
+          ? `metric top ${metricTop} is calm (operation ratio ${metricTopRatio.toFixed(1)}x < ${calmCeiling}) ` +
+            `and trace top is its downstream callee`
+          : `trace top ${traceBest.service} dominates metric top ${metricTop} operation ratio ` +
+            `(${traceBest.ratio.toFixed(1)}x >= ${this.config.traceMetricTopDominanceRatio}x * ${metricTopRatio.toFixed(1)}x)`;
       return {
         ranking: [
           label,

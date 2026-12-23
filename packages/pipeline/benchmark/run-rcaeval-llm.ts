@@ -22,6 +22,10 @@
  *     --cache <dir>         binary cache directory (default: <datasetDir>/../rcaeval-cache)
  *     --out <dir>           report output directory (default: benchmark-results)
  *     --max-tokens <n>      total token budget (default: 200000)
+ *     --edges <file>        optional call topology JSON (per-case or per-system)
+ *     --max-candidates <n>  candidates shown for non-code faults (default: 5)
+ *     --code-fault-max-candidates <n> candidates shown for code faults (default: 10)
+ *     --no-code-fault-gate disable the code-fault symptom-dominance gate
  *
  * @packageDocumentation
  */
@@ -39,6 +43,8 @@ import {
   createLLMProvider,
 } from '../src/llm/index.js';
 import type { BuiltInProvider, ModelTier } from '../src/llm/index.js';
+import { loadTopologyFile, resolveCaseTopology } from './rcaeval-topology.js';
+import type { RcaevalTopologyMap } from './rcaeval-topology.js';
 
 // ── CLI ────────────────────────────────────────────────────────────────
 
@@ -56,6 +62,10 @@ interface LlmRunnerOptions {
   cacheDir: string;
   outDir: string;
   maxTotalTokens: number;
+  edgesFile: string;
+  maxCandidates: number;
+  codeFaultMaxCandidates: number;
+  codeFaultGate: boolean;
 }
 
 function parseArgs(argv: string[]): LlmRunnerOptions {
@@ -75,6 +85,10 @@ function parseArgs(argv: string[]): LlmRunnerOptions {
   const maxCasesRaw = flag('max-cases', '');
   const maxCases = maxCasesRaw ? Number(maxCasesRaw) : null;
   const maxTotalTokens = Number(flag('max-tokens', '200000'));
+  const positiveInt = (name: string, fallback: number): number => {
+    const value = Number(flag(name, String(fallback)));
+    return Number.isFinite(value) && value >= 1 ? Math.floor(value) : fallback;
+  };
   return {
     datasetDir,
     casesFile,
@@ -89,7 +103,50 @@ function parseArgs(argv: string[]): LlmRunnerOptions {
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
     outDir: flag('out', 'benchmark-results'),
     maxTotalTokens: Number.isFinite(maxTotalTokens) && maxTotalTokens > 0 ? maxTotalTokens : 200000,
+    edgesFile: flag('edges', ''),
+    maxCandidates: positiveInt('max-candidates', 5),
+    codeFaultMaxCandidates: positiveInt('code-fault-max-candidates', 10),
+    codeFaultGate: !has('no-code-fault-gate'),
   };
+}
+
+function isCodeFault(fault: string): boolean {
+  const normalized = fault.trim().toLowerCase();
+  return /^f\d+$/.test(normalized) ||
+    normalized === 'code' ||
+    normalized.startsWith('code-') ||
+    normalized.startsWith('code_');
+}
+
+/**
+ * True when a code-fault leader looks like an upstream symptom: its visible
+ * evidence has no rising metric or is dominated by a single raw spike.
+ */
+function codeFaultUncertain(leader: ServiceScore): boolean {
+  const top = leader.contributions.slice(0, 3);
+  if (top.length === 0) return true;
+  let maxRaw = 0;
+  let secondRaw = 0;
+  let hasRising = false;
+  for (const c of top) {
+    const raw = Number.isFinite(c.rawScore) ? Math.max(0, c.rawScore) : 0;
+    if (raw > maxRaw) {
+      secondRaw = maxRaw;
+      maxRaw = raw;
+    } else if (raw > secondRaw) {
+      secondRaw = raw;
+    }
+    if (
+      typeof c.preMedian !== 'number' ||
+      typeof c.postMedian !== 'number' ||
+      !Number.isFinite(c.preMedian) ||
+      !Number.isFinite(c.postMedian) ||
+      c.postMedian >= c.preMedian
+    ) {
+      hasRising = true;
+    }
+  }
+  return !hasRising || (maxRaw > 0 && maxRaw >= 3 * secondRaw);
 }
 
 // ── Latency evidence ───────────────────────────────────────────────────
@@ -400,8 +457,17 @@ async function main(): Promise<void> {
   const adjudicator = new LLMServiceAdjudicator({
     provider: cached,
     reasoning: opts.tier === 'strong',
+    maxCandidates: Math.max(opts.maxCandidates, opts.codeFaultMaxCandidates),
   });
 
+  let topologyMap: RcaevalTopologyMap | null = null;
+  if (opts.edgesFile) {
+    if (!existsSync(opts.edgesFile)) {
+      console.error(`Topology file not found: ${opts.edgesFile}`);
+      process.exit(1);
+    }
+    topologyMap = loadTopologyFile(opts.edgesFile);
+  }
   const entries = ensureCache(opts).filter(e => e.file);
   const selected = selectBalanced(entries, opts.maxCases);
   console.log(`RCAEval LLM benchmark: ${selected.length} cases (suite=${opts.suite}, split=${opts.split})`);
@@ -438,13 +504,21 @@ async function main(): Promise<void> {
       splitIndex = scorer.detectSplitColumns(series);
     }
     const split = Math.max(1, Math.min(nRows - 1, splitIndex));
-    const result = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames);
+    const traceTopology = resolveCaseTopology(topologyMap, entry.caseId, entry.system);
+    const result = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames, {
+      traceTopology,
+      faultHint: entry.fault,
+    });
     const baseRanks = result.ranking.map(r => r.service);
     const margin = result.ranking.length > 1
       ? Math.max(0, (result.ranking[0]!.score - result.ranking[1]!.score) / (result.ranking[0]!.score || 1))
       : 1;
     const gt = toService(entry.rootCauseService);
-    const shouldAdjudicate = opts.adjudicateAll || margin < opts.threshold;
+    const codeFault = isCodeFault(entry.fault);
+    const candidateLimit = codeFault ? opts.codeFaultMaxCandidates : opts.maxCandidates;
+    const shouldAdjudicate = opts.adjudicateAll ||
+      margin < opts.threshold ||
+      (codeFault && opts.codeFaultGate && codeFaultUncertain(result.ranking[0]!));
 
     let finalRanks = baseRanks;
     let llmService: string | null = null;
@@ -460,7 +534,7 @@ async function main(): Promise<void> {
     if (shouldAdjudicate) {
       const baselines = latencyBaselines(result.ranking);
       const percentiles = baselinePercentiles(baselines);
-      const candidates: AdjudicationCandidate[] = result.ranking.slice(0, 5).map(r => ({
+      const candidates: AdjudicationCandidate[] = result.ranking.slice(0, candidateLimit).map(r => ({
         service: r.service,
         score: r.score,
         confidence: r.confidence,
@@ -479,6 +553,7 @@ async function main(): Promise<void> {
         candidates,
         system: entry.system,
         faultHint: entry.fault,
+        traceTopology,
       });
       llmService = decision.service;
       llmConfidence = decision.confidence;

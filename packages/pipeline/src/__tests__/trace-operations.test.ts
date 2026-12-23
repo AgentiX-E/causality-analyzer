@@ -357,10 +357,95 @@ describe('MultiSourceScorer operation evidence', () => {
     };
   }
 
-  it('exposes the downstream calm threshold default in describe()', () => {
+  it('exposes the downstream calm and dominance thresholds in describe()', () => {
     expect(new MultiSourceScorer().describe()).toMatchObject({
       traceMetricTopCalmRatio: 2,
+      traceMetricTopDominanceRatio: 5,
     });
+  });
+
+  it('overrides a confident metric top when a non-downstream trace top dominates its operation ratio', () => {
+    const metric = [
+      { service: 'callee', score: 10 },
+      { service: 'caller', score: 4 },
+    ];
+    const ops = {
+      caller: { op: [opBucket(T0, 100, 10), opBucket(T0 + 60_000, 15_854, 10)] },
+      callee: { op: [opBucket(T0, 100, 10), opBucket(T0 + 60_000, 565, 10)] },
+    };
+    const out = new MultiSourceScorer().score(
+      metric,
+      null,
+      SPLIT,
+      undefined,
+      [
+        { caller: 'frontend', callee: 'caller' },
+        { caller: 'caller', callee: 'callee' },
+      ],
+      ops,
+    );
+    expect(out.overridden).toBe(true);
+    expect(out.source).toBe('trace');
+    expect(out.ranking[0]).toBe('caller');
+    expect(out.traceTop).toBe('caller');
+    expect(out.reason).toContain('trace override');
+    expect(out.reason).toContain('trace top caller dominates metric top callee operation ratio');
+
+    // A trace top that is a downstream callee is not eligible for the dominance relaxation.
+    const reverse = new MultiSourceScorer().score(
+      metric,
+      null,
+      SPLIT,
+      undefined,
+      [
+        { caller: 'frontend', callee: 'caller' },
+        { caller: 'callee', callee: 'caller' },
+      ],
+      ops,
+    );
+    expect(reverse.overridden).toBe(false);
+    expect(reverse.source).toBe('metric');
+
+    // In a cyclic topology, dominance still applies when the metric top is not calm.
+    const cyclic = new MultiSourceScorer().score(
+      metric,
+      null,
+      SPLIT,
+      undefined,
+      [
+        { caller: 'frontend', callee: 'caller' },
+        { caller: 'caller', callee: 'callee' },
+        { caller: 'callee', callee: 'caller' },
+      ],
+      ops,
+    );
+    expect(cyclic.overridden).toBe(true);
+    expect(cyclic.ranking[0]).toBe('caller');
+
+    // Without topology or with a dominating factor below the threshold the metric top stays.
+    const noTopology = new MultiSourceScorer().score(metric, null, SPLIT, undefined, undefined, ops);
+    expect(noTopology.overridden).toBe(false);
+    const strict = new MultiSourceScorer({ traceMetricTopDominanceRatio: 100 })
+      .score(metric, null, SPLIT, undefined, [
+        { caller: 'frontend', callee: 'caller' },
+        { caller: 'caller', callee: 'callee' },
+      ], ops);
+    expect(strict.overridden).toBe(false);
+    expect(strict.reason).toContain('metric ranking is confident');
+
+    // A metric top without its own operation shift cannot be compared by ratio.
+    const missingMetricTop = new MultiSourceScorer().score(
+      metric,
+      null,
+      SPLIT,
+      undefined,
+      [
+        { caller: 'frontend', callee: 'caller' },
+        { caller: 'caller', callee: 'callee' },
+      ],
+      { caller: ops.caller },
+    );
+    expect(missingMetricTop.overridden).toBe(false);
   });
 
   it('overrides a confident metric top when its trace ratio is calm and a downstream callee spikes', () => {

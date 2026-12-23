@@ -16,6 +16,8 @@
  *     --traces <file>    trace bucket JSON from export-rcaeval-traces.py
  *     --trace-operations <file> optional operation-level trace buckets JSON
  *     --edges <file>     optional per-case call topology JSON (gRPC or parentSpanID edges)
+ *     --call-graph <file> optional per-case or per-system call topology JSON used
+ *                        by RobustScorer loss/delay call-hierarchy transfer
  *     --logs <dir>       per-case log JSON directory from export-rcaeval-logs.py
  *     --cache <dir>      binary metric cache directory (default: <datasetDir>/../rcaeval-cache)
  *     --out <dir>        report output directory (default: benchmark-results)
@@ -32,6 +34,8 @@ import type {
   TraceBuckets, TraceCallEdge, TraceOperationBuckets,
 } from '../src/analyze/multi-source.js';
 import type { LogEntry } from '../src/analyze/log-localizer.js';
+import { loadTopologyFile, resolveCaseTopology } from './rcaeval-topology.js';
+import type { RcaevalTopologyMap } from './rcaeval-topology.js';
 
 interface MsRunnerOptions {
   datasetDir: string;
@@ -41,6 +45,7 @@ interface MsRunnerOptions {
   tracesFile: string;
   traceOperationsFile: string;
   edgesFile: string;
+  callGraphFile: string;
   logsDir: string;
   cacheDir: string;
   outDir: string;
@@ -60,6 +65,7 @@ function parseArgs(argv: string[]): MsRunnerOptions {
     tracesFile: flag('traces', ''),
     traceOperationsFile: flag('trace-operations', ''),
     edgesFile: flag('edges', ''),
+    callGraphFile: flag('call-graph', ''),
     logsDir: flag('logs', ''),
     cacheDir: flag('cache', join(datasetDir, '..', 'rcaeval-cache')),
     outDir: flag('out', 'benchmark-results'),
@@ -301,6 +307,14 @@ function main(): void {
     }
     topologyByCase = JSON.parse(readFileSync(opts.edgesFile, 'utf-8')) as Record<string, Array<[string, string]>>;
   }
+  let callGraphMap: RcaevalTopologyMap | null = null;
+  if (opts.callGraphFile) {
+    if (!existsSync(opts.callGraphFile)) {
+      console.error(`Call graph file not found: ${opts.callGraphFile}`);
+      process.exit(1);
+    }
+    callGraphMap = loadTopologyFile(opts.callGraphFile);
+  }
   const entries = ensureCache(opts).filter(e => e.file);
   mkdirSync(opts.outDir, { recursive: true });
   console.log(`RCAEval multi-source benchmark: ${entries.length} cases (suite=${opts.suite}, split=${opts.split})`);
@@ -336,7 +350,11 @@ function main(): void {
       splitIndex = scorer.detectSplitColumns(series);
     }
     const split = Math.max(1, Math.min(nRows - 1, splitIndex));
-    const metricRes = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames);
+    const callGraph = resolveCaseTopology(callGraphMap, entry.caseId, entry.system);
+    const metricRes = scorer.scoreSplit(rows.slice(0, split), rows.slice(split), entry.metricNames, {
+      traceTopology: callGraph,
+      faultHint: entry.fault,
+    });
     const metricRanking = metricRes.ranking.map(r => ({ service: r.service, score: r.score }));
     const metricRanks = metricRanking.map(r => r.service);
 
