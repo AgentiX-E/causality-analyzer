@@ -506,14 +506,15 @@ normal-window baseline, baseline percentile, p50/p90 medians with absolute
 deltas, and a `broad`-vs-`tail` pattern) so the model sees that a caller
 inherits callee latency: a larger relative raw score on a high-baseline caller
 is not by itself direct-injection evidence, and the prompt explicitly warns
-against that inference. An override must clear the shared guard: the chosen
-candidate's peak single-metric `rawScore` must at least match the leader's
-(`minEvidenceRatio`, default `1`), its strongest raw score backed by a rising
-(or direction-unknown) median must not trail the leader's rising evidence,
-and — for `loss`/`delay` faults — a `tail` candidate cannot displace a
-`broad` leader unless its absolute p50 increase is larger. A leader without
-any rising evidence may still be overridden by a challenger that has rising
-evidence. When `reasoning: true` (the strong tier), the adjudicator runs a
+against that inference. An override must clear the shared guard: when the
+leader has rising (or direction-unknown) evidence, the chosen candidate's
+strongest rising single-metric `rawScore` must at least match it
+(`minEvidenceRatio`, default `1`) — the peak-raw floor is then not required
+because the leader's peak raw may come from a downward shift; when the leader
+has no rising evidence, the chosen candidate needs either rising evidence or
+peak-raw dominance (`minEvidenceRatio`). For `loss`/`delay` faults a `tail`
+candidate cannot displace a `broad` leader unless its absolute p50 increase is
+larger. When `reasoning: true` (the strong tier), the adjudicator runs a
 propose-and-audit protocol: after the first-pass selection, a second call
 compares the statistical leader directly against a challenger — the
 first-pass pick when it differs from the leader, otherwise the candidate with

@@ -962,4 +962,57 @@ describe('LLMServiceAdjudicator', () => {
     expect(decision.service).toBe('b');
     expect(decision.usedFallback).toBe(false);
   });
+  it('lets stronger rising evidence override a leader with a larger downward peak raw', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'leader peak fell' })),
+    );
+    const decision = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [
+            { column: 'a_mem', score: 4, rawScore: 30, scaleSource: 'iqr', preMedian: 10, postMedian: 5 },
+            { column: 'a_cpu', score: 2, rawScore: 10, scaleSource: 'iqr', preMedian: 5, postMedian: 8 },
+          ],
+        }),
+        candidate('b', 3, {
+          topMetrics: [
+            { column: 'b_cpu', score: 3, rawScore: 12, scaleSource: 'iqr', preMedian: 5, postMedian: 8 },
+          ],
+        }),
+      ],
+    });
+    expect(decision.service).toBe('b');
+    expect(decision.usedFallback).toBe(false);
+  });
+  it('falls back to the peak-raw guard when neither candidate has rising evidence', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'b', confidence: 0.8, reason: 'both fell' })),
+    );
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_mem', score: 4, rawScore: 20, scaleSource: 'iqr', preMedian: 10, postMedian: 5 }],
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_mem', score: 3, rawScore: 10, scaleSource: 'iqr', preMedian: 10, postMedian: 5 }],
+        }),
+      ],
+    });
+    expect(rejected.service).toBe('a');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('override rejected: b peak raw 10.00 is below a peak raw 20.00');
+
+    const allowed = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      candidates: [
+        candidate('a', 4, {
+          topMetrics: [{ column: 'a_mem', score: 4, rawScore: 10, scaleSource: 'iqr', preMedian: 10, postMedian: 5 }],
+        }),
+        candidate('b', 3, {
+          topMetrics: [{ column: 'b_mem', score: 3, rawScore: 10, scaleSource: 'iqr', preMedian: 10, postMedian: 5 }],
+        }),
+      ],
+    });
+    expect(allowed.service).toBe('b');
+    expect(allowed.usedFallback).toBe(false);
+  });
 });

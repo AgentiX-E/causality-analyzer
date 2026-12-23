@@ -318,11 +318,13 @@ function latencyMedianDelta(latency: CandidateLatencyEvidence): number | undefin
 
 /**
  * Objective override guard shared by the primary proposal and the audit
- * challenger selection. Besides the peak-raw dominance check, the chosen
- * candidate must not have weaker rising single-metric evidence than the
- * leader; a leader without any rising evidence may still be overridden by a
- * candidate that has some. For loss/delay faults a tail-only candidate cannot
- * displace a broad leader unless its absolute p50 increase is larger.
+ * challenger selection. When the leader has rising median evidence the chosen
+ * candidate must at least match its rising raw evidence (the peak-raw floor is
+ * then not required, because a leader's peak raw may come from a downward
+ * shift); a leader without rising evidence requires the chosen candidate to
+ * have either rising evidence or peak-raw dominance. For loss/delay faults a
+ * tail-only candidate cannot displace a broad leader unless its absolute p50
+ * increase is larger.
  *
  * Returns an error description when the override is rejected, or `null` when
  * it is permitted.
@@ -339,17 +341,21 @@ function overrideRejection(
   const rawOk = chosenPeak >= leaderPeak * minEvidenceRatio;
   const leaderRising = risingPeakScore(top);
   const chosenRising = risingPeakScore(chosen);
-  const risingOk = leaderRising > 0
-    ? chosenRising >= leaderRising * minEvidenceRatio
-    : true;
-  const risingPath = leaderRising <= 0 && chosenRising > 0;
-  if (!(rawOk && risingOk) && !risingPath) {
-    if (!rawOk) {
-      return `override rejected: ${chosen.service} peak raw ${num(chosenPeak)} is below ` +
-        `${top.service} peak raw ${num(leaderPeak)}`;
+  if (leaderRising > 0) {
+    // Rising evidence is authoritative when both candidates have it: a
+    // downward pure spike in the leader's peak raw must not block a
+    // challenger with at least as strong rising evidence.
+    if (chosenRising < leaderRising * minEvidenceRatio) {
+      if (!rawOk) {
+        return `override rejected: ${chosen.service} peak raw ${num(chosenPeak)} is below ` +
+          `${top.service} peak raw ${num(leaderPeak)}`;
+      }
+      return `override rejected: ${chosen.service} rising evidence ${num(chosenRising)} is below ` +
+        `${top.service} rising evidence ${num(leaderRising)}`;
     }
-    return `override rejected: ${chosen.service} rising evidence ${num(chosenRising)} is below ` +
-      `${top.service} rising evidence ${num(leaderRising)}`;
+  } else if (chosenRising <= 0 && !rawOk) {
+    return `override rejected: ${chosen.service} peak raw ${num(chosenPeak)} is below ` +
+      `${top.service} peak raw ${num(leaderPeak)}`;
   }
   if (faultHint === 'loss' || faultHint === 'delay') {
     if (top.latency?.pattern === 'broad' && chosen.latency?.pattern === 'tail') {
