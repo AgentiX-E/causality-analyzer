@@ -70,9 +70,10 @@ describe('buildAdjudicationMessages', () => {
     expect(out.user).toContain('a_cpu (raw=4.20, score=2.10, scale=iqr)');
     expect(out.user).toContain('a_mem (raw=2.20, score=1.10, scale=floor)');
     expect(out.user).toContain('2. b score=3.10 share=0.50');
-    expect(out.user).toContain('Default to candidate 1');
+    expect(out.user).toContain('Keep candidate 1 unless');
     expect(out.user).toContain('loss or delay faults');
     expect(out.user).toContain('cpu, mem or diskio faults');
+    expect(out.user).toContain('Do not assume a call direction');
     expect(out.shown.map(c => c.service)).toEqual(['a', 'b']);
   });
 
@@ -457,5 +458,14 @@ describe('LLMServiceAdjudicator', () => {
     });
     expect(noEvidence.service).toBe('b');
     expect(noEvidence.usedFallback).toBe(false);
+
+    const invalidRatio = await new LLMServiceAdjudicator({ provider, minEvidenceRatio: -2 }).adjudicate({
+      candidates: [
+        candidate('a', 4, { topMetrics: [{ column: 'a_cpu', score: 4, rawScore: 8, scaleSource: 'iqr' }] }),
+        candidate('b', 3, { topMetrics: [{ column: 'b_cpu', score: 3, rawScore: 8, scaleSource: 'iqr' }] }),
+      ],
+    });
+    expect(invalidRatio.service).toBe('b');
+    expect(invalidRatio.usedFallback).toBe(false);
   });
 });

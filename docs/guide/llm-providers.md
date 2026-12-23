@@ -49,7 +49,11 @@ reasoning tokens are exposed through `response.reasoningContent` and billed in
 `LLMServiceAdjudicator` defaults to 1,024 completion tokens for reasoning
 calls (220 for chat calls) and retries once at up to 2x when a reply is
 truncated (`finish_reason=length`), so reasoning models have room for both
-their hidden trace and the JSON decision.
+their hidden trace and the JSON decision. Its fault-aware prompt treats
+`loss`/`delay` latency evidence separately from `cpu`/`mem`/`diskio`
+own-resource shifts, and overrides are only accepted when the chosen
+candidate's peak single-metric raw score reaches the leader's
+(`minEvidenceRatio`, default `1`).
 
 ## Custom providers
 

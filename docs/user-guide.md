@@ -1209,7 +1209,8 @@ const diagnosis = new RCAgent().diagnoseMetrics(data, columnNames, {
 // diagnosis.multiSource?.overridden / .source / .logTop / .reason
 
 // Optional: ask an LLM to break ties among low-margin candidates.
-// Prompts contain candidate metadata only; any failure falls back to top-1.
+// Prompts contain candidate metadata only, are fault-aware, and any failure
+// or evidence-contradicting override falls back to the statistical top-1.
 const adjudicator = new LLMServiceAdjudicator({
   provider: createLLMProvider({ provider: 'deepseek', tier: 'strong' }),
   reasoning: true,             // 1,024-token default budget for reasoning models
@@ -1222,8 +1223,11 @@ if (adjudicator.isConfigured) {
 
 Reasoning models default to a 1,024-token completion budget (220 for chat
 models) with a single bounded 2x retry when a reply is truncated by
-`finish_reason=length`; see [Root Cause Analysis Reference](reference/root-cause-analysis.md)
-for the full gate parameters and adjudication contract.
+`finish_reason=length`. Overrides must clear an evidence-dominance guard
+(`minEvidenceRatio`, default `1`): the chosen candidate's strongest
+single-metric `rawScore` must at least match the leader's. See
+[Root Cause Analysis Reference](reference/root-cause-analysis.md) for the
+full gate parameters and adjudication contract.
 
 ---
 

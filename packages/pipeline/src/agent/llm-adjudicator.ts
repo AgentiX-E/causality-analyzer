@@ -187,9 +187,10 @@ export function buildAdjudicationMessages(
     'Rules:',
     '- Pick exactly one service from the candidate list above; never invent a name.',
     '- Metric values show the median before->after the incident onset.',
-    '- Default to candidate 1 unless another candidate has clearly stronger direct metric evidence; never override from a guessed call direction.',
-    '- For loss or delay faults, latency and error shifts are primary evidence; CPU or memory shifts may be absent or secondary.',
+    '- Keep candidate 1 unless another candidate shows clearly stronger direct metric evidence (compare raw scores).',
+    '- For loss or delay faults, latency and error shifts are primary evidence; do not pick a service only because CPU or memory moved while its latency evidence is weaker.',
     '- For cpu, mem or diskio faults, a strong shift in the matching own-resource metric is primary evidence.',
+    '- Do not assume a call direction you cannot verify from the candidate list.',
     '- Output exactly: {"service": "<name>", "confidence": 0.0, "reason": "<=25 words"}',
   );
 
