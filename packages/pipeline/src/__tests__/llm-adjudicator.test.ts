@@ -1164,6 +1164,40 @@ describe('LLMServiceAdjudicator', () => {
     expect(rejected.error).toContain('lacks rising direct own-service evidence');
   });
 
+  it('rejects a downstream code-fault override that lacks rising symptom evidence', async () => {
+    const provider = new StubProvider(async () =>
+      reply(JSON.stringify({ service: 'orders', confidence: 0.8, reason: 'resource counters only' })),
+    );
+    const topology = [edge('front-end', 'orders')];
+    const rejected = await new LLMServiceAdjudicator({ provider }).adjudicate({
+      faultHint: 'f1',
+      candidates: [
+        candidate('front-end', 5, {
+          topMetrics: [{
+            column: 'front-end_error', score: 4.83, rawScore: 4.83, scaleSource: 'iqr',
+            preMedian: 0.267, postMedian: 2.2,
+          }],
+        }),
+        candidate('orders', 1.3, {
+          topMetrics: [
+            {
+              column: 'orders-db_socket', score: 0.67, rawScore: 0.67, scaleSource: 'iqr',
+              preMedian: 5, postMedian: 6,
+            },
+            {
+              column: 'orders-db_diskio', score: 0.21, rawScore: 0.21, scaleSource: 'iqr',
+              preMedian: 1, postMedian: 1.5,
+            },
+          ],
+        }),
+      ],
+      traceTopology: topology,
+    });
+    expect(rejected.service).toBe('front-end');
+    expect(rejected.usedFallback).toBe(true);
+    expect(rejected.error).toContain('lacks rising error or latency evidence');
+  });
+
   it('rejects a code-fault override from an upstream caller', async () => {
     const provider = new StubProvider(async () =>
       reply(JSON.stringify({ service: 'orders', confidence: 0.8, reason: 'caller errors larger' })),
@@ -1354,7 +1388,7 @@ describe('LLMServiceAdjudicator', () => {
     const auditPrompt = provider.requests[1]!.messages[1]!.content;
     expect(auditPrompt).toContain('Audit: initial selection is frontend');
     expect(auditPrompt).toContain('keep frontend only if its rising own-service evidence exceeds orders');
-    expect(auditPrompt).toContain('a downstream callee with rising direct evidence is the likely root cause');
+    expect(auditPrompt).toContain('a downstream callee with rising direct and error/latency symptom evidence is the likely root cause');
     expect(auditPrompt).toContain('Call topology (caller -> callee among candidates): frontend -> orders');
   });
 

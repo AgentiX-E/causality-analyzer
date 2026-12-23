@@ -375,7 +375,7 @@ function main(): void {
       operationBuckets,
     );
     const fused = logs !== undefined
-      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs, topology, operationBuckets)
+      ? multi.score(metricRanking, traceBuckets[entry.caseId], splitTimeMs, logs, topology, operationBuckets, callGraph)
       : traceOnly;
     const gt = toService(entry.rootCauseService);
 

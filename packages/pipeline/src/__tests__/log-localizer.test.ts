@@ -197,6 +197,142 @@ describe('localizeLogRootCause', () => {
   });
 });
 
+describe('localizeLogRootCause route latency evidence', () => {
+  const topology = [{ caller: 'front-end', callee: 'orders' }];
+
+  function accessLogs(service: string, method: string, path: string, base: number, step: number, count: number, startMs: number): LogEntry[] {
+    const logs: LogEntry[] = [];
+    for (let i = 0; i < count; i++) {
+      logs.push(entry(service, startMs + i, `${method} ${path} 201 ${base + i * step} ms - -`));
+    }
+    return logs;
+  }
+
+  it('attributes anomalous access-log route latency through the call topology', () => {
+    const logs = [
+      ...accessLogs('front-end', 'POST', '/orders', 100, 5, 6, 1000),
+      ...accessLogs('front-end', 'POST', '/orders', 400, 10, 6, 1_000_000),
+    ];
+    const result = localizeLogRootCause(logs, SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: topology,
+    });
+    expect(result.top).toBe('orders');
+    const orders = result.evidence.find(item => item.service === 'orders')!;
+    expect(orders).toMatchObject({
+      baselineLines: 0,
+      anomalyLines: 0,
+      routeLatencyRoutes: 1,
+    });
+    expect(orders.routeLatencyScore).toBeCloseTo(2 * Math.log(425 / 112.5), 12);
+    expect(orders.score).toBeCloseTo(orders.routeLatencyScore, 12);
+  });
+
+  it('maxes across multiple matching routes and matches singular or plural segments', () => {
+    const logs = [
+      // Singular route segment maps to a plural callee.
+      ...accessLogs('front-end', 'GET', '/cart', 100, 0, 5, 1000),
+      ...accessLogs('front-end', 'GET', '/cart', 300, 0, 5, 1_000_000),
+      ...accessLogs('front-end', 'POST', '/orders?page=2', 100, 0, 5, 1000),
+      ...accessLogs('front-end', 'POST', '/orders?page=2', 200, 0, 5, 1_000_000),
+      ...accessLogs('front-end', 'GET', '/orders/items', 100, 0, 5, 1000),
+      ...accessLogs('front-end', 'GET', '/orders/items', 800, 0, 5, 1_000_000),
+    ];
+    const result = localizeLogRootCause(logs, SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: [
+        { caller: 'front-end', callee: 'carts' },
+        { caller: 'front-end', callee: 'orders' },
+      ],
+    });
+    expect(result.scores['carts']).toBeCloseTo(2 * Math.log(3), 12);
+    expect(result.scores['orders']).toBeCloseTo(2 * Math.log(8), 12);
+    expect(result.evidence.find(item => item.service === 'orders')!.routeLatencyRoutes).toBe(2);
+    expect(result.ranking).toEqual(['orders', 'carts', 'front-end']);
+  });
+
+  it('enforces sample, ratio and delta thresholds and skips ambiguous or unmatched routes', () => {
+    const sparse = [
+      ...accessLogs('front-end', 'POST', '/orders', 100, 0, 4, 1000),
+      ...accessLogs('front-end', 'POST', '/orders', 400, 0, 5, 1_000_000),
+    ];
+    expect(localizeLogRootCause(sparse, SPLIT, { lookbackMs: 0, minBaselineMs: 0, routeTopology: topology }).scores.orders).toBeUndefined();
+
+    const lowRatio = [
+      ...accessLogs('front-end', 'POST', '/orders', 100, 0, 5, 1000),
+      ...accessLogs('front-end', 'POST', '/orders', 140, 0, 5, 1_000_000),
+    ];
+    expect(localizeLogRootCause(lowRatio, SPLIT, { lookbackMs: 0, minBaselineMs: 0, routeTopology: topology }).scores.orders).toBeUndefined();
+    const highDelta = localizeLogRootCause(lowRatio, SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: topology,
+      routeLatencyMinDeltaMs: 500,
+    });
+    expect(highDelta.scores.orders).toBeUndefined();
+
+    const unmatched = [
+      ...accessLogs('front-end', 'POST', '/catalogue', 100, 0, 5, 1000),
+      ...accessLogs('front-end', 'POST', '/catalogue', 400, 0, 5, 1_000_000),
+    ];
+    expect(localizeLogRootCause(unmatched, SPLIT, { lookbackMs: 0, minBaselineMs: 0, routeTopology: topology }).scores.orders).toBeUndefined();
+
+    const ambiguous = localizeLogRootCause([...unmatched, ...accessLogs('front-end', 'POST', '/', 100, 0, 5, 1000)], SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: [
+        { caller: 'front-end', callee: 'orders' },
+        { caller: 'front-end', callee: 'order-service' },
+      ],
+    });
+    expect(ambiguous.scores.orders).toBeUndefined();
+    expect(ambiguous.scores['order-service']).toBeUndefined();
+  });
+
+  it('ignores malformed topology entries, zero durations, disabled weights and non-finite config', () => {
+    const logs = [
+      ...accessLogs('front-end', 'POST', '/orders', 100, 0, 5, 1000),
+      ...accessLogs('front-end', 'POST', '/orders', 400, 0, 5, 1_000_000),
+      entry('front-end', 1_000_100, 'POST /orders 201 0 ms - -'),
+      entry('front-end', 1_000_101, 'not an access log line'),
+      entry('front-end', 1_000_102, 'GET / 200 120 ms - -'),
+    ];
+    const malformed = [
+      null,
+      { caller: 1, callee: 'orders' },
+      { caller: 'front-end', callee: 2 },
+      { caller: 'front-end', callee: 'orders' },
+    ] as unknown as Array<{ caller: string; callee: string }>;
+    const fallback = localizeLogRootCause(logs, SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: malformed,
+      routeLatencyWeight: Number.NaN,
+      routeLatencyMinRatio: Number.NaN,
+      routeLatencyMinDeltaMs: Number.NaN,
+      routeLatencyMinSamples: Number.NaN,
+    });
+    expect(fallback.scores.orders).toBeCloseTo(2 * Math.log(4), 12);
+
+    const disabled = localizeLogRootCause(logs, SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: topology,
+      routeLatencyWeight: 0,
+    });
+    expect(disabled.scores.orders).toBeUndefined();
+
+    const invalidTopology = localizeLogRootCause(logs, SPLIT, {
+      lookbackMs: 0,
+      minBaselineMs: 0,
+      routeTopology: 'bad' as unknown as Array<{ caller: string; callee: string }>,
+    });
+    expect(invalidTopology.scores.orders).toBeUndefined();
+  });
+});
+
 describe('MultiSourceScorer log fusion', () => {
   const metric = [
     { service: 'victim', score: 6 },
@@ -372,6 +508,67 @@ describe('MultiSourceScorer log fusion', () => {
     expect(relaxed.source).toBe('log');
   });
 
+  it('uses route latency only to resolve ambiguous metric rankings', () => {
+    const routeLogs: LogEntry[] = [];
+    for (let i = 0; i < 6; i++) {
+      routeLogs.push(entry('front-end', 1000 + i, `POST /orders 201 ${100 + i} ms - -`));
+      routeLogs.push(entry('front-end', 1_000_000 + i, `POST /orders 201 ${400 + i} ms - -`));
+    }
+    const ambiguous = [
+      { service: 'victim', score: 6 },
+      { service: 'orders', score: 5.5 },
+    ];
+    const topology = [{ caller: 'front-end', callee: 'orders' }];
+    const relaxed = new MultiSourceScorer({ logRouteLatencyWeight: 2 });
+    const confirmed = relaxed.score(ambiguous, null, SPLIT, routeLogs, topology);
+    expect(confirmed.overridden).toBe(true);
+    expect(confirmed.source).toBe('log');
+    expect(confirmed.logTop).toBe('orders');
+    expect(confirmed.reason).toContain('route-latency evidence resolved ambiguous metric margin');
+
+    const viaRouteArg = relaxed.score(ambiguous, null, SPLIT, routeLogs, null, null, topology);
+    expect(viaRouteArg.overridden).toBe(true);
+    expect(viaRouteArg.logTop).toBe('orders');
+
+    const upstreamTopology = [
+      ...topology,
+      { caller: 'orders', callee: 'victim' },
+    ];
+    const upstream = relaxed.score(ambiguous, null, SPLIT, routeLogs, upstreamTopology);
+    expect(upstream.overridden).toBe(true);
+    expect(upstream.logTopologyRelation).toBeNull();
+    expect(upstream.reason).toContain('route-latency evidence resolved ambiguous metric margin');
+
+    const confident = [
+      { service: 'victim', score: 10 },
+      { service: 'orders', score: 1 },
+    ];
+    const blocked = relaxed.score(confident, null, SPLIT, routeLogs, topology);
+    expect(blocked.overridden).toBe(false);
+    expect(blocked.source).toBe('metric');
+    expect(blocked.reason).toContain('restart signature or downstream trace topology required');
+
+    const blockedUpstream = relaxed.score(confident, null, SPLIT, routeLogs, upstreamTopology);
+    expect(blockedUpstream.overridden).toBe(false);
+    expect(blockedUpstream.reason).toContain('upstream cascade symptom');
+
+    const withErrorLogs = [
+      ...routeLogs,
+      entry('orders', 1_000_100, 'new payment failure code 42'),
+    ];
+    const errorBlocked = relaxed.score(ambiguous, null, SPLIT, withErrorLogs, topology);
+    expect(errorBlocked.overridden).toBe(false);
+    expect(errorBlocked.reason).toContain('restart signature or downstream trace topology required');
+
+    const withRestartLogs = [
+      ...routeLogs,
+      entry('orders', 1_000_200, 'Starting the service'),
+    ];
+    const restartBlocked = relaxed.score(ambiguous, null, SPLIT, withRestartLogs, upstreamTopology);
+    expect(restartBlocked.overridden).toBe(false);
+    expect(restartBlocked.reason).toContain('upstream cascade symptom');
+  });
+
   it('exposes log fusion configuration defaults', () => {
     expect(new MultiSourceScorer().describe()).toMatchObject({
       logLookbackMs: 300_000,
@@ -384,6 +581,10 @@ describe('MultiSourceScorer log fusion', () => {
       logMinMargin: 0.5,
       logConsensusVeto: true,
       logRequireRestartForOverride: true,
+      logRouteLatencyWeight: 2,
+      logRouteLatencyMinRatio: 1.5,
+      logRouteLatencyMinDeltaMs: 100,
+      logRouteLatencyMinSamples: 5,
     });
   });
 });

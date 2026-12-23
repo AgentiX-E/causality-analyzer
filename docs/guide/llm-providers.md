@@ -78,7 +78,11 @@ displace an upstream caller even with a larger caller peak. A code-fault
 override from an upstream caller over a downstream leader is rejected, and
 overriding a downward-dominated leader requires direct rising evidence of at
 least `codeFaultDownwardLeaderMinRatio` (default `0.75`) times the leader's peak
-raw score. For `loss`/`delay` faults an upstream caller cannot override a
+raw score. Within the downstream-exception branch, a chosen callee that lacks
+any rising error or latency symptom evidence
+(`risingSymptomPeakScore(chosen) === 0`) is rejected when the leader itself
+shows a rising error/latency symptom (`risingSymptomPeakScore(leader) > 0`).
+For `loss`/`delay` faults an upstream caller cannot override a
 rising downstream callee through call topology.
 The RCAEval LLM runner widens candidates to 10 and adds a symptom-dominance
 gate for code faults (`--max-candidates`, `--code-fault-max-candidates`,

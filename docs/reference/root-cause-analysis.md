@@ -314,8 +314,30 @@ reachable downstream candidate that has latency evidence, carries at least
 `callHierarchyMinDownstreamP50Share` of its p50 score (ties break by total
 score then service name). Transfers are summed in a second pass and applied
 before the latency hierarchy discount, so the discount still sees the final
-scores. Without topology or a matching fault hint the scorer is byte-for-byte
-unchanged from v1.4.0. Non-finite/clamped config values fall back safely.
+scores. Without topology or a matching fault hint the scorer performs the base robust
+scoring unchanged. Non-finite/clamped config values fall back safely.
+
+When several reachable downstream candidates are eligible, v1.6.0 adds a
+co-movement gate (`callHierarchyMinCorrelationRatio`, default `0.5`, clamped
+to `[0, 1]`, `0` disables): the caller's post-window latency series is
+correlated (Pearson, at least 8 finite paired samples per matching suffix)
+with each eligible candidate's matching latency series (`latencyCoMovement`);
+candidates with non-positive correlation or correlation below the fraction of
+the strongest candidate are dropped before ranking by latency score, total
+score then name.
+
+`loss`/`delay` incidents can also contain a brief resource pulse that ends
+before the full incident median moves. `transientPeakWindowFraction` (default
+`0.06`), `transientPeakWeight` (default `0.4`), `transientPeakMaxBoost`
+(default `2.0`) and `transientPeakDominanceRatio` (default `1.5`) scan each
+non-latency metric with a short sliding window, take the largest
+window-median shift above the full-window contribution score (and above a
+noise floor of `max(0.25, 5% of the base score)`), sum excess per service,
+and boost only the **single dominant** service when its excess is at least
+`transientPeakDominanceRatio ×` the runner-up's; the boost is
+`min(transientPeakMaxBoost, transientPeakWeight × excess)`. Suppressing
+non-dominant bursts keeps shared load/measurement noise from lifting an
+entire cohort, and the boost applies only to `loss`/`delay` fault hints.
 
 ```typescript
 import { RobustScorer } from '@agentix-e/causality-analyzer-pipeline';
@@ -327,13 +349,17 @@ const scorer = new RobustScorer({
   negativeShiftWeight: 0.5,
   latencyHierarchyDiscount: 0.4,
   callHierarchyTransfer: 0.5,
+  callHierarchyMinCorrelationRatio: 0.5,
+  transientPeakWeight: 0.4,
+  transientPeakMaxBoost: 2.0,
+  transientPeakDominanceRatio: 1.5,
 });
 const result = scorer.scoreMatrix(data, columnNames, {
   splitIndex,
   traceTopology: [{ caller: 'frontend', callee: 'checkout' }],
   faultHint: 'loss',
 });
-console.log(scorer.describe());       // version + config fingerprint (1.5.0)
+console.log(scorer.describe());       // version + config fingerprint (1.6.0)
 console.log(result.ranking.slice(0, 3));
 ```
 
@@ -401,6 +427,10 @@ Optional raw log entries are fused through the deterministic
 | `logDownstreamMinScore` | `0.5` | lower score threshold for a downstream callee whose margin meets the undiscounted `logMinMargin` |
 | `logConsensusVeto` | `true` | veto log overrides when trace evidence corroborates the metric top-1 with ratio >= `minTraceRatio` |
 | `logRequireRestartForOverride` | `true` | require restart evidence (or a downstream topology relation) before replacing a different baseline top-1 |
+| `logRouteLatencyWeight` | `2` | weight of access-log route latency attributed to a callee through topology |
+| `logRouteLatencyMinRatio` | `1.5` | minimum post/baseline median route duration ratio |
+| `logRouteLatencyMinDeltaMs` | `100` | minimum absolute median route duration increase (ms) |
+| `logRouteLatencyMinSamples` | `5` | minimum baseline and anomaly samples per route |
 
 Log entries are split at
 `max(splitTimeMs - logLookbackMs, firstTimestamp + logMinBaselineMs)`.
@@ -408,8 +438,14 @@ Error messages are normalized into templates (UUID/hex placeholders, two
 passes of JSON object/array collapsing to `<JSON>`/`<ARR>`, double-quoted
 strings to `<S>`, then numbers to `<N>`), and services are scored by
 `logTemplateWeight * ln(1 + newErrorTemplates) +
-logLineWeight * ln(1 + newErrorLines) + logRestartWeight * restartFactor`,
-where `restartFactor` is `1` for at least `logMinRestartLines`
+logLineWeight * ln(1 + newErrorLines) + logRestartWeight * restartFactor +
+routeLatencyScore`, where `routeLatencyScore` is the maximum over routes of
+`logRouteLatencyWeight × ln(postMedian / preMedian)` for access-log lines
+(`METHOD /path STATUS DURATION ms`) whose leading path segment names the sole
+callee reachable by a directed edge from the logging service in
+`routeTopology` (config fields `routeLatencyWeight`, `routeLatencyMinRatio`,
+`routeLatencyMinDeltaMs`, `routeLatencyMinSamples`), and where
+`restartFactor` is `1` for at least `logMinRestartLines`
 startup/shutdown banner lines (including SIGTERM/SIGKILL/OOM kills), `0.5`
 for one, else `0`. A log ranking replaces the metric+trace ranking only when
 it clears both log thresholds: score ≥ `logMinScore` with margin ≥
@@ -423,6 +459,13 @@ the log top differs from the baseline top — the log top shows restart
 evidence or is a downstream callee of the baseline top in the supplied call
 topology. The recursive metric+trace evaluation inside log gating receives
 the same topology, so log evidence cannot bypass the root-cascade gate.
+Route-only evidence (no restart or novel-error contribution) is admitted as a
+resolution for ambiguous metric rankings (`metricMargin < ambiguousMargin`):
+in that case it may replace a different baseline top even when the log top is
+upstream of the baseline top, and it bypasses the restart/consensus vetoes;
+it never overrides a confident metric leader. Pass the optional seventh
+`routeTopology` argument to `score()` to supply a static call graph for route
+attribution when trace-derived topology is absent.
 
 Optional directed call topology (`TraceTopology`, an array of
 `{ caller, callee }` edges) resolves disagreement causally. When the baseline
@@ -464,7 +507,7 @@ const logEvidence = localizeLogRootCause(logs, splitTimeMs);
 
 const scorer = new MultiSourceScorer({ ambiguousMargin: 0.5, minTraceRatio: 2 });
 const topology = [{ caller: 'frontend', callee: 'cartservice' }];
-const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs, topology, opBuckets);
+const fused = scorer.score(result.ranking, buckets, splitTimeMs, logs, topology, opBuckets, topology);
 console.log(
   fused.ranking, fused.source, fused.overridden,
   fused.logTop, fused.logTopologyRelation, fused.reason,

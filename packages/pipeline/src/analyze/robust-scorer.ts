@@ -144,6 +144,47 @@ export interface RobustScorerConfig {
    * shifts keep their score instead of transferring.
    */
   callHierarchyMaxCallerTailRatio: number;
+  /**
+   * Co-movement gate used when several reachable downstream candidates are
+   * eligible for transfer (default: 0.5, clamped to [0, 1], 0 disables).
+   * The caller's post-window latency series is correlated with each eligible
+   * callee's latency series; candidates whose mean Pearson correlation is
+   * below this fraction of the strongest candidate's correlation (or
+   * non-positive) are dropped before ranking by latency score, total score
+   * then name. A propagating caller's latency follows the degraded callee,
+   * so an uncorrelated sibling should not win attribution just by having a
+   * larger relative score.
+   */
+  callHierarchyMinCorrelationRatio: number;
+  /**
+   * Sliding-window size as a fraction of the incident window used to measure
+   * transient resource peaks for `loss`/`delay` incidents (default: 0.06,
+   * clamped to >= 0, 0 disables). A brief fault can end before the incident
+   * window median moves, so the full-window median under-scores it; a capped
+   * transient boost recovers that evidence without rewarding late spikes.
+   */
+  transientPeakWindowFraction: number;
+  /**
+   * Weight applied to the summed transient excess above the full-window
+   * metric score (default: 0.4, clamped to >= 0). A single-service boost is
+   * capped by `transientPeakMaxBoost`.
+   */
+  transientPeakWeight: number;
+  /**
+   * Maximum additive score from transient peaks per service (default: 2.0,
+   * clamped to >= 0). Bounding the boost prevents a noisy high-variance
+   * counter spike on one service from displacing a strong, broad leader.
+   */
+  transientPeakMaxBoost: number;
+  /**
+   * Minimum ratio between the strongest and runner-up service transient
+   * excess required before any transient boost is applied (default: 1.5,
+   * clamped to >= 1; 1 disables the gate). Pervasive bursts across many
+   * services indicate shared load or measurement noise, whereas a single
+   * dominant transient isolates a brief fault; requiring dominance keeps the
+   * boost from lifting an entire noisy cohort.
+   */
+  transientPeakDominanceRatio: number;
   /** Optional cap applied to raw shift before transform; `null` = no cap. */
   clipScore: number | null;
   /** Metric-column prefixes excluded from scoring (infrastructure series). */
@@ -249,6 +290,11 @@ const DEFAULT_CONFIG: Omit<RobustScorerConfig, 'serviceExtractor'> = {
   callHierarchyMinDownstreamShare: 0.02,
   callHierarchyMinDownstreamP50Share: 0.05,
   callHierarchyMaxCallerTailRatio: 1.0,
+  callHierarchyMinCorrelationRatio: 0.5,
+  transientPeakWindowFraction: 0.06,
+  transientPeakWeight: 0.4,
+  transientPeakMaxBoost: 2.0,
+  transientPeakDominanceRatio: 1.5,
   transform: 'linear',
   scale: 'iqr',
   minSamples: 3,
@@ -322,6 +368,80 @@ export function defaultServiceExtractor(
 
 // ── RobustScorer ──────────────────────────────────────────────────────
 
+const MIN_CORRELATION_SAMPLES = 8;
+const LATENCY_SERIES_SEPARATOR = '\u0000';
+
+/** Column suffix after the service prefix (e.g. `latency-90`). */
+function columnMetricSuffix(column: string, service: string): string {
+  const prefix = `${service}_`;
+  if (column.toLowerCase().startsWith(prefix.toLowerCase())) {
+    return column.slice(prefix.length);
+  }
+  const index = column.lastIndexOf('_');
+  return index >= 0 ? column.slice(index + 1) : column;
+}
+
+/** Pearson correlation over finite paired samples (0 when ill-defined). */
+function pearsonCorrelation(a: readonly number[], b: readonly number[]): number {
+  const length = Math.min(a.length, b.length);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let sumX = 0;
+  let sumY = 0;
+  for (let i = 0; i < length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    xs.push(x);
+    ys.push(y);
+    sumX += x;
+    sumY += y;
+  }
+  if (xs.length < MIN_CORRELATION_SAMPLES) return 0;
+  const meanX = sumX / xs.length;
+  const meanY = sumY / ys.length;
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const dx = xs[i]! - meanX;
+    const dy = ys[i]! - meanY;
+    sxy += dx * dy;
+    sxx += dx * dx;
+    syy += dy * dy;
+  }
+  if (!(sxx > 0) || !(syy > 0)) return 0;
+  const r = sxy / Math.sqrt(sxx * syy);
+  if (!Number.isFinite(r)) return 0;
+  return Math.max(-1, Math.min(1, r));
+}
+
+/**
+ * Mean post-window correlation across matching latency columns of a caller
+ * and a candidate callee. Missing pairs contribute nothing; returns 0 when
+ * no matching latency series exist.
+ */
+function latencyCoMovement(
+  seriesByKey: ReadonlyMap<string, readonly number[]>,
+  caller: string,
+  candidate: string,
+): number {
+  if (seriesByKey.size === 0) return 0;
+  const prefix = `${caller}${LATENCY_SERIES_SEPARATOR}`;
+  const candidatePrefix = `${candidate}${LATENCY_SERIES_SEPARATOR}`;
+  let total = 0;
+  let count = 0;
+  for (const [key, callerSeries] of seriesByKey) {
+    if (!key.startsWith(prefix)) continue;
+    const suffix = key.slice(prefix.length);
+    const candidateSeries = seriesByKey.get(`${candidatePrefix}${suffix}`);
+    if (!candidateSeries) continue;
+    total += pearsonCorrelation(callerSeries, candidateSeries);
+    count += 1;
+  }
+  return count > 0 ? total / count : 0;
+}
+
 interface ScoreEntry {
   service: string;
   score: number;
@@ -363,6 +483,26 @@ export class RobustScorer {
     this.config.callHierarchyMaxCallerTailRatio = Number.isFinite(tailRatio)
       ? Math.max(0, tailRatio)
       : DEFAULT_CONFIG.callHierarchyMaxCallerTailRatio;
+    const corrRatio = this.config.callHierarchyMinCorrelationRatio;
+    this.config.callHierarchyMinCorrelationRatio = Number.isFinite(corrRatio)
+      ? Math.min(1, Math.max(0, corrRatio))
+      : DEFAULT_CONFIG.callHierarchyMinCorrelationRatio;
+    const peakFraction = this.config.transientPeakWindowFraction;
+    this.config.transientPeakWindowFraction = Number.isFinite(peakFraction)
+      ? Math.max(0, peakFraction)
+      : DEFAULT_CONFIG.transientPeakWindowFraction;
+    const peakWeight = this.config.transientPeakWeight;
+    this.config.transientPeakWeight = Number.isFinite(peakWeight)
+      ? Math.max(0, peakWeight)
+      : DEFAULT_CONFIG.transientPeakWeight;
+    const peakBoost = this.config.transientPeakMaxBoost;
+    this.config.transientPeakMaxBoost = Number.isFinite(peakBoost)
+      ? Math.max(0, peakBoost)
+      : DEFAULT_CONFIG.transientPeakMaxBoost;
+    const peakDominance = this.config.transientPeakDominanceRatio;
+    this.config.transientPeakDominanceRatio = Number.isFinite(peakDominance)
+      ? Math.max(1, peakDominance)
+      : DEFAULT_CONFIG.transientPeakDominanceRatio;
     if (config.excludePrefixes) this.config.excludePrefixes = config.excludePrefixes;
     if (config.excludeSubstrings) this.config.excludeSubstrings = config.excludeSubstrings;
     if (config.serviceExtractor) this.config.serviceExtractor = config.serviceExtractor;
@@ -381,6 +521,11 @@ export class RobustScorer {
     callHierarchyMinDownstreamShare: number;
     callHierarchyMinDownstreamP50Share: number;
     callHierarchyMaxCallerTailRatio: number;
+    callHierarchyMinCorrelationRatio: number;
+    transientPeakWindowFraction: number;
+    transientPeakWeight: number;
+    transientPeakMaxBoost: number;
+    transientPeakDominanceRatio: number;
     version: string;
   } {
     return {
@@ -395,7 +540,12 @@ export class RobustScorer {
       callHierarchyMinDownstreamShare: this.config.callHierarchyMinDownstreamShare,
       callHierarchyMinDownstreamP50Share: this.config.callHierarchyMinDownstreamP50Share,
       callHierarchyMaxCallerTailRatio: this.config.callHierarchyMaxCallerTailRatio,
-      version: '1.5.0',
+      callHierarchyMinCorrelationRatio: this.config.callHierarchyMinCorrelationRatio,
+      transientPeakWindowFraction: this.config.transientPeakWindowFraction,
+      transientPeakWeight: this.config.transientPeakWeight,
+      transientPeakMaxBoost: this.config.transientPeakMaxBoost,
+      transientPeakDominanceRatio: this.config.transientPeakDominanceRatio,
+      version: '1.6.0',
     };
   }
 
@@ -413,6 +563,10 @@ export class RobustScorer {
     options: Partial<RobustScoreOptions> = {},
   ): RobustScoreResult {
     const columns: MetricContribution[] = [];
+    const latencySeries = new Map<string, number[]>();
+    const fault = options.faultHint?.trim().toLowerCase();
+    const collectPost = fault === 'loss' || fault === 'delay';
+    const postSeriesByColumn = new Map<string, number[]>();
 
     for (let j = 0; j < columnNames.length; j++) {
       const column = columnNames[j]!;
@@ -425,10 +579,17 @@ export class RobustScorer {
       for (const row of post) postSeries.push(row[j] ?? Number.NaN);
 
       const contribution = this.scoreMetric(column, service, preSeries, postSeries);
-      if (contribution) columns.push(contribution);
+      if (contribution) {
+        columns.push(contribution);
+        if (collectPost) postSeriesByColumn.set(column, postSeries);
+        if (/latency/i.test(column)) {
+          const suffix = columnMetricSuffix(column, service);
+          latencySeries.set(`${service}${LATENCY_SERIES_SEPARATOR}${suffix}`, postSeries);
+        }
+      }
     }
 
-    const ranking = this.aggregate(columns, options);
+    const ranking = this.aggregate(columns, options, latencySeries, postSeriesByColumn);
     return {
       ranking,
       columns,
@@ -733,7 +894,11 @@ export class RobustScorer {
    * Transfer part of a tail-shaped caller's latency score to the strongest
    * reachable downstream callee with independent evidence.
    */
-  private applyCallHierarchyTransfer(entries: ScoreEntry[], options: Partial<RobustScoreOptions>): void {
+  private applyCallHierarchyTransfer(
+    entries: ScoreEntry[],
+    options: Partial<RobustScoreOptions>,
+    latencySeries: ReadonlyMap<string, readonly number[]>,
+  ): void {
     const fraction = this.config.callHierarchyTransfer;
     if (!(fraction > 0) || entries.length < 2) return;
     const fault = options.faultHint?.trim().toLowerCase();
@@ -771,9 +936,12 @@ export class RobustScorer {
       const reachableKeys = reach.get(serviceTopologyKey(caller.service));
       if (!reachableKeys) continue;
 
-      let best: ScoreEntry | null = null;
-      let bestLatency = -1;
-      let bestTotal = -1;
+      const eligible: Array<{
+        candidate: ScoreEntry;
+        latency: number;
+        total: number;
+        correlation: number;
+      }> = [];
       for (const key of reachableKeys) {
         for (const candidate of byKey.get(key) ?? []) {
           const candidateStats = stats.get(candidate.service)!;
@@ -781,23 +949,44 @@ export class RobustScorer {
           const candidateTotal = origin.get(candidate.service)!;
           if (candidateTotal < this.config.callHierarchyMinDownstreamShare * caller.score) continue;
           if (candidateStats.p50Score < this.config.callHierarchyMinDownstreamP50Share * callerStats.p50Score) continue;
-          if (
-            best === null ||
-            candidateStats.latencyScore > bestLatency ||
-            (candidateStats.latencyScore === bestLatency &&
-              (candidateTotal > bestTotal ||
-                (candidateTotal === bestTotal && candidate.service.localeCompare(best.service) < 0)))
-          ) {
-            best = candidate;
-            bestLatency = candidateStats.latencyScore;
-            bestTotal = candidateTotal;
-          }
+          eligible.push({
+            candidate,
+            latency: candidateStats.latencyScore,
+            total: candidateTotal,
+            correlation: 0,
+          });
         }
       }
-      if (!best) continue;
+      if (eligible.length === 0) continue;
+      let pool = eligible;
+      const corrRatio = this.config.callHierarchyMinCorrelationRatio;
+      if (eligible.length > 1 && corrRatio > 0 && latencySeries.size > 0) {
+        let maxCorrelation = 0;
+        for (const item of eligible) {
+          item.correlation = latencyCoMovement(latencySeries, caller.service, item.candidate.service);
+          if (item.correlation > maxCorrelation) maxCorrelation = item.correlation;
+        }
+        if (maxCorrelation > 0) {
+          const floor = corrRatio * maxCorrelation;
+          pool = eligible.filter(item => item.correlation > 0 && item.correlation >= floor);
+        }
+      }
+      let best = pool[0]!;
+      for (let i = 1; i < pool.length; i++) {
+        const item = pool[i]!;
+        if (
+          item.latency > best.latency ||
+          (item.latency === best.latency &&
+            (item.total > best.total ||
+              (item.total === best.total &&
+                item.candidate.service.localeCompare(best.candidate.service) < 0)))
+        ) {
+          best = item;
+        }
+      }
       const moved = fraction * callerLatency;
       caller.score = finiteOrZero(caller.score - moved);
-      adds.set(best.service, (adds.get(best.service) ?? 0) + moved);
+      adds.set(best.candidate.service, (adds.get(best.candidate.service) ?? 0) + moved);
     }
     for (const entry of entries) {
       const add = adds.get(entry.service);
@@ -851,7 +1040,85 @@ export class RobustScorer {
     }
   }
 
-  private aggregate(columns: MetricContribution[], options: Partial<RobustScoreOptions>): ServiceScore[] {
+  /**
+   * Add a capped transient-peak boost for brief `loss`/`delay` incidents.
+   *
+   * For each non-latency metric, the incident series is scanned with a short
+   * sliding window; the largest window-median shift above the full-window
+   * contribution score is excess transient evidence. Excess is summed per
+   * service and only the single dominant service receives a boost when its
+   * excess dominates the runner-up by `transientPeakDominanceRatio`; the
+   * boost is scaled by `transientPeakWeight` and clamped to
+   * `transientPeakMaxBoost` so a single brief spike cannot dominate a strong
+   * broad leader or lift a pervasive noisy cohort. No effect for other fault
+   * hints or non-positive settings.
+   */
+  private applyTransientPeakBoost(
+    entries: ScoreEntry[],
+    columns: readonly MetricContribution[],
+    options: Partial<RobustScoreOptions>,
+    postSeriesByColumn: ReadonlyMap<string, readonly number[]>,
+  ): void {
+    const weight = this.config.transientPeakWeight;
+    const maxBoost = this.config.transientPeakMaxBoost;
+    const fraction = this.config.transientPeakWindowFraction;
+    if (!(weight > 0) || !(maxBoost > 0) || !(fraction > 0) || postSeriesByColumn.size === 0) return;
+    const fault = options.faultHint?.trim().toLowerCase();
+    if (fault !== 'loss' && fault !== 'delay') return;
+
+    const excessByService = new Map<string, number>();
+    for (const column of columns) {
+      if (/latency/i.test(column.column)) continue;
+      if (!(column.preScale > 1e-12) || !Number.isFinite(column.preMedian)) continue;
+      const post = postSeriesByColumn.get(column.column);
+      if (!post || post.length < 3) continue;
+      const win = Math.max(3, Math.floor(post.length * fraction));
+      const step = Math.max(1, Math.floor(win / 2));
+      let peak = 0;
+      for (let start = 0; start + win <= post.length; start += step) {
+        const vals: number[] = [];
+        for (let i = start; i < start + win; i++) {
+          const value = post[i]!;
+          if (Number.isFinite(value)) vals.push(value);
+        }
+        if (vals.length < 3) continue;
+        const windowMedian = medianOf(vals);
+        let windowScore = Math.abs(windowMedian - column.preMedian) / column.preScale;
+        if (windowMedian < column.preMedian) windowScore *= this.config.negativeShiftWeight;
+        if (windowScore > peak) peak = windowScore;
+      }
+      const baseScore = Math.max(0, column.score);
+      const excess = peak - baseScore;
+      if (excess <= Math.max(0.25, 0.05 * baseScore)) continue;
+      excessByService.set(column.service, (excessByService.get(column.service) ?? 0) + excess);
+    }
+    if (excessByService.size === 0) return;
+    let dominant: string | null = null;
+    let topExcess = 0;
+    let secondExcess = 0;
+    for (const [service, excess] of excessByService) {
+      if (excess > topExcess) {
+        secondExcess = topExcess;
+        topExcess = excess;
+        dominant = service;
+      } else if (excess > secondExcess) {
+        secondExcess = excess;
+      }
+    }
+    if (dominant === null) return;
+    if (topExcess < this.config.transientPeakDominanceRatio * secondExcess) return;
+    for (const entry of entries) {
+      if (entry.service !== dominant) continue;
+      entry.score = finiteOrZero(entry.score + Math.min(maxBoost, weight * topExcess));
+    }
+  }
+
+  private aggregate(
+    columns: MetricContribution[],
+    options: Partial<RobustScoreOptions>,
+    latencySeries: ReadonlyMap<string, readonly number[]> = new Map(),
+    postSeriesByColumn: ReadonlyMap<string, readonly number[]> = new Map(),
+  ): ServiceScore[] {
     const byService = new Map<string, MetricContribution[]>();
     for (const column of columns) {
       const list = byService.get(column.service);
@@ -882,8 +1149,9 @@ export class RobustScorer {
       raw.push({ service, score: finiteOrZero(score), contributions });
     }
 
-    this.applyCallHierarchyTransfer(raw, options);
+    this.applyCallHierarchyTransfer(raw, options, latencySeries);
     this.applyLatencyHierarchyDiscount(raw);
+    this.applyTransientPeakBoost(raw, columns, options, postSeriesByColumn);
     raw.sort((a, b) => b.score - a.score || a.service.localeCompare(b.service));
     const total = raw.reduce((s, e) => s + Math.max(0, e.score), 0);
 

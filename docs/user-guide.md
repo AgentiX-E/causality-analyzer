@@ -1167,13 +1167,24 @@ baseline top is rejected as an upstream cascade symptom. Topology JSON from
 `scripts/export-rcaeval-traces.py` prefers gRPC operation-path edges and
 falls back to cross-service `parentSpanID` edges. On RE3 the log stage reaches
 100.0% AC@1 / AC@3 / AC@5 (Avg@5 1.000) with 52 overrides and 0 regressions;
-on RE2 AC@1 improves from metric 96.3% → 99.3% (metric + trace) → 99.6%
-(+ logs; loss family 100.0%, 45/45). `RobustScorer` v1.5.0 adds optional
-loss/delay call-hierarchy transfer (`callHierarchyTransfer`, default 0.5) that
-uses a directed `traceTopology` to move part of a non-tail-shaped caller's
-latency evidence to the strongest reachable downstream candidate before the
-latency hierarchy discount; without topology or a `loss`/`delay` fault hint
-the ranking is unchanged. The static benchmark call graph lives in
+on RE2 AC@1 improves from metric 96.7% → 99.3% (metric + trace) → 100.0%
+(+ logs; loss family 100.0%, 45/45). Access-log route latency lines
+(`METHOD /path STATUS DURATION ms`) whose path names a topologically reachable
+callee contribute `logRouteLatencyWeight × ln(postMedian / preMedian)` when
+the median rises by at least `logRouteLatencyMinRatio` and
+`logRouteLatencyMinDeltaMs` over `logRouteLatencyMinSamples` samples; this
+route evidence resolves ambiguous metric margins (for example
+`re2ss_orders_delay_1`) without overriding confident metric leaders, and the
+call graph can be supplied as the optional seventh `routeTopology` argument
+to `MultiSourceScorer.score()`. `RobustScorer` v1.6.0 adds optional
+loss/delay call-hierarchy transfer (`callHierarchyTransfer`, default 0.5) with
+a co-movement gate (`callHierarchyMinCorrelationRatio`, default 0.5) that
+keeps only downstream candidates whose post-window latency correlates with the
+caller, plus a capped transient-peak boost (`transientPeakWeight` 0.4,
+`transientPeakMaxBoost` 2.0, `transientPeakDominanceRatio` 1.5) for a single
+dominant brief resource pulse before the latency hierarchy discount; without
+topology or a `loss`/`delay` fault hint the ranking is unchanged. The static
+benchmark call graph lives in
 `packages/pipeline/benchmark/rcaeval-topologies.json` and is injected through
 `--edges` (real/LLM runners) or `--call-graph` (multi-source runner).
 `resolveGrpcPeerService`, `serviceTopologyKey`, `isTraceReachable` and

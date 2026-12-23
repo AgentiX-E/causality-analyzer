@@ -440,7 +440,12 @@ describe('RobustScorer.describe', () => {
       callHierarchyMinDownstreamShare: 0.02,
       callHierarchyMinDownstreamP50Share: 0.05,
       callHierarchyMaxCallerTailRatio: 1.0,
-      version: '1.5.0',
+      callHierarchyMinCorrelationRatio: 0.5,
+      transientPeakWindowFraction: 0.06,
+      transientPeakWeight: 0.4,
+      transientPeakMaxBoost: 2.0,
+      transientPeakDominanceRatio: 1.5,
+      version: '1.6.0',
     });
   });
 
@@ -1181,5 +1186,117 @@ describe('RobustScorer call hierarchy transfer', () => {
     expect(new RobustScorer({ callHierarchyMaxCallerTailRatio: -1 }).describe().callHierarchyMaxCallerTailRatio).toBe(0);
     expect(new RobustScorer({ callHierarchyMaxCallerTailRatio: Number.NaN }).describe().callHierarchyMaxCallerTailRatio).toBe(1);
     expect(new RobustScorer({ callHierarchyMaxCallerTailRatio: Number.POSITIVE_INFINITY }).describe().callHierarchyMaxCallerTailRatio).toBe(1);
+
+    expect(new RobustScorer({ callHierarchyMinCorrelationRatio: -1 }).describe().callHierarchyMinCorrelationRatio).toBe(0);
+    expect(new RobustScorer({ callHierarchyMinCorrelationRatio: 2 }).describe().callHierarchyMinCorrelationRatio).toBe(1);
+    expect(new RobustScorer({ callHierarchyMinCorrelationRatio: Number.NaN }).describe().callHierarchyMinCorrelationRatio).toBe(0.5);
+    expect(new RobustScorer({ callHierarchyMinCorrelationRatio: Number.POSITIVE_INFINITY }).describe().callHierarchyMinCorrelationRatio).toBe(0.5);
+
+    expect(new RobustScorer({ transientPeakWindowFraction: -1 }).describe().transientPeakWindowFraction).toBe(0);
+    expect(new RobustScorer({ transientPeakWindowFraction: Number.NaN }).describe().transientPeakWindowFraction).toBe(0.06);
+    expect(new RobustScorer({ transientPeakWindowFraction: Number.POSITIVE_INFINITY }).describe().transientPeakWindowFraction).toBe(0.06);
+    expect(new RobustScorer({ transientPeakWeight: -1 }).describe().transientPeakWeight).toBe(0);
+    expect(new RobustScorer({ transientPeakWeight: Number.NaN }).describe().transientPeakWeight).toBe(0.4);
+    expect(new RobustScorer({ transientPeakWeight: Number.POSITIVE_INFINITY }).describe().transientPeakWeight).toBe(0.4);
+    expect(new RobustScorer({ transientPeakMaxBoost: -1 }).describe().transientPeakMaxBoost).toBe(0);
+    expect(new RobustScorer({ transientPeakMaxBoost: Number.NaN }).describe().transientPeakMaxBoost).toBe(2);
+    expect(new RobustScorer({ transientPeakMaxBoost: Number.POSITIVE_INFINITY }).describe().transientPeakMaxBoost).toBe(2);
+    expect(new RobustScorer({ transientPeakDominanceRatio: -1 }).describe().transientPeakDominanceRatio).toBe(1);
+    expect(new RobustScorer({ transientPeakDominanceRatio: Number.NaN }).describe().transientPeakDominanceRatio).toBe(1.5);
+    expect(new RobustScorer({ transientPeakDominanceRatio: Number.POSITIVE_INFINITY }).describe().transientPeakDominanceRatio).toBe(1.5);
+  });
+
+  it('selects the co-moving downstream candidate under the correlation gate', () => {
+    const preRows = 10;
+    const postRows = 10;
+    const names = [
+      'caller_latency-90', 'caller_latency-50',
+      'good_latency-90', 'good_latency-50',
+      'bad_latency-90', 'bad_latency-50',
+    ];
+    const pre = Array.from({ length: preRows }, (_, r) => {
+      const noise = r % 2 === 0 ? -0.5 : 0.5;
+      return [10 + noise, 10 + noise, 10 + noise, 10 + noise, 10 + noise, 10 + noise];
+    });
+    const post = Array.from({ length: postRows }, (_, i) => [
+      100 + 10 * i, 11 + (i % 2) * 0.2,
+      40 + 4 * i, 11,
+      70 + (i % 2) * 10, 11,
+    ]);
+    const topology: TraceTopology = [
+      { caller: 'caller', callee: 'good' },
+      { caller: 'caller', callee: 'bad' },
+    ];
+    const gated = new RobustScorer({ latencyHierarchyDiscount: 0, transientPeakWeight: 0 });
+    const result = gated.scoreSplit(pre, post, names, { traceTopology: topology, faultHint: 'loss' });
+    const scores = scoreMap(result);
+    expect(scores.get('good')!).toBeGreaterThan(scoreMap(gated.scoreSplit(pre, post, names)).get('good')!);
+    expect(scores.get('bad')!).toBeCloseTo(scoreMap(gated.scoreSplit(pre, post, names)).get('bad')!, 10);
+
+    const ungated = new RobustScorer({
+      latencyHierarchyDiscount: 0,
+      transientPeakWeight: 0,
+      callHierarchyMinCorrelationRatio: 0,
+    });
+    const ungatedScores = scoreMap(ungated.scoreSplit(pre, post, names, { traceTopology: topology, faultHint: 'loss' }));
+    const ungatedBase = scoreMap(ungated.scoreSplit(pre, post, names));
+    expect(ungatedScores.get('bad')!).toBeGreaterThan(ungatedBase.get('bad')!);
+    expect(ungatedScores.get('good')!).toBeCloseTo(ungatedBase.get('good')!, 10);
+  });
+
+  it('boost only the dominant transient service and respects thresholds', () => {
+    const names = ['alpha_cpu', 'beta_cpu', 'leader_cpu'];
+    const pre = Array.from({ length: 20 }, (_, r) => {
+      const noise = r % 2 === 0 ? -0.5 : 0.5;
+      return [10 + noise, 10 + noise, 10 + noise];
+    });
+    const dominantPost = Array.from({ length: 20 }, (_, i) => [
+      i < 3 ? 60 + i : 10 + (i % 2) * 0.2,
+      10 + (i % 2) * 0.2,
+      100,
+    ]);
+    const scorer = new RobustScorer();
+    const baseline = scoreMap(scorer.scoreSplit(pre, dominantPost, names));
+    const boosted = scoreMap(scorer.scoreSplit(pre, dominantPost, names, { faultHint: 'loss' }));
+    expect(boosted.get('alpha')!).toBeGreaterThan(baseline.get('alpha')!);
+    expect(boosted.get('beta')!).toBeCloseTo(baseline.get('beta')!, 10);
+    expect(boosted.get('leader')!).toBeCloseTo(baseline.get('leader')!, 10);
+
+    const disabled = new RobustScorer({ transientPeakWeight: 0 });
+    expect(scoreMap(disabled.scoreSplit(pre, dominantPost, names, { faultHint: 'loss' })).get('alpha')!)
+      .toBeCloseTo(baseline.get('alpha')!, 10);
+    expect(scoreMap(scorer.scoreSplit(pre, dominantPost, names, { faultHint: 'cpu' })).get('alpha')!)
+      .toBeCloseTo(baseline.get('alpha')!, 10);
+
+    const contestedPost = Array.from({ length: 20 }, (_, i) => [
+      i < 3 ? 60 + i : 10 + (i % 2) * 0.2,
+      i < 3 ? 58 + i : 10 + (i % 2) * 0.2,
+      100,
+    ]);
+    const contestedBase = scoreMap(scorer.scoreSplit(pre, contestedPost, names));
+    const contested = scoreMap(scorer.scoreSplit(pre, contestedPost, names, { faultHint: 'loss' }));
+    expect(contested.get('alpha')!).toBeCloseTo(contestedBase.get('alpha')!, 10);
+    expect(contested.get('beta')!).toBeCloseTo(contestedBase.get('beta')!, 10);
+
+    const lenient = new RobustScorer({ transientPeakDominanceRatio: 1 });
+    const lenientScore = scoreMap(lenient.scoreSplit(pre, contestedPost, names, { faultHint: 'loss' }));
+    expect(lenientScore.get('alpha')!).toBeGreaterThan(contestedBase.get('alpha')!);
+  });
+
+  it('applies transient peaks through scoreMatrix and handles sparse or non-finite series', () => {
+    const names = ['alpha_cpu', 'leader_cpu'];
+    const pre = Array.from({ length: 12 }, (_, r) => [10 + (r % 2), 10 + (r % 2)]);
+    const post = Array.from({ length: 12 }, (_, i) => [
+      i === 4 ? Number.NaN : (i < 2 ? 40 : 10 + (i % 2)),
+      Number.NaN,
+    ]);
+    const scorer = new RobustScorer();
+    const baseline = scoreMap(scorer.scoreSplit(pre, post, names));
+    const result = scorer.scoreSplit(pre, post, names, { faultHint: 'loss' });
+    expect(scoreMap(result).get('alpha')!).toBeGreaterThan(baseline.get('alpha')!);
+    expect(result.ranking.every(r => Number.isFinite(r.score))).toBe(true);
+
+    const shortPost = scorer.scoreSplit(pre, [[40], [40]], ['alpha_cpu']);
+    expect(shortPost.ranking).toHaveLength(1);
   });
 });

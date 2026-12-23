@@ -199,6 +199,14 @@ export interface MultiSourceConfig {
   logRestartWeight: number;
   /** Restart lines needed for the full restart factor (default: 2). */
   logMinRestartLines: number;
+  /** Weight of anomalous access-log route latency attributed through topology (default: 2). */
+  logRouteLatencyWeight: number;
+  /** Minimum post/baseline median route duration ratio (default: 1.5). */
+  logRouteLatencyMinRatio: number;
+  /** Minimum absolute median route duration increase in milliseconds (default: 100). */
+  logRouteLatencyMinDeltaMs: number;
+  /** Minimum baseline and anomaly samples per route (default: 5). */
+  logRouteLatencyMinSamples: number;
   /** Minimum log score required to accept log evidence (default: 1.5). */
   logMinScore: number;
   /** Minimum top-1/top-2 log score margin required to accept log evidence (default: 0.5). */
@@ -283,6 +291,10 @@ const DEFAULT_CONFIG: MultiSourceConfig = {
   logLineWeight: 0.25,
   logRestartWeight: 3,
   logMinRestartLines: 2,
+  logRouteLatencyWeight: 2,
+  logRouteLatencyMinRatio: 1.5,
+  logRouteLatencyMinDeltaMs: 100,
+  logRouteLatencyMinSamples: 5,
   logMinScore: 1.5,
   logMinMargin: 0.5,
   logDownstreamMarginDiscount: 0.1,
@@ -834,10 +846,11 @@ export class MultiSourceScorer {
     logs?: ReadonlyArray<LogEntry>,
     topology?: TraceTopology | null,
     traceOperationBuckets?: TraceOperationBuckets | null,
+    routeTopology?: TraceTopology | null,
   ): MultiSourceResult {
     if (logs !== undefined) {
       const base = this.score(metricRanking, traceBuckets, splitTimeMs, undefined, topology, traceOperationBuckets);
-      return this.applyLogEvidence(base, logs, splitTimeMs, topology);
+      return this.applyLogEvidence(base, logs, splitTimeMs, topology, routeTopology ?? topology);
     }
     const candidates = metricRanking
       .filter(c => Number.isFinite(c.score))
@@ -996,6 +1009,7 @@ export class MultiSourceScorer {
     logs: ReadonlyArray<LogEntry>,
     splitTimeMs: number,
     topology?: TraceTopology | null,
+    routeTopology?: TraceTopology | null,
   ): MultiSourceResult {
     const localization = localizeLogRootCause(logs, splitTimeMs, {
       lookbackMs: this.config.logLookbackMs,
@@ -1004,6 +1018,11 @@ export class MultiSourceScorer {
       lineWeight: this.config.logLineWeight,
       restartWeight: this.config.logRestartWeight,
       minRestartLines: this.config.logMinRestartLines,
+      routeLatencyWeight: this.config.logRouteLatencyWeight,
+      routeLatencyMinRatio: this.config.logRouteLatencyMinRatio,
+      routeLatencyMinDeltaMs: this.config.logRouteLatencyMinDeltaMs,
+      routeLatencyMinSamples: this.config.logRouteLatencyMinSamples,
+      routeTopology: routeTopology ?? topology ?? null,
     });
     const top = localization.top;
     if (top === null) {
@@ -1030,7 +1049,18 @@ export class MultiSourceScorer {
     const downstreamAccepted = topologyRelation === 'downstream'
       && topScore >= downstreamScore
       && margin >= this.config.logMinMargin;
-    const accepted = standardAccepted || downstreamAccepted;
+    const topEvidence = localization.evidence.find(item => item.service === top);
+    const routeOnlyTop = (topEvidence?.routeLatencyScore ?? 0) > 0
+      && (topEvidence?.restartLines ?? 0) === 0
+      && (topEvidence?.newErrorLines ?? 0) === 0;
+    // Access-log route latency is indirect client-observed evidence: it may
+    // resolve an ambiguous metric ranking but never overrides a confident
+    // leader by itself (a slow callee also slows every caller route).
+    const routeAmbiguousAccepted = routeOnlyTop
+      && base.metricMargin < this.config.ambiguousMargin
+      && topScore >= this.config.logMinScore
+      && margin >= this.config.logMinMargin;
+    const accepted = standardAccepted || downstreamAccepted || routeAmbiguousAccepted;
     if (!accepted) {
       return {
         ...base,
@@ -1043,7 +1073,7 @@ export class MultiSourceScorer {
           `margin ${margin.toFixed(2)}, required margin ${requiredMargin.toFixed(2)})`,
       };
     }
-    if (topologyRelation === 'upstream') {
+    if (topologyRelation === 'upstream' && !routeAmbiguousAccepted) {
       return {
         ...base,
         logTop: top,
@@ -1055,7 +1085,12 @@ export class MultiSourceScorer {
           `(trace topology reports an upstream cascade symptom; log score ${topScore.toFixed(2)}, margin ${margin.toFixed(2)})`,
       };
     }
-    if (previousTop !== top && this.config.logRequireRestartForOverride && topologyRelation !== 'downstream') {
+    if (
+      previousTop !== top
+      && this.config.logRequireRestartForOverride
+      && topologyRelation !== 'downstream'
+      && !routeAmbiguousAccepted
+    ) {
       const topEvidence = localization.evidence.find(item => item.service === top);
       if ((topEvidence?.restartLines ?? 0) === 0) {
         return {
@@ -1083,7 +1118,13 @@ export class MultiSourceScorer {
     const consensus = base.traceTop !== null
       && serviceTopologyKey(base.metricTop) === serviceTopologyKey(base.traceTop)
       && (consensusTop?.ratio ?? 0) >= this.config.minTraceRatio;
-    if (this.config.logConsensusVeto && consensus && previousTop !== top && topologyRelation !== 'downstream') {
+    if (
+      this.config.logConsensusVeto
+      && consensus
+      && previousTop !== top
+      && topologyRelation !== 'downstream'
+      && !routeAmbiguousAccepted
+    ) {
       return {
         ...base,
         logTop: top,
@@ -1097,7 +1138,13 @@ export class MultiSourceScorer {
     }
     const topologyNote = topologyRelation === 'downstream'
       ? `, log top ${top} is downstream of ${previousTop} (trace topology)`
-      : '';
+      : routeAmbiguousAccepted
+        ? `, route-latency evidence resolved ambiguous metric margin ` +
+          `${base.metricMargin.toFixed(2)} < ${this.config.ambiguousMargin}`
+        : '';
+    const reportedRelation = topologyRelation === 'upstream' && routeAmbiguousAccepted
+      ? null
+      : topologyRelation;
     const ranking = [...localization.ranking];
     return {
       ...base,
@@ -1107,7 +1154,7 @@ export class MultiSourceScorer {
       logTop: top,
       logMargin: margin,
       logEvidence: localization,
-      logTopologyRelation: topologyRelation,
+      logTopologyRelation: reportedRelation,
       reason:
         `log ranking accepted: score ${topScore.toFixed(2)} >= ${this.config.logMinScore}, ` +
         `margin ${margin.toFixed(2)} >= ${requiredMargin.toFixed(2)}` +

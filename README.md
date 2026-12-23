@@ -16,7 +16,7 @@
 |---------|:---:|:---:|:---:|
 | Causal Discovery | ✗ | 10 algos | **28+ algos** (PC/FCI/GES/BOSS/GFCI/RFCI/LiNGAM/NOTEARS/DAGMA/GOLEM/Grow-Shrink/KCI/RCD/CD-NOD/MVPC/GRaSP/TS-ICD/PCMCI+ …) |
 | Causal Inference | ✓ | ✗ | **Backdoor (5 variants)/IV/PS/DR/Frontdoor** |
-| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer + operation-level trace & log fusion (RCAEval 99.2% AC@1 across all 735 cases) + LLM adjudication** |
+| Root Cause Analysis | ✗ | ✗ | **4 RCA + CIRCA + RobustScorer + operation-level trace & log fusion (RCAEval 99.7% AC@1 across all 735 cases) + LLM adjudication** |
 | do-Calculus | ✓ | ✗ | **Full recursive ID algorithm + hedge criterion** |
 | SCM + Counterfactuals | ✓ | ✗ | **ANM/PN + auto-assign + abduction framework** |
 | Bayesian Networks | ✗ | ✗ | **5 inference engines + Dirichlet learning** |

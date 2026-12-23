@@ -13,7 +13,7 @@
 <h1>Interface RobustScoreOptions</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RobustScoreOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#detectsplit">detectSplit</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#faulthint">faultHint</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#splitindex">splitIndex</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#tracetopology">traceTopology</a><span class="tsd-signature-symbol">?:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.TraceTopology.html" class="tsd-signature-type tsd-kind-type-alias">TraceTopology</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L210">packages/pipeline/src/analyze/robust-scorer.ts:210</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/58604a2a2a50ccb16f7057a38bff28ce3aa5bdb6/packages/pipeline/src/analyze/robust-scorer.ts#L251">packages/pipeline/src/analyze/robust-scorer.ts:251</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -35,7 +35,7 @@
 <div class="tsd-comment tsd-typography"><p>If true, detect the split with CUSUM when <code>splitIndex</code> is omitted.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L214">packages/pipeline/src/analyze/robust-scorer.ts:214</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/58604a2a2a50ccb16f7057a38bff28ce3aa5bdb6/packages/pipeline/src/analyze/robust-scorer.ts#L255">packages/pipeline/src/analyze/robust-scorer.ts:255</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="faulthint"><code class="tsd-tag">Optional</code><span>fault<wbr/>Hint</span><a href="#faulthint" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">faultHint</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
@@ -44,14 +44,14 @@ insensitive) enable <code>callHierarchyTransfer</code>; other values leave the
 metric ranking unchanged.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L225">packages/pipeline/src/analyze/robust-scorer.ts:225</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/58604a2a2a50ccb16f7057a38bff28ce3aa5bdb6/packages/pipeline/src/analyze/robust-scorer.ts#L266">packages/pipeline/src/analyze/robust-scorer.ts:266</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="splitindex"><code class="tsd-tag">Optional</code><span>split<wbr/>Index</span><a href="#splitindex" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">splitIndex</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Explicit split index; overrides changepoint detection when provided.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L212">packages/pipeline/src/analyze/robust-scorer.ts:212</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/58604a2a2a50ccb16f7057a38bff28ce3aa5bdb6/packages/pipeline/src/analyze/robust-scorer.ts#L253">packages/pipeline/src/analyze/robust-scorer.ts:253</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="tracetopology"><code class="tsd-tag">Optional</code><span>trace<wbr/>Topology</span><a href="#tracetopology" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">traceTopology</span><span class="tsd-signature-symbol">?:</span> <a href="../types/_agentix-e_causality-analyzer-pipeline.TraceTopology.html" class="tsd-signature-type tsd-kind-type-alias">TraceTopology</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
@@ -59,7 +59,7 @@ metric ranking unchanged.</p>
 <code>callHierarchyTransfer</code>. No ranking changes when omitted or empty.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/ad37d68f818d9ccf2e095ce52ff06d8357a79a23/packages/pipeline/src/analyze/robust-scorer.ts#L219">packages/pipeline/src/analyze/robust-scorer.ts:219</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/AgentiX-E/causality-analyzer/blob/58604a2a2a50ccb16f7057a38bff28ce3aa5bdb6/packages/pipeline/src/analyze/robust-scorer.ts#L260">packages/pipeline/src/analyze/robust-scorer.ts:260</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

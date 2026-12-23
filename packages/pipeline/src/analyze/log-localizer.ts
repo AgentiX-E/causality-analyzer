@@ -14,11 +14,19 @@
  *   3. Normalize post-split error messages into templates (collapsing UUIDs,
  *      hex ids, numbers, JSON payloads and quoted strings) and count templates
  *      plus error lines that never appeared in the pre-split baseline.
- *   4. Rank services by `templateWeight * ln(1 + newTemplates) +
+ *   4. When a route topology is supplied, parse access-log lines of the form
+ *      `METHOD /path STATUS DURATION ms`; a route whose post-split median
+ *      duration rises by at least `routeLatencyMinRatio` and
+ *      `routeLatencyMinDeltaMs` over at least `routeLatencyMinSamples` samples
+ *      per window contributes `routeLatencyWeight * ln(ratio)` to the callee
+ *      named by the route path on a directed call edge from the logging
+ *      service (maximum across routes, never summed across arguments).
+ *   5. Rank services by `templateWeight * ln(1 + newTemplates) +
  *      lineWeight * ln(1 + newErrorLines) +
- *      restartWeight * restartFactor`, where restartFactor is `1` for at
- *      least `minRestartLines` restart lines, `0.5` for a single line and
- *      `0` otherwise. Ties break by service name (code-point order).
+ *      restartWeight * restartFactor + routeLatencyScore`, where
+ *      restartFactor is `1` for at least `minRestartLines` restart lines,
+ *      `0.5` for a single line and `0` otherwise. Ties break by service name
+ *      (code-point order).
  *
  * The function is pure and deterministic: the same entries, split time and
  * config always return the same ranking, scores and evidence.
@@ -51,6 +59,20 @@ export interface LogLocalizerConfig {
   minRestartLines: number;
   /** Maximum normalized template length (default: 160). */
   templateMaxLength: number;
+  /** Weight of the route-latency anomaly component (default: 2). */
+  routeLatencyWeight: number;
+  /** Minimum post/baseline median duration ratio for a route anomaly (default: 1.5). */
+  routeLatencyMinRatio: number;
+  /** Minimum absolute median duration increase in milliseconds (default: 100). */
+  routeLatencyMinDeltaMs: number;
+  /** Minimum baseline and anomaly samples per route (default: 5). */
+  routeLatencyMinSamples: number;
+  /**
+   * Optional directed call topology used to attribute access-log route
+   * latency spikes to the callee named by the route path (default: null).
+   * When omitted, route latency emits no evidence.
+   */
+  routeTopology: ReadonlyArray<{ caller: string; callee: string }> | null;
 }
 
 /** Aggregated evidence for one service. */
@@ -63,6 +85,10 @@ export interface LogServiceEvidence {
   /** Post-split error lines matching templates unseen in the baseline. */
   readonly newErrorLines: number;
   readonly restartLines: number;
+  /** Score contributed by anomalous access-log route latency (0 when absent). */
+  readonly routeLatencyScore: number;
+  /** Number of distinct routes attributed to this service (0 when absent). */
+  readonly routeLatencyRoutes: number;
   readonly score: number;
 }
 
@@ -85,6 +111,11 @@ export const DEFAULT_LOG_LOCALIZER_CONFIG: LogLocalizerConfig = {
   restartWeight: 3,
   minRestartLines: 2,
   templateMaxLength: 160,
+  routeLatencyWeight: 2,
+  routeLatencyMinRatio: 1.5,
+  routeLatencyMinDeltaMs: 100,
+  routeLatencyMinSamples: 5,
+  routeTopology: null,
 };
 
 // ── Pattern matching ───────────────────────────────────────────────────
@@ -164,7 +195,71 @@ function resolveConfig(overrides: Partial<LogLocalizerConfig>): LogLocalizerConf
       : DEFAULT_LOG_LOCALIZER_CONFIG.restartWeight,
     minRestartLines: positive(merged.minRestartLines, DEFAULT_LOG_LOCALIZER_CONFIG.minRestartLines),
     templateMaxLength: positive(merged.templateMaxLength, DEFAULT_LOG_LOCALIZER_CONFIG.templateMaxLength),
+    routeLatencyWeight: Number.isFinite(merged.routeLatencyWeight) && merged.routeLatencyWeight >= 0
+      ? merged.routeLatencyWeight
+      : DEFAULT_LOG_LOCALIZER_CONFIG.routeLatencyWeight,
+    routeLatencyMinRatio: positive(merged.routeLatencyMinRatio, DEFAULT_LOG_LOCALIZER_CONFIG.routeLatencyMinRatio),
+    routeLatencyMinDeltaMs: Number.isFinite(merged.routeLatencyMinDeltaMs) && merged.routeLatencyMinDeltaMs >= 0
+      ? merged.routeLatencyMinDeltaMs
+      : DEFAULT_LOG_LOCALIZER_CONFIG.routeLatencyMinDeltaMs,
+    routeLatencyMinSamples: positive(merged.routeLatencyMinSamples, DEFAULT_LOG_LOCALIZER_CONFIG.routeLatencyMinSamples),
+    routeTopology: Array.isArray(merged.routeTopology) ? merged.routeTopology : null,
   };
+}
+
+const ACCESS_LOG_PATTERN = /^([A-Z]+)\s+(\S+)\s+\d{3}\s+(\d+(?:\.\d+)?)\s+ms\b/;
+
+/** Normalize a service or route token like the trace topology keys. */
+function routeKey(value: string): string {
+  const compact = value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return compact.length > 7 && compact.endsWith('service') ? compact.slice(0, -7) : compact;
+}
+
+function singularRouteKey(key: string): string {
+  return key.length > 3 && key.endsWith('s') ? key.slice(0, -1) : key;
+}
+
+/** Extract the leading path segment of a request path, lowercased. */
+function pathSegment(path: string): string {
+  const withoutQuery = path.split(/[?#]/, 1)[0] ?? '';
+  const segments = withoutQuery.split('/').filter(part => part.length > 0);
+  return segments.length > 0 ? segments[0]!.toLowerCase() : '';
+}
+
+/**
+ * Resolve the callee service a logged route targets. Returns `null` unless a
+ * topology edge from the logging caller names exactly one matching callee.
+ */
+function resolveRouteCallee(
+  loggerKey: string,
+  path: string,
+  topology: ReadonlyArray<{ caller: string; callee: string }>,
+): string | null {
+  const segment = pathSegment(path);
+  if (segment.length === 0) return null;
+  const segmentKey = routeKey(segment);
+  if (segmentKey.length === 0) return null;
+  const matches = new Set<string>();
+  for (const edge of topology) {
+    if (!edge || typeof edge.caller !== 'string' || typeof edge.callee !== 'string') continue;
+    if (routeKey(edge.caller) !== loggerKey) continue;
+    const calleeKey = routeKey(edge.callee);
+    if (
+      calleeKey === segmentKey ||
+      singularRouteKey(calleeKey) === singularRouteKey(segmentKey)
+    ) {
+      matches.add(edge.callee);
+    }
+  }
+  return matches.size === 1 ? [...matches][0]! : null;
+}
+
+function medianOf(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1
+    ? sorted[mid]!
+    : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 interface ServiceAccumulator {
@@ -221,6 +316,8 @@ export function localizeLogRootCause(
 
   const cutTimeMs = Math.max(splitTimeMs - resolved.lookbackMs, firstTimestamp + resolved.minBaselineMs);
   const perService = new Map<string, ServiceAccumulator>();
+  const routeTopology = resolved.routeTopology;
+  const routeSamples = new Map<string, { baseline: number[]; anomaly: number[] }>();
 
   for (const entry of entries) {
     if (
@@ -244,6 +341,23 @@ export function localizeLogRootCause(
       perService.set(entry.service, acc);
     }
     const isAnomaly = entry.timestampMs >= cutTimeMs;
+    if (routeTopology !== null && resolved.routeLatencyWeight > 0) {
+      const match = ACCESS_LOG_PATTERN.exec(entry.message);
+      if (match) {
+        const callee = resolveRouteCallee(routeKey(entry.service), match[2]!, routeTopology);
+        const duration = Number(match[3]);
+        if (callee !== null && Number.isFinite(duration) && duration > 0) {
+          const routeId = `${callee}\u0000${entry.service}\u0000${match[1]}\u0000${match[2]}`;
+          let bucket = routeSamples.get(routeId);
+          if (!bucket) {
+            bucket = { baseline: [], anomaly: [] };
+            routeSamples.set(routeId, bucket);
+          }
+          const target = bucket;
+          (isAnomaly ? target.anomaly : target.baseline).push(duration);
+        }
+      }
+    }
     if (isAnomaly) {
       acc.anomalyLines += 1;
       if (isRestartLogMessage(entry.message)) acc.restartLines += 1;
@@ -260,9 +374,33 @@ export function localizeLogRootCause(
     }
   }
 
+  const routeScores = new Map<string, number>();
+  const routeCounts = new Map<string, number>();
+  if (routeTopology !== null && resolved.routeLatencyWeight > 0) {
+    for (const [routeId, samples] of routeSamples) {
+      if (samples.baseline.length < resolved.routeLatencyMinSamples) continue;
+      if (samples.anomaly.length < resolved.routeLatencyMinSamples) continue;
+      const preMedian = medianOf(samples.baseline);
+      const postMedian = medianOf(samples.anomaly);
+      if (!(preMedian > 0) || !Number.isFinite(preMedian) || !Number.isFinite(postMedian)) continue;
+      const ratio = postMedian / preMedian;
+      const delta = postMedian - preMedian;
+      if (ratio < resolved.routeLatencyMinRatio || delta < resolved.routeLatencyMinDeltaMs) continue;
+      const [callee, logger, , path] = routeId.split('\u0000');
+      if (!callee || !logger || !path) continue;
+      if (resolveRouteCallee(routeKey(logger), path, routeTopology) === null) continue;
+      const score = resolved.routeLatencyWeight * Math.log(ratio);
+      const previous = routeScores.get(callee) ?? 0;
+      if (score > previous) routeScores.set(callee, score);
+      routeCounts.set(callee, (routeCounts.get(callee) ?? 0) + 1);
+    }
+  }
+
   const evidence: LogServiceEvidence[] = [];
   const scores: Record<string, number> = {};
+  const seenServices = new Set<string>();
   for (const [service, acc] of perService) {
+    seenServices.add(service);
     let newErrorTemplates = 0;
     let newErrorLines = 0;
     for (const [template, count] of acc.anomalyTemplates) {
@@ -274,9 +412,11 @@ export function localizeLogRootCause(
     const restartFactor = acc.restartLines >= resolved.minRestartLines
       ? 1
       : acc.restartLines === 1 ? 0.5 : 0;
+    const routeLatencyScore = routeScores.get(service) ?? 0;
     const score = resolved.templateWeight * Math.log1p(newErrorTemplates)
       + resolved.lineWeight * Math.log1p(newErrorLines)
-      + resolved.restartWeight * restartFactor;
+      + resolved.restartWeight * restartFactor
+      + routeLatencyScore;
     scores[service] = score;
     evidence.push({
       service,
@@ -286,7 +426,25 @@ export function localizeLogRootCause(
       newErrorTemplates,
       newErrorLines,
       restartLines: acc.restartLines,
+      routeLatencyScore,
+      routeLatencyRoutes: routeCounts.get(service) ?? 0,
       score,
+    });
+  }
+  for (const [service, routeLatencyScore] of routeScores) {
+    if (seenServices.has(service)) continue;
+    scores[service] = routeLatencyScore;
+    evidence.push({
+      service,
+      baselineLines: 0,
+      anomalyLines: 0,
+      anomalyErrorLines: 0,
+      newErrorTemplates: 0,
+      newErrorLines: 0,
+      restartLines: 0,
+      routeLatencyScore,
+      routeLatencyRoutes: routeCounts.get(service) ?? 0,
+      score: routeLatencyScore,
     });
   }
 

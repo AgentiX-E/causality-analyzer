@@ -371,6 +371,25 @@ function risingPeakScore(candidate: AdjudicationCandidate): number {
 
 /** Absolute p50 median change when both windows are available. */
 /**
+ * Strongest single-metric raw score backed by a rising median on a symptom
+ * metric (error or latency). A related distinction for code faults: a
+ * downstream callee whose only rising signal is an infrastructure counter
+ * (socket, cpu, mem, diskio) must not override a leader whose own symptom
+ * metric is rising strongly; real downstream roots show error or latency
+ * symptoms as well.
+ */
+function risingSymptomPeakScore(candidate: AdjudicationCandidate): number {
+  let peak = 0;
+  for (const metric of candidate.topMetrics) {
+    if (metricRises(metric) && /error|latency/i.test(metric.column) &&
+        Number.isFinite(metric.rawScore) && metric.rawScore > peak) {
+      peak = metric.rawScore;
+    }
+  }
+  return peak;
+}
+
+/**
  * Strongest single-metric raw score backed by a rising median on a direct
  * own-service metric (cpu, mem, diskio, socket, error, workload). Latency
  * columns are excluded because callers inherit callee latency too.
@@ -438,6 +457,14 @@ function overrideRejection(
       if (risingDirectPeakScore(chosen) <= 0) {
         return `override rejected: ${chosen.service} rising evidence is latency-only ` +
           `and lacks rising direct own-service evidence`;
+      }
+      // A caller with rising error/latency symptoms is propagating a live
+      // failure downstream; a callee whose only rising signals are resource
+      // counters (socket, diskio, cpu) may still be incidental noise, so it
+      // must exhibit its own rising symptom evidence to take the root cause.
+      if (risingSymptomPeakScore(top) > 0 && risingSymptomPeakScore(chosen) <= 0) {
+        return `override rejected: ${chosen.service} lacks rising error or latency evidence ` +
+          `while ${top.service} shows a rising symptom`;
       }
       return null;
     }
@@ -728,7 +755,7 @@ export class LLMServiceAdjudicator {
     const downstreamCode = isCodeFaultHint(input.faultHint) &&
       isTraceReachable(input.traceTopology ?? null, top.service, challenger.service);
     const auditRule = downstreamCode
-      ? `keep ${top.service} only if its rising own-service evidence exceeds ${challenger.service}; a downstream callee with rising direct evidence is the likely root cause even when the caller has a larger propagated error or latency peak`
+      ? `keep ${top.service} only if its rising own-service evidence exceeds ${challenger.service}; a downstream callee with rising direct and error/latency symptom evidence is the likely root cause even when the caller has a larger propagated peak`
       : `keep ${top.service} unless ${challenger.service} shows clearly stronger rising direct evidence (a higher raw magnitude from a downward shift is not enough)`;
     const user =
       `${check.user}\n\nAudit: initial selection is ${initial.service}. ` +
