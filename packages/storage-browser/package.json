@@ -2,6 +2,16 @@
   "name": "@agentix-e/causality-analyzer-storage-browser",
   "version": "1.2.0",
   "description": "Browser storage: WASM SQLite + OPFS relational + SQLite-based graph",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AgentiX-E/causality-analyzer.git",
+    "directory": "packages/storage-browser"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
