@@ -44,7 +44,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "ubique": "^1.0.2",
+    "ubique": "^1.0.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
